@@ -1,4 +1,5 @@
 import { countBySeverity, type Graph, type WorkspacePayload } from '@systemscope/spec';
+import { environmentHeading } from '../ui/environments.ts';
 import { Facts, Section } from '../ui/parts.tsx';
 
 /** What the inspector shows when nothing is selected: the system in numbers. */
@@ -37,7 +38,9 @@ export function Overview({ graph, workspace }: { graph: Graph; workspace: Worksp
               <li key={id} className="flex items-baseline gap-2">
                 <span className="font-medium">{env.label ?? id}</span>
                 <span className="text-text-3">
-                  {[env.kind, env.default ? 'default' : ''].filter(Boolean).join(', ')}
+                  {[environmentHeading(id, env).kind, env.default ? 'default' : '']
+                    .filter(Boolean)
+                    .join(', ')}
                 </span>
               </li>
             ))}
