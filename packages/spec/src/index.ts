@@ -6,6 +6,9 @@
  * this package must never import Node built-ins.
  */
 
+export * from './schema/index.ts';
+export * from './units.ts';
+
 /** The manifest format version this package understands. */
 export const MANIFEST_VERSION = 1 as const;
 
