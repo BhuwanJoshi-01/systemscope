@@ -1,17 +1,14 @@
 import type { ReactNode } from 'react';
+import { OfflineError, SessionError } from './api/client.ts';
+import { useRunnerEvents } from './api/events.ts';
+import { useWorkspace } from './api/workspace.ts';
 import { EmptyState } from './pages/EmptyState.tsx';
 import { type PageId, useRoute } from './router.ts';
 import { Shell } from './shell/Shell.tsx';
+import { StatusPill } from './shell/StatusPill.tsx';
 
 const PLACEHOLDERS: Record<PageId, { title: string; body: ReactNode }> = {
-  map: {
-    title: 'No map yet',
-    body: (
-      <>
-        Run <code className="text-text">systemscope serve</code> in your project to draw its map.
-      </>
-    ),
-  },
+  map: { title: 'The map is on its way', body: 'Nodes and edges will be drawn here.' },
   endpoints: {
     title: 'No endpoints yet',
     body: 'Every endpoint of every service will be listed here.',
@@ -37,10 +34,35 @@ const PLACEHOLDERS: Record<PageId, { title: string; body: ReactNode }> = {
 
 export function App() {
   const page = useRoute((s) => s.page);
+  const workspace = useWorkspace();
+  useRunnerEvents(workspace.isSuccess);
+
+  if (workspace.error instanceof SessionError) {
+    return (
+      <EmptyState title="Open SystemScope from your terminal">
+        This browser is not signed in. Use the link that{' '}
+        <code className="text-text">systemscope serve</code> printed; it signs you in and works only
+        on this machine.
+      </EmptyState>
+    );
+  }
+  if (workspace.error instanceof OfflineError) {
+    return (
+      <EmptyState title="The SystemScope runner is not running">
+        Start it in your project with <code className="text-text">systemscope serve</code>, then
+        reload this page.
+      </EmptyState>
+    );
+  }
+
+  const data = workspace.data;
+  const name = data?.manifest?.name ?? (workspace.isLoading ? 'Loading…' : 'SystemScope');
   const placeholder = PLACEHOLDERS[page];
   return (
     <Shell
-      name="SystemScope"
+      name={name}
+      detail={data?.files[0]}
+      status={<StatusPill />}
       inspector={<p className="text-text-3">Select a node to see its details.</p>}
       bottom={null}
     >
