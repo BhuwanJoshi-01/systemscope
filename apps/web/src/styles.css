@@ -117,6 +117,103 @@
   }
 }
 
+/* Node cards. The silhouette encodes the kind of node, like classic architecture diagrams. */
+@layer components {
+  .node-card {
+    position: relative;
+    display: flex;
+    flex-direction: column;
+    width: 100%;
+    height: 100%;
+    padding: 10px 12px 8px;
+    border: 1px solid var(--line-strong);
+    border-radius: 10px;
+    background: var(--panel);
+    color: var(--text);
+    transition:
+      border-color 120ms,
+      box-shadow 120ms;
+  }
+
+  .node-card:hover {
+    border-color: color-mix(in srgb, var(--layer) 55%, var(--line-strong));
+  }
+
+  .node-card[data-selected] {
+    border-color: var(--accent);
+    box-shadow: 0 0 0 1px var(--accent);
+  }
+
+  .node-card__icon {
+    display: grid;
+    flex: none;
+    place-items: center;
+    width: 28px;
+    height: 28px;
+    border-radius: 7px;
+    background: color-mix(in srgb, var(--layer) 15%, transparent);
+    color: var(--layer);
+  }
+
+  /* Clients: a thin browser strip along the top. */
+  .node-card--client {
+    padding-top: 7px;
+    border-top-width: 4px;
+    border-top-color: color-mix(in srgb, var(--layer) 70%, var(--line-strong));
+  }
+
+  /* Datastores: a cylinder lid. */
+  .node-card--cylinder {
+    padding-top: 16px;
+    border-radius: 50% 50% 10px 10px / 12px 12px 10px 10px;
+  }
+
+  .node-card--cylinder::before {
+    position: absolute;
+    top: -1px;
+    right: -1px;
+    left: -1px;
+    height: 24px;
+    border: 1px solid var(--line-strong);
+    border-radius: 50%;
+    content: "";
+    pointer-events: none;
+  }
+
+  .node-card--cylinder[data-selected]::before {
+    border-color: var(--accent);
+  }
+
+  /* Queues: messages waiting, stacked behind the card. */
+  .node-card--stack {
+    box-shadow:
+      4px 4px 0 -1px var(--panel),
+      4px 4px 0 0 var(--line-strong),
+      8px 8px 0 -1px var(--panel),
+      8px 8px 0 0 var(--line);
+  }
+
+  .node-card--stack[data-selected] {
+    box-shadow:
+      0 0 0 1px var(--accent),
+      4px 4px 0 -1px var(--panel),
+      4px 4px 0 0 var(--line-strong),
+      8px 8px 0 -1px var(--panel),
+      8px 8px 0 0 var(--line);
+  }
+
+  /* Outside services: a dashed outline, because you do not run them. */
+  .node-card--external {
+    border-style: dashed;
+    background: color-mix(in srgb, var(--panel) 70%, transparent);
+  }
+
+  .node-handle {
+    opacity: 0;
+    pointer-events: none;
+  }
+}
+
 @media (prefers-reduced-motion: reduce) {
   *,
   *::before,

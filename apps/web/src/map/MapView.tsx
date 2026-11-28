@@ -1,32 +1,10 @@
-import type { Graph } from '@systemscope/spec';
-import {
-  Background,
-  BackgroundVariant,
-  Controls,
-  Handle,
-  type NodeProps,
-  Position,
-  ReactFlow,
-} from '@xyflow/react';
+import { type Graph, type Issue, severityRank } from '@systemscope/spec';
+import { Background, BackgroundVariant, Controls, type NodeProps, ReactFlow } from '@xyflow/react';
 import { memo, useMemo } from 'react';
 import { useSelection } from '../state/selection.ts';
-import { type GroupFlowNode, type MapFlowNode, type SystemFlowNode, toFlow } from './toFlow.ts';
+import { NodeCard, type NodeIssues } from './NodeCard.tsx';
+import { type GroupFlowNode, type MapFlowNode, toFlow } from './toFlow.ts';
 import { useLayout } from './useLayout.ts';
-
-/** A first, plain node card; the kind-shaped cards replace it next. */
-const SystemNode = memo(function SystemNode({ data, selected }: NodeProps<SystemFlowNode>) {
-  const { node } = data;
-  return (
-    <div
-      className={`h-full w-full rounded-lg border bg-panel px-3 py-2 ${selected ? 'border-accent' : 'border-line-strong'}`}
-    >
-      <Handle type="target" position={Position.Left} className="!opacity-0" />
-      <div className="truncate font-semibold">{node.label}</div>
-      <div className="truncate text-xs text-text-3">{node.kind}</div>
-      <Handle type="source" position={Position.Right} className="!opacity-0" />
-    </div>
-  );
-});
 
 const GroupFrame = memo(function GroupFrame({ data }: NodeProps<GroupFlowNode>) {
   return (
@@ -37,13 +15,34 @@ const GroupFrame = memo(function GroupFrame({ data }: NodeProps<GroupFlowNode>) 
 });
 
 // Defined once at module scope, as React Flow requires for performance.
-const nodeTypes = { system: SystemNode, frame: GroupFrame };
+const nodeTypes = { system: NodeCard, frame: GroupFrame };
 
 /** The architecture map. */
-export function MapView({ graph }: { graph: Graph }) {
+/** Count and worst severity of the open issues pinned to each node. */
+export function issuesByNode(issues: Record<string, Issue> = {}): Map<string, NodeIssues> {
+  const result = new Map<string, NodeIssues>();
+  for (const issue of Object.values(issues)) {
+    if (issue.status === 'resolved') continue;
+    for (const id of issue.nodes) {
+      const current = result.get(id);
+      const worst =
+        current && severityRank(current.worst) <= severityRank(issue.severity)
+          ? current.worst
+          : issue.severity;
+      result.set(id, { count: (current?.count ?? 0) + 1, worst });
+    }
+  }
+  return result;
+}
+
+export function MapView({ graph, issues }: { graph: Graph; issues?: Record<string, Issue> }) {
   const layout = useLayout(graph);
   const select = useSelection((s) => s.select);
-  const flow = useMemo(() => (layout ? toFlow(graph, layout) : undefined), [graph, layout]);
+  const pinned = useMemo(() => issuesByNode(issues), [issues]);
+  const flow = useMemo(
+    () => (layout ? toFlow(graph, layout, pinned) : undefined),
+    [graph, layout, pinned],
+  );
 
   if (!flow)
     return <div className="grid h-full place-items-center text-text-3">Arranging the map…</div>;
