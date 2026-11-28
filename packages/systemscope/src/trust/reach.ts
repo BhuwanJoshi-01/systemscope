@@ -2,23 +2,11 @@ import {
   collectPlaceholders,
   hasPlaceholders,
   type Manifest,
+  type Reach,
   type SecretSource,
 } from '@systemscope/spec';
 
-/**
- * Everything a workspace could reach once trusted. The trust prompt lists it, and trust is
- * asked again only when it grows.
- */
-export interface Reach {
-  /** Hosts calls may go to, as `host` or `host:port`, sorted. */
-  hosts: string[];
-  /** Addresses that only a placeholder reveals, such as `db (local): ${env:DATABASE_URL}`. */
-  hiddenAddresses: string[];
-  /** Files that placeholders and dotenv lists read, as written in the manifest. */
-  files: string[];
-  /** Environment variables that placeholders read. */
-  envVars: string[];
-}
+export type { Reach } from '@systemscope/spec';
 
 /** `host:port` of a URL, lower case, without credentials; undefined when it is not a URL. */
 export function hostOf(url: string): string | undefined {
