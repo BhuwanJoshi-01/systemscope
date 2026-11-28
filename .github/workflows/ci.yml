@@ -34,6 +34,8 @@ jobs:
       - run: pnpm check
       - name: JSON Schema is up to date
         run: pnpm gen && git diff --exit-code schema/
+      - name: Example manifests are valid
+        run: for manifest in examples/*/systemscope.yaml; do pnpm -s ss validate "$manifest" || exit 1; done
       - run: pnpm test
       - run: pnpm build
 
