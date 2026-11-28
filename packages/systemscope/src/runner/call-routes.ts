@@ -1,6 +1,11 @@
-import type { BlockedPayload, ConfirmPayload } from '@systemscope/spec';
+import type { BlockedPayload, ConfirmPayload, TestSuitePayload } from '@systemscope/spec';
 import type { Hono } from 'hono';
-import { type CallService, NoManifestError, parseCallRequest } from './calls.ts';
+import {
+  type CallService,
+  NoManifestError,
+  parseCallRequest,
+  parseTestRunRequest,
+} from './calls.ts';
 
 const body = async (request: Request): Promise<unknown> => request.json().catch(() => undefined);
 
@@ -24,6 +29,27 @@ export function registerCallRoutes(app: Hono, calls: CallService): void {
     switch (outcome.kind) {
       case 'done':
         return c.json(outcome.run);
+      case 'confirm':
+        return c.json(
+          { confirmId: outcome.confirmId, reason: outcome.reason } satisfies ConfirmPayload,
+          428,
+        );
+      case 'blocked':
+        return c.json({ error: outcome.reason, code: outcome.code } satisfies BlockedPayload, 403);
+      case 'invalid':
+        return c.json({ error: outcome.reason }, 400);
+    }
+  });
+
+  // 202 with the tests now running; their runs stream as they go. ?wait=1 answers with the runs.
+  app.post('/api/tests/run', async (c) => {
+    const parsed = parseTestRunRequest(await body(c.req.raw));
+    if (typeof parsed === 'string') return c.json({ error: parsed }, 400);
+    const outcome = await calls.runTests(parsed);
+    switch (outcome.kind) {
+      case 'started':
+        if (c.req.query('wait') === '1') return c.json({ runs: await outcome.done });
+        return c.json({ tests: outcome.tests } satisfies TestSuitePayload, 202);
       case 'confirm':
         return c.json(
           { confirmId: outcome.confirmId, reason: outcome.reason } satisfies ConfirmPayload,
