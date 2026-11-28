@@ -26,6 +26,9 @@ import {
   Zap,
 } from 'lucide-react';
 import { memo } from 'react';
+import { useEnvironment } from '../state/environment.ts';
+import { useTests } from '../state/tests.ts';
+import { describeChecks, HEALTH_LABEL, healthOf } from '../tests/health.ts';
 import { TECH_ICONS } from './techIcons.ts';
 import type { SystemFlowNode } from './toFlow.ts';
 
@@ -135,6 +138,28 @@ const SEVERITY_COLOR: Record<Severity, string> = {
   low: 'var(--text-3)',
 };
 
+/** How the node did in the latest tests in the chosen environment, and what they found. */
+function useNodeHealth(id: string) {
+  const env = useEnvironment((s) => s.env);
+  const health = useTests((s) => (env ? healthOf(s.board[env]?.[id]) : undefined));
+  const summary = useTests((s) => (env ? describeChecks(s.board[env]?.[id]) : ''));
+  return { health, summary };
+}
+
+/** A status light: green when the node's checks passed, red when one failed. */
+function HealthLight({ health, summary }: ReturnType<typeof useNodeHealth>) {
+  if (!health) return null;
+  return (
+    <span
+      role="img"
+      aria-label={HEALTH_LABEL[health]}
+      title={summary ? `${HEALTH_LABEL[health]}\n${summary}` : HEALTH_LABEL[health]}
+      className="node-health"
+      data-health={health}
+    />
+  );
+}
+
 export interface NodeIssues {
   count: number;
   worst: Severity;
@@ -144,6 +169,7 @@ export interface NodeIssues {
 export const NodeCard = memo(function NodeCard({ data, selected }: NodeProps<SystemFlowNode>) {
   const { node, issues } = data;
   const chip = useChipZoom();
+  const health = useNodeHealth(node.id);
   const silhouette = silhouetteOf(node.kind);
   const style = { '--layer': `var(--layer-${node.layer})` } as React.CSSProperties;
   if (chip) {
@@ -151,6 +177,7 @@ export const NodeCard = memo(function NodeCard({ data, selected }: NodeProps<Sys
       <div
         className={`node-card node-card--${silhouette} node-card--chip`}
         data-selected={selected ? 'true' : undefined}
+        data-health={health.health}
         style={style}
       >
         <Handle type="target" position={Position.Left} className="node-handle" />
@@ -161,6 +188,7 @@ export const NodeCard = memo(function NodeCard({ data, selected }: NodeProps<Sys
           <span className="line-clamp-2 min-w-0 flex-1 break-words text-[24px] font-semibold leading-[1.05]">
             {node.label}
           </span>
+          <HealthLight {...health} />
           {issues && (
             <span
               role="img"
@@ -180,6 +208,7 @@ export const NodeCard = memo(function NodeCard({ data, selected }: NodeProps<Sys
     <div
       className={`node-card node-card--${silhouette}`}
       data-selected={selected ? 'true' : undefined}
+      data-health={health.health}
       style={style}
     >
       <Handle type="target" position={Position.Left} className="node-handle" />
@@ -191,6 +220,7 @@ export const NodeCard = memo(function NodeCard({ data, selected }: NodeProps<Sys
           <div className="truncate font-semibold leading-tight">{node.label}</div>
           <div className="truncate text-[11.5px] text-text-3">{tech || node.kind}</div>
         </div>
+        <HealthLight {...health} />
       </div>
       <div className="mt-auto flex items-center gap-2 text-[11px] text-text-3">
         {endpoints > 0 && (
