@@ -4,6 +4,7 @@ import { EventHub } from './events.ts';
 import { loopbackOnly, securityHeaders } from './security.ts';
 import { createSessions, type Sessions, sameOriginWrites, sessionAuth } from './session.ts';
 import { eventStream } from './stream.ts';
+import type { Workspace } from './workspace.ts';
 
 /** What the runner knows about the workspace it serves. */
 export interface RunnerContext {
@@ -15,6 +16,8 @@ export interface RunnerContext {
   sessions?: Sessions;
   /** Live events for the UI; a new hub is made when omitted. */
   hub?: EventHub;
+  /** The manifest being served; /api/workspace is only available with one. */
+  workspace?: Workspace;
 }
 
 /** Builds the runner's HTTP app. Kept free of I/O so tests can call it directly. */
@@ -32,6 +35,11 @@ export function createApp(ctx: RunnerContext): Hono {
   );
 
   app.get('/api/stream', (c) => eventStream(c, hub, { manifest: ctx.manifestPath }));
+
+  app.get('/api/workspace', (c) => {
+    if (!ctx.workspace?.current) return c.json({ error: 'No workspace is loaded.' }, 503);
+    return c.json(ctx.workspace.payload());
+  });
 
   app.notFound((c) => c.json({ error: `Not found: ${new URL(c.req.url).pathname}` }, 404));
   app.onError((error, c) => {
