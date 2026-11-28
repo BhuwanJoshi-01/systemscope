@@ -3,6 +3,7 @@ import { realpath } from 'node:fs/promises';
 import { dirname } from 'node:path';
 import {
   environmentPolicy,
+  type Reach,
   type RunRecord,
   type RunSummary,
   type TestRunRequest,
@@ -25,13 +26,19 @@ import { EventLog, ensureDataDir, RunStore } from '../runs/store.ts';
 import { Redactor } from '../secrets/redact.ts';
 import { TotpLedger } from '../secrets/totp-ledger.ts';
 import { reachOf } from '../trust/reach.ts';
-import type { TrustStore } from '../trust/store.ts';
 import type { EventHub } from './events.ts';
+
+/** What the service needs from trust: the store in the settings folder, or a one-off yes. */
+export interface TrustDecider {
+  isTrusted(manifestPath: string, reach: Reach): Promise<boolean>;
+  trust(manifestPath: string, reach: Reach): Promise<unknown>;
+  revoke(manifestPath: string): Promise<unknown>;
+}
 
 export interface CallServiceOptions {
   /** Where the manifest comes from: calls always use the last version that loaded. */
   workspace: { readonly lastGood: LoadedManifest | undefined };
-  trust: TrustStore;
+  trust: TrustDecider;
   /** Real paths outside projects the user allowed `${file:}` to read. */
   allowFiles: readonly string[];
   /** Live events for the UI. */

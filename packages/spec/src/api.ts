@@ -135,6 +135,8 @@ export interface RunRecord {
   status: RunStatus;
   env: string;
   label: string;
+  /** For test runs: the test's id in the manifest (or the made-up one of a preset). */
+  test?: string;
   startedAt: string;
   finishedAt?: string;
   durationMs?: number;

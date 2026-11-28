@@ -1,12 +1,37 @@
+import { createInterface } from 'node:readline/promises';
 import { Command, CommanderError, Option } from 'commander';
 import { demoCommand } from './cli/demo.ts';
 import { initCommand } from './cli/init.ts';
 import { stdoutOutput } from './cli/output.ts';
 import { schemaCommand } from './cli/schema.ts';
 import { serveCommand } from './cli/serve.ts';
+import { testCommand } from './cli/test.ts';
+import { trustCommand } from './cli/trust.ts';
 import { validateCommand } from './cli/validate.ts';
 import { ExitCode } from './exit-codes.ts';
 import { VERSION } from './version.ts';
+
+/** Collects a repeatable option; commas split values too: --tag smoke,ci --tag perf. */
+const collect = (value: string, previous: string[] = []) => [
+  ...previous,
+  ...value
+    .split(',')
+    .map((part) => part.trim())
+    .filter(Boolean),
+];
+
+/** Asks a yes-or-no question on the terminal; undefined when there is no one to ask. */
+function terminalQuestion(): ((question: string) => Promise<boolean>) | undefined {
+  if (!process.stdin.isTTY) return undefined;
+  return async (question) => {
+    const prompt = createInterface({ input: process.stdin, output: process.stdout });
+    try {
+      return /^y(es)?$/i.test((await prompt.question(question)).trim());
+    } finally {
+      prompt.close();
+    }
+  };
+}
 
 /** Builds the command-line program. Kept separate from bin.ts so tests can drive it. */
 export function createProgram(setExit: (code: ExitCode) => void = () => {}): Command {
@@ -63,6 +88,50 @@ export function createProgram(setExit: (code: ExitCode) => void = () => {}): Com
     .option('--no-open', 'do not open the browser')
     .action(async (options) => {
       setExit(await demoCommand(options, stdoutOutput()));
+    });
+
+  program
+    .command('test')
+    .description("run the manifest's tests against an environment, with the same guards as the UI")
+    .argument('[tests...]', 'ids of the tests to run (default: every test)')
+    .option(
+      '-m, --manifest <path>',
+      'manifest file or project folder (default: the current folder)',
+    )
+    .option('-e, --env <env>', 'environment to test in (default: the default one, or local)')
+    .option(
+      '-t, --tag <tags>',
+      'only tests with one of these tags (repeat or comma-separate)',
+      collect,
+    )
+    .option(
+      '--type <types>',
+      'only tests of these types: health, smoke, contract, latency',
+      collect,
+    )
+    .option('--smoke', 'run the smoke tests; without any, check every part and every plain GET')
+    .addOption(
+      new Option('--format <format>', 'report format')
+        .choices(['pretty', 'github'])
+        .default('pretty'),
+    )
+    .option('--json', 'print the runs as JSON instead of the report')
+    .option('--junit <file>', 'also write a JUnit XML report to this file (- prints it instead)')
+    .option('--allow-env <envs>', 'unlock these locked environments for this run', collect)
+    .option('-y, --yes', 'agree to calls that can change data')
+    .option('--trust', 'trust the workspace for this run only, without saving it')
+    .action(async (ids: string[], options) => {
+      setExit(await testCommand(ids, options, stdoutOutput()));
+    });
+
+  program
+    .command('trust')
+    .description('show what a workspace may reach, and trust it so calls and tests may run')
+    .argument('[path]', 'manifest file or project folder (default: the current folder)')
+    .option('-y, --yes', 'trust without asking')
+    .option('--revoke', 'stop trusting it')
+    .action(async (path: string | undefined, options) => {
+      setExit(await trustCommand(path, options, stdoutOutput(), terminalQuestion()));
     });
 
   program
