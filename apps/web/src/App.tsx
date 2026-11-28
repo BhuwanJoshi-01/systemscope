@@ -21,6 +21,8 @@ import { BrokenManifest, ProblemsBanner } from './shell/ProblemsBanner.tsx';
 import { Shell } from './shell/Shell.tsx';
 import { StatusPill } from './shell/StatusPill.tsx';
 import { TrustBanner } from './shell/TrustBanner.tsx';
+import { RunSmoke } from './tests/RunSmoke.tsx';
+import { TestGuards } from './tests/TestGuards.tsx';
 
 const PLACEHOLDERS: Record<PageId, { title: string; body: ReactNode }> = {
   map: { title: 'The map is on its way', body: 'Nodes and edges will be drawn here.' },
@@ -89,6 +91,7 @@ export function App() {
           <EnvironmentPicker manifest={data.manifest} manifestPath={data.path} />
         ) : null
       }
+      action={<RunSmoke enabled={demo === null && data?.manifest !== undefined} />}
       inspector={
         graph && data ? (
           <Inspector graph={graph} workspace={data} />
@@ -133,6 +136,7 @@ export function App() {
         <EmptyState title={placeholder.title}>{placeholder.body}</EmptyState>
       )}
       <CommandPalette graph={graph} />
+      <TestGuards />
     </Shell>
   );
 }
