@@ -1,0 +1,185 @@
+import {
+  type GraphNode,
+  type NodeKind,
+  type Severity,
+  type TechCategory,
+  techInfo,
+  techName,
+} from '@systemscope/spec';
+import { Handle, type NodeProps, Position } from '@xyflow/react';
+import {
+  Boxes,
+  Clock,
+  Cog,
+  Database,
+  Globe,
+  HardDrive,
+  Inbox,
+  type LucideIcon,
+  Mail,
+  Monitor,
+  Network,
+  Search,
+  Server,
+  Smartphone,
+  SquareFunction,
+  Zap,
+} from 'lucide-react';
+import { memo } from 'react';
+import { TECH_ICONS } from './techIcons.ts';
+import type { SystemFlowNode } from './toFlow.ts';
+
+const KIND_ICONS: Record<NodeKind, LucideIcon> = {
+  frontend: Monitor,
+  mobile: Smartphone,
+  service: Server,
+  worker: Cog,
+  job: Clock,
+  gateway: Network,
+  function: SquareFunction,
+  database: Database,
+  cache: Zap,
+  queue: Inbox,
+  stream: Inbox,
+  storage: HardDrive,
+  search: Search,
+  email: Mail,
+  external: Globe,
+  other: Boxes,
+};
+
+/** The silhouette encodes what kind of thing a node is, like classic architecture diagrams. */
+export type Silhouette = 'client' | 'box' | 'cylinder' | 'stack' | 'external';
+
+export function silhouetteOf(kind: NodeKind): Silhouette {
+  switch (kind) {
+    case 'frontend':
+    case 'mobile':
+      return 'client';
+    case 'database':
+    case 'cache':
+    case 'search':
+    case 'storage':
+      return 'cylinder';
+    case 'queue':
+    case 'stream':
+      return 'stack';
+    case 'external':
+    case 'email':
+      return 'external';
+    default:
+      return 'box';
+  }
+}
+
+/** Which tech says the most about a node: the engine, then the framework, then the language. */
+const LOGO_PRIORITY: TechCategory[] = [
+  'database',
+  'cache',
+  'queue',
+  'search',
+  'storage',
+  'email',
+  'service',
+  'framework',
+  'infrastructure',
+  'runtime',
+  'protocol',
+  'language',
+];
+
+/** The tech whose logo represents the node best, if any has a logo. */
+export function logoTech(tech: readonly string[]): string | undefined {
+  const withLogo = tech.filter((id) => {
+    const slug = techInfo(id)?.icon;
+    return slug !== undefined && TECH_ICONS[slug] !== undefined;
+  });
+  const rank = (id: string) => LOGO_PRIORITY.indexOf(techInfo(id)?.category ?? 'language');
+  return [...withLogo].sort((a, b) => rank(a) - rank(b))[0];
+}
+
+/** The tech logo when we have one, else an icon for the node kind. */
+function NodeIcon({ node }: { node: GraphNode }) {
+  const tech = logoTech(node.node.tech ?? []);
+  if (tech) {
+    const icon = TECH_ICONS[techInfo(tech)?.icon ?? ''];
+    if (icon) {
+      return (
+        <svg
+          viewBox="0 0 24 24"
+          width={16}
+          height={16}
+          role="img"
+          aria-label={icon.title}
+          fill="currentColor"
+        >
+          <path d={icon.path} />
+        </svg>
+      );
+    }
+  }
+  const Icon = KIND_ICONS[node.kind];
+  return <Icon size={16} strokeWidth={1.75} aria-hidden />;
+}
+
+const SEVERITY_COLOR: Record<Severity, string> = {
+  critical: 'var(--err)',
+  high: 'var(--err)',
+  medium: 'var(--warn)',
+  low: 'var(--text-3)',
+};
+
+export interface NodeIssues {
+  count: number;
+  worst: Severity;
+}
+
+/** A node on the map: shape for its kind, its logo, name, tech and what it exposes. */
+export const NodeCard = memo(function NodeCard({ data, selected }: NodeProps<SystemFlowNode>) {
+  const { node, issues } = data;
+  const silhouette = silhouetteOf(node.kind);
+  const tech = (node.node.tech ?? []).slice(0, 3).map(techName).join(', ');
+  const endpoints = node.endpointIds.length;
+  return (
+    <div
+      className={`node-card node-card--${silhouette}`}
+      data-selected={selected ? 'true' : undefined}
+      style={{ '--layer': `var(--layer-${node.layer})` } as React.CSSProperties}
+    >
+      <Handle type="target" position={Position.Left} className="node-handle" />
+      <div className="flex items-start gap-2.5">
+        <span className="node-card__icon">
+          <NodeIcon node={node} />
+        </span>
+        <div className="min-w-0 flex-1">
+          <div className="truncate font-semibold leading-tight">{node.label}</div>
+          <div className="truncate text-[11.5px] text-text-3">{tech || node.kind}</div>
+        </div>
+      </div>
+      <div className="mt-auto flex items-center gap-2 text-[11px] text-text-3">
+        {endpoints > 0 && (
+          <span>
+            {endpoints} endpoint{endpoints === 1 ? '' : 's'}
+          </span>
+        )}
+        {node.node.confidence === 'inferred' && (
+          <span title="Inferred from the code, not confirmed. Check this node.">inferred</span>
+        )}
+        {issues && (
+          <span
+            className="ml-auto flex items-center gap-1"
+            title={`${issues.count} known issue${issues.count === 1 ? '' : 's'}`}
+            style={{ color: SEVERITY_COLOR[issues.worst] }}
+          >
+            <span
+              className="h-1.5 w-1.5 rounded-full"
+              style={{ background: SEVERITY_COLOR[issues.worst] }}
+            />
+            {issues.count}
+          </span>
+        )}
+      </div>
+      <Handle type="source" position={Position.Right} className="node-handle" />
+    </div>
+  );
+});
