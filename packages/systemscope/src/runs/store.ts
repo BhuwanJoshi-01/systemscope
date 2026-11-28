@@ -40,39 +40,53 @@ function redactBody(body: string | undefined, redactor: Redactor): string | unde
  * A copy of a run that is safe to store, stream or show: URLs, headers, bodies (field by field
  * when they are JSON), extracted values and error messages all pass through the redactor.
  */
+/** A step as it may be shown or kept: secrets hidden in its call, answer, checks and errors. */
+export function redactStep(step: StepRecord, redactor: Redactor): StepRecord {
+  const out: StepRecord = { ...step };
+  if (step.request) {
+    const body = redactBody(step.request.body, redactor);
+    out.request = {
+      method: step.request.method,
+      url: redactor.url(step.request.url),
+      headers: redactor.headers(step.request.headers),
+      ...(body !== undefined ? { body } : {}),
+    };
+  }
+  if (step.response) {
+    const body = redactBody(step.response.body, redactor);
+    const { body: _raw, ...rest } = step.response;
+    out.response = {
+      ...rest,
+      headers: redactor.headers(step.response.headers),
+      ...(body !== undefined ? { body } : {}),
+      ...(step.response.redirects
+        ? {
+            redirects: step.response.redirects.map((hop) => ({
+              ...hop,
+              url: redactor.url(hop.url),
+            })),
+          }
+        : {}),
+    };
+  }
+  // Checks can quote what an answer held, such as a token a server echoed.
+  if (step.checks) {
+    out.checks = step.checks.map((check) => ({
+      what: redactor.string(check.what),
+      ok: check.ok,
+      problems: check.problems.map((problem) => redactor.string(problem)),
+    }));
+  }
+  if (step.probe?.detail !== undefined) {
+    out.probe = { ...step.probe, detail: redactor.string(step.probe.detail) };
+  }
+  if (step.extracted) out.extracted = redactor.value(step.extracted);
+  if (step.error) out.error = redactor.string(step.error);
+  return out;
+}
+
 export function redactRun<T extends RunRecord>(run: T, redactor: Redactor): T {
-  const steps = run.steps.map((step) => {
-    const out: StepRecord = { ...step };
-    if (step.request) {
-      const body = redactBody(step.request.body, redactor);
-      out.request = {
-        method: step.request.method,
-        url: redactor.url(step.request.url),
-        headers: redactor.headers(step.request.headers),
-        ...(body !== undefined ? { body } : {}),
-      };
-    }
-    if (step.response) {
-      const body = redactBody(step.response.body, redactor);
-      const { body: _raw, ...rest } = step.response;
-      out.response = {
-        ...rest,
-        headers: redactor.headers(step.response.headers),
-        ...(body !== undefined ? { body } : {}),
-        ...(step.response.redirects
-          ? {
-              redirects: step.response.redirects.map((hop) => ({
-                ...hop,
-                url: redactor.url(hop.url),
-              })),
-            }
-          : {}),
-      };
-    }
-    if (step.extracted) out.extracted = redactor.value(step.extracted);
-    if (step.error) out.error = redactor.string(step.error);
-    return out;
-  });
+  const steps = run.steps.map((step) => redactStep(step, redactor));
   return {
     ...run,
     label: redactor.string(run.label),

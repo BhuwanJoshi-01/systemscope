@@ -111,8 +111,46 @@ export class TestRunner {
     );
   }
 
+  /**
+   * What "Run smoke" runs: the tests tagged smoke, or, when none are, a health check of every
+   * node and a smoke test of every GET that needs no parameters, so it works with no tests set up.
+   */
+  smokeSuite(): [string, TestSpec][] {
+    const tagged = this.select({ tags: ['smoke'] });
+    if (tagged.length > 0) return tagged;
+    return [
+      ['health', { type: 'health', label: 'Every part answers' }],
+      ['smoke', { type: 'smoke', label: 'Every plain GET answers' }],
+    ];
+  }
+
+  /** The endpoints a test calls, to know before it runs whether any call can change data. */
+  callsOf(test: TestSpec): string[] {
+    switch (test.type) {
+      case 'smoke':
+        return (
+          test.calls ??
+          smokeCalls(this.#graph, test.target === undefined ? undefined : [test.target].flat())
+        );
+      case 'contract':
+        return [test.target].flat();
+      case 'latency':
+        return [test.target];
+      default:
+        return [];
+    }
+  }
+
   async run(id: string, options: TestRunOptions): Promise<RunRecord> {
-    const test = this.#manifest.tests?.[id];
+    return this.runSpec(id, this.#manifest.tests?.[id], options);
+  }
+
+  /** Runs a test given in full, such as one the smoke preset made up. */
+  async runSpec(
+    id: string,
+    test: TestSpec | undefined,
+    options: TestRunOptions,
+  ): Promise<RunRecord> {
     const started = Date.now();
     const run: RunRecord = {
       id: ulid(),
@@ -139,6 +177,10 @@ export class TestRunner {
       return finish('skipped', `Runs only in ${test.env.join(', ')}.`);
     }
     this.#engine.startRun(run);
+    const record = (step: StepRecord) => {
+      run.steps.push(step);
+      this.#engine.stepFinished(run.id, step);
+    };
     const timeoutMs = test.timeout ? toMs(test.timeout) : undefined;
     const retries = test.retries ?? 0;
     // Read afresh for every run, so an edited OpenAPI file is never checked from a stale copy.
@@ -147,14 +189,13 @@ export class TestRunner {
 
     switch (test.type) {
       case 'health':
-        for (const step of await this.#health(test.target, options.env, timeoutMs))
-          run.steps.push(step);
+        for (const step of await this.#health(test.target, options.env, timeoutMs)) record(step);
         break;
       case 'smoke': {
         const nodes = test.target === undefined ? undefined : [test.target].flat();
         const calls = test.calls ?? smokeCalls(this.#graph, nodes);
         for (const ref of calls) {
-          run.steps.push(
+          record(
             await this.#retry(retries, () =>
               this.#call(ref, options, test.expect ?? { status: '2xx' }, extra),
             ),
@@ -165,14 +206,14 @@ export class TestRunner {
       case 'contract': {
         const parts = requestParts(test);
         for (const ref of [test.target].flat()) {
-          run.steps.push(
+          record(
             await this.#retry(retries, () => this.#contract(ref, options, { ...extra, parts })),
           );
         }
         break;
       }
       case 'latency':
-        run.steps.push(await this.#latency(test, options, timeoutMs));
+        record(await this.#latency(test, options, timeoutMs));
         break;
       default:
         return finish(
@@ -229,7 +270,7 @@ export class TestRunner {
     const times: number[] = [];
     let errors = 0;
     let firstError: string | undefined;
-    const record = ({ step, response }: Awaited<ReturnType<typeof call>>) => {
+    const tally = ({ step, response }: Awaited<ReturnType<typeof call>>) => {
       if (response && response.status < 400) times.push(response.timings.total);
       else {
         errors += 1;
@@ -239,13 +280,13 @@ export class TestRunner {
     // Without a warm-up, the first call was already the first sample.
     let started = 0;
     if (warmup === 0) {
-      record(first);
+      tally(first);
       started = 1;
     }
     const worker = async () => {
       while (started < samples) {
         started += 1;
-        record(await call());
+        tally(await call());
       }
     };
     await Promise.all(Array.from({ length: concurrency }, worker));

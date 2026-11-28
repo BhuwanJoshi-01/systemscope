@@ -177,10 +177,35 @@ export interface BlockedPayload {
 }
 
 /** Every live event type and its payload. */
+/** One finished step of a run, as it streams, so progress shows before the run ends. */
+export interface StepEvent {
+  runId: string;
+  step: StepRecord;
+}
+
+/** Body of `POST /api/tests/run`: which tests to run, and where. */
+export interface TestRunRequest {
+  env: string;
+  /** Test ids. Given together, ids, tags and types must all match. */
+  ids?: string[];
+  tags?: string[];
+  types?: string[];
+  /** "smoke": the tests tagged smoke, or, when none are, a health check and every plain GET. */
+  preset?: 'smoke';
+  /** The answer to an earlier 428, for suites with calls that can change data. */
+  confirm?: string;
+}
+
+/** Answer of `POST /api/tests/run` (202): the tests now running, in the order they run. */
+export interface TestSuitePayload {
+  tests: string[];
+}
+
 export interface RunnerEventMap {
   hello: HelloEvent;
   'workspace.changed': WorkspaceChangedEvent;
   'run.started': RunRecord;
+  'step.finished': StepEvent;
   'run.finished': RunRecord;
   'trust.changed': TrustPayload;
   ping: '';

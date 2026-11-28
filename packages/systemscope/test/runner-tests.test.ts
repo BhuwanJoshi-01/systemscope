@@ -1,0 +1,216 @@
+import { mkdtemp, realpath, rm, writeFile } from 'node:fs/promises';
+import { createServer, type Server } from 'node:http';
+import type { AddressInfo } from 'node:net';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import type { RunRecord } from '@systemscope/spec';
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
+import { createApp } from '../src/runner/app.ts';
+import { CallService, parseTestRunRequest } from '../src/runner/calls.ts';
+import { EventHub } from '../src/runner/events.ts';
+import { createSessions } from '../src/runner/session.ts';
+import { Workspace } from '../src/runner/workspace.ts';
+import { TrustStore } from '../src/trust/store.ts';
+
+const PORT = 7357;
+const ORIGIN = `http://127.0.0.1:${PORT}`;
+
+let api: Server;
+let base: string;
+let project: string;
+let workspace: Workspace;
+let hub: EventHub;
+let app: ReturnType<typeof createApp>;
+let cookie = '';
+/** Milliseconds the fake API waits before answering. */
+let delay = 0;
+
+beforeAll(async () => {
+  api = createServer((req, res) => {
+    req.resume();
+    req.on('end', () => {
+      setTimeout(() => {
+        res.writeHead(req.url === '/orders' ? 201 : 200, { 'content-type': 'application/json' });
+        res.end(JSON.stringify({ ok: true }));
+      }, delay);
+    });
+  });
+  await new Promise<void>((resolve) => api.listen(0, '127.0.0.1', resolve));
+  base = `http://127.0.0.1:${(api.address() as AddressInfo).port}`;
+
+  project = await realpath(await mkdtemp(join(tmpdir(), 'ss-runner-tests-')));
+  await writeFile(
+    join(project, 'systemscope.yaml'),
+    [
+      'version: 1',
+      'name: Tests',
+      'nodes:',
+      '  api:',
+      '    kind: service',
+      '    health: { path: /health }',
+      '    endpoints:',
+      '      health: { method: GET, path: /health }',
+      '      orders.create: { method: POST, path: /orders }',
+      'environments:',
+      `  local: { kind: local, urls: { api: "${base}" } }`,
+      `  shared: { kind: staging, urls: { api: "${base}" } }`,
+      `  frozen: { kind: staging, readOnly: true, urls: { api: "${base}" } }`,
+      `  prod: { kind: production, urls: { api: "${base}" } }`,
+      'tests:',
+      '  up: { type: health, tags: [smoke] }',
+      '  ping: { type: smoke, calls: [api.health], tags: [smoke] }',
+      '  order: { type: smoke, calls: [api.orders.create], expect: { status: 201 } }',
+      '',
+    ].join('\n'),
+  );
+  hub = new EventHub();
+  workspace = new Workspace(join(project, 'systemscope.yaml'), hub, { debounceMs: 20 });
+  await workspace.load();
+  const calls = new CallService({
+    workspace,
+    trust: new TrustStore(join(project, 'config', 'trust.json')),
+    allowFiles: [],
+    hub,
+    dataDir: join(project, '.systemscope'),
+  });
+  app = createApp({
+    port: PORT,
+    manifestPath: join(project, 'systemscope.yaml'),
+    sessions: createSessions(PORT, 'test-token'),
+    hub,
+    workspace,
+    calls,
+  });
+  const login = await app.request(`${ORIGIN}/?token=test-token`);
+  cookie = (login.headers.get('set-cookie') ?? '').split(';')[0] ?? '';
+});
+
+afterAll(async () => {
+  workspace.close();
+  api.closeAllConnections();
+  await new Promise((resolve) => api.close(resolve));
+  await rm(project, { recursive: true, force: true });
+});
+
+async function post(path: string, body: unknown) {
+  const res = await app.request(`${ORIGIN}${path}`, {
+    method: 'POST',
+    headers: { cookie, origin: ORIGIN, 'content-type': 'application/json' },
+    body: JSON.stringify(body),
+  });
+  return { status: res.status, body: (await res.json()) as Record<string, unknown> };
+}
+
+const runsOf = (body: Record<string, unknown>) => body.runs as RunRecord[];
+const finished = () => hub.since(0).filter((event) => event.type === 'run.finished').length;
+
+describe('running tests over the API', () => {
+  it('runs nothing before the workspace is trusted', async () => {
+    const res = await post('/api/tests/run', { env: 'local', preset: 'smoke' });
+    expect(res).toMatchObject({ status: 403, body: { code: 'untrusted' } });
+  });
+
+  it('runs the smoke tests and answers with their runs when asked to wait', async () => {
+    await post('/api/trust', {});
+    const res = await post('/api/tests/run?wait=1', { env: 'local', preset: 'smoke' });
+    expect(res.status).toBe(200);
+    expect(runsOf(res.body).map((run) => [run.label, run.kind, run.status])).toEqual([
+      ['up', 'test', 'passed'],
+      ['ping', 'test', 'passed'],
+    ]);
+    const types = hub.since(0).map((event) => event.type);
+    expect(types).toEqual(expect.arrayContaining(['run.started', 'step.finished', 'run.finished']));
+  });
+
+  it('starts tests in the background with 202, refusing a second suite meanwhile', async () => {
+    delay = 150;
+    const before = finished();
+    const started = await post('/api/tests/run', { env: 'local', ids: ['up', 'ping'] });
+    expect(started).toEqual({ status: 202, body: { tests: ['up', 'ping'] } });
+    const again = await post('/api/tests/run', { env: 'local', ids: ['ping'] });
+    expect(again).toMatchObject({ status: 403, body: { code: 'busy' } });
+    await vi.waitFor(() => expect(finished()).toBe(before + 2), { timeout: 5_000, interval: 20 });
+    delay = 0;
+  });
+
+  it('asks once for a suite with calls that change data, then runs it', async () => {
+    const asked = await post('/api/tests/run', { env: 'shared', ids: ['order'] });
+    expect(asked.status).toBe(428);
+    expect(asked.body.reason).toBe(
+      'These tests make calls that can change data in shared: POST /orders. Run them?',
+    );
+    const ran = await post('/api/tests/run?wait=1', {
+      env: 'shared',
+      ids: ['order'],
+      confirm: asked.body.confirmId,
+    });
+    expect(runsOf(ran.body)[0]?.status).toBe('passed');
+    const reused = await post('/api/tests/run', {
+      env: 'shared',
+      ids: ['order'],
+      confirm: asked.body.confirmId,
+    });
+    expect(reused.status).toBe(428);
+  });
+
+  it('runs what it may in a read-only environment and blocks the rest step by step', async () => {
+    const res = await post('/api/tests/run?wait=1', { env: 'frozen', ids: ['ping', 'order'] });
+    expect(res.status).toBe(200);
+    const [ping, order] = runsOf(res.body);
+    expect(ping?.status).toBe('passed');
+    expect(order?.status).toBe('blocked');
+    expect(order?.steps[0]?.error).toContain('frozen is read-only');
+  });
+
+  it('keeps a locked environment locked until it is unlocked', async () => {
+    const locked = await post('/api/tests/run', { env: 'prod', preset: 'smoke' });
+    expect(locked).toMatchObject({ status: 403, body: { code: 'locked' } });
+    expect((await post('/api/unlock', { env: 'prod', name: 'prod' })).status).toBe(200);
+    const res = await post('/api/tests/run?wait=1', { env: 'prod', preset: 'smoke' });
+    expect(runsOf(res.body).map((run) => run.status)).toEqual(['passed', 'passed']);
+  });
+
+  it('explains requests it cannot run with 400', async () => {
+    expect(await post('/api/tests/run', { preset: 'smoke' })).toEqual({
+      status: 400,
+      body: { error: 'Say which environment to test: "env".' },
+    });
+    expect(await post('/api/tests/run', { env: 'nowhere', preset: 'smoke' })).toEqual({
+      status: 400,
+      body: { error: 'There is no environment nowhere.' },
+    });
+    expect(await post('/api/tests/run', { env: 'local', tags: ['nightly'] })).toEqual({
+      status: 400,
+      body: { error: 'No tests match.' },
+    });
+  });
+});
+
+describe('parseTestRunRequest', () => {
+  it('accepts names, a preset and an answer', () => {
+    expect(
+      parseTestRunRequest({
+        env: 'local',
+        ids: ['a'],
+        tags: ['ci'],
+        types: ['smoke'],
+        confirm: 'c1',
+      }),
+    ).toEqual({ env: 'local', ids: ['a'], tags: ['ci'], types: ['smoke'], confirm: 'c1' });
+    expect(parseTestRunRequest({ env: 'local', preset: 'smoke' })).toEqual({
+      env: 'local',
+      preset: 'smoke',
+    });
+  });
+
+  it.each([
+    [[], 'Send the request as a JSON object.'],
+    [{ env: '' }, 'Say which environment to test: "env".'],
+    [{ env: 'local', ids: 'a' }, '"ids" must be a list of names.'],
+    [{ env: 'local', tags: [''] }, '"tags" must be a list of names.'],
+    [{ env: 'local', preset: 'load' }, '"preset" can only be "smoke".'],
+    [{ env: 'local', confirm: 3 }, '"confirm" must be text.'],
+  ])('refuses %j', (body, message) => {
+    expect(parseTestRunRequest(body)).toBe(message);
+  });
+});

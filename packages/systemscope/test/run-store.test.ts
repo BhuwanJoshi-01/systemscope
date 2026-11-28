@@ -9,6 +9,7 @@ import {
   ensureDataDir,
   type RunRecord,
   RunStore,
+  redactStep,
 } from '../src/runs/store.ts';
 import { ulidFactory } from '../src/runs/ulid.ts';
 import { Redactor } from '../src/secrets/redact.ts';
@@ -137,6 +138,31 @@ describe('RunStore', () => {
     await store.save(run());
     expect(await store.prune(30, new Date('2026-11-29T12:00:00Z'))).toBe(1);
     expect(await readdir(join(dataDir, 'prune-test', 'runs'))).toEqual(['2026-11-29']);
+  });
+});
+
+describe('redactStep', () => {
+  it('hides secrets that checks and probe answers quote', () => {
+    const safe = redactStep(
+      {
+        id: 'x',
+        label: 'GET /me',
+        status: 'failed',
+        checks: [{ what: '$.token', ok: false, problems: [`should equal "x", got "${TOKEN}"`] }],
+        probe: {
+          kind: 'redis',
+          target: 'cache:6379',
+          ms: 1,
+          timings: {},
+          detail: `ERR ${PASSWORD}`,
+        },
+      },
+      redactor,
+    );
+    expect(JSON.stringify(safe)).not.toContain(TOKEN);
+    expect(JSON.stringify(safe)).not.toContain(PASSWORD);
+    expect(safe.checks?.[0]?.problems).toEqual(['should equal "x", got "[redacted]"']);
+    expect(safe.probe).toMatchObject({ target: 'cache:6379', detail: 'ERR [redacted]' });
   });
 });
 
