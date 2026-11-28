@@ -32,6 +32,28 @@ The manifest is **data, not code**. SystemScope never runs anything written in i
 
 *Why YAML?* People can read and edit it, it allows comments, and editors can autocomplete it with a JSON Schema.
 
+### How a manifest is checked
+
+When you run `systemscope validate`, the manifest goes through four stages. Each stage catches a different kind of mistake.
+
+```mermaid
+flowchart LR
+  A[1. Read YAML] --> B[2. Merge includes] --> C[3. Check the shape] --> D[4. Check the meaning]
+```
+
+1. **Read the YAML.** The text is turned into data. Mistakes here are *syntax errors*: wrong indentation, a missing colon, an unquoted `{` inside `{ … }`. One mistake can confuse the reader for the rest of the file, so SystemScope shows only the first few.
+2. **Merge includes.** A big manifest can be split into files with `include:`. This stage reads every file and joins the sections together. It remembers which file each node came from, so later problems point at the right file.
+3. **Check the shape.** A *schema* is a description of what the data must look like: `kind` must be one of the known kinds, `tech` must be a list, `version` is required. SystemScope's schema is written once, with the [zod](https://zod.dev) library, and turned into three things: TypeScript types for the code, a JSON Schema for editor autocomplete, and the [manifest reference](manifest.md).
+4. **Check the meaning.** Some mistakes have the right shape but still make no sense: an edge to a node that does not exist, a flow step that uses a value no earlier step saved, a password pasted into the file. These *semantic* checks need the whole manifest, so they run last.
+
+Every problem gets:
+
+- a **code** such as `SS200`, so scripts and AI agents can recognise it (see the [diagnostics reference](diagnostics.md));
+- a **file, line and column**, so your editor can jump to it;
+- a **hint** when the fix is clear, such as *Did you mean "api"?*
+
+*Why stop after the shape check if it fails?* The meaning checks assume the shape is right. Running them on broken data would only produce confusing follow-on errors.
+
 ## Part 2: the runner
 
 The runner is a small web server that starts when you run `systemscope serve`. It listens only on `127.0.0.1`, which means "this computer only". Other computers on your network cannot reach it.
@@ -56,3 +78,5 @@ The UI is a React app. It asks the runner for the manifest over a normal REST AP
 | **p50 / p95** | the latency that 50% (or 95%) of requests are faster than; p95 shows the slow cases |
 | **Budget** | the latency you expect, for example "p95 under 200 ms" |
 | **Drift** | when the code and the map disagree, for example a new endpoint missing from the map |
+| **Schema** | a description of what valid data looks like: which keys exist, which are required, what type each value has |
+| **Diagnostic** | one problem found in the manifest, with a code, a message, a position and often a hint |
