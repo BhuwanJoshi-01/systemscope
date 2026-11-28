@@ -1,16 +1,45 @@
-import { MANIFEST_FILE } from '@systemscope/spec';
+import { EmptyState } from './pages/EmptyState.tsx';
+import { type PageId, useRoute } from './router.ts';
+import { Shell } from './shell/Shell.tsx';
 
-/** Placeholder until the shell lands; already uses the design tokens. */
+const PLACEHOLDERS: Record<PageId, { title: string; body: string }> = {
+  map: {
+    title: 'No map yet',
+    body: 'Start SystemScope with `systemscope serve` in your project to draw its map.',
+  },
+  endpoints: {
+    title: 'No endpoints yet',
+    body: 'Every endpoint of every service will be listed here.',
+  },
+  flows: {
+    title: 'No flows yet',
+    body: 'Journeys through your system, step by step, will appear here.',
+  },
+  tests: {
+    title: 'No tests yet',
+    body: 'Health, smoke, latency, flow and load tests will appear here.',
+  },
+  stack: {
+    title: 'No stack yet',
+    body: 'Languages, frameworks and datastores will be summarised here.',
+  },
+  issues: { title: 'No issues', body: 'Known risks pinned to nodes will be listed here.' },
+  settings: {
+    title: 'Settings',
+    body: 'Environments, auth profiles and manifest problems will appear here.',
+  },
+};
+
 export function App() {
+  const page = useRoute((s) => s.page);
+  const placeholder = PLACEHOLDERS[page];
   return (
-    <main className="grid h-full place-items-center bg-bg">
-      <div className="max-w-md rounded-lg border border-line bg-panel p-6">
-        <h1 className="m-0 text-xl font-semibold text-accent">SystemScope</h1>
-        <p className="mt-2 text-text-2">
-          Open a project with <code>systemscope serve</code> to see its architecture from{' '}
-          <code className="text-text">{MANIFEST_FILE}</code>.
-        </p>
-      </div>
-    </main>
+    <Shell
+      name="SystemScope"
+      inspector={<p className="text-text-3">Select a node to see its details.</p>}
+      bottom={null}
+    >
+      <EmptyState title={placeholder.title}>{placeholder.body}</EmptyState>
+    </Shell>
   );
 }
