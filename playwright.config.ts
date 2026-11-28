@@ -37,6 +37,8 @@ export default defineConfig({
       env: { SYSTEMSCOPE_TOKEN: E2E_TOKEN },
       reuseExistingServer: !process.env.CI,
       timeout: 30_000,
+      // Stop like Ctrl+C does, so the runner closes cleanly (the demo removes its copy).
+      gracefulShutdown: { signal: 'SIGTERM', timeout: 5_000 },
     },
     {
       command: `node --no-warnings=ExperimentalWarning e2e/fixtures/write-large.ts && ${RUN_CLI} serve e2e/.generated/large --no-open --port ${LARGE_PORT}`,
@@ -44,6 +46,8 @@ export default defineConfig({
       env: { SYSTEMSCOPE_TOKEN: E2E_TOKEN },
       reuseExistingServer: !process.env.CI,
       timeout: 30_000,
+      // Stop like Ctrl+C does, so the runner closes cleanly (the demo removes its copy).
+      gracefulShutdown: { signal: 'SIGTERM', timeout: 5_000 },
     },
   ],
 });
