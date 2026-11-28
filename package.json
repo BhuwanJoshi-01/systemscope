@@ -1,0 +1,25 @@
+{
+  "name": "systemscope-monorepo",
+  "private": true,
+  "type": "module",
+  "description": "SystemScope monorepo: map, visualize and test your software architecture.",
+  "license": "Apache-2.0",
+  "packageManager": "pnpm@9.15.9",
+  "engines": {
+    "node": ">=22.19"
+  },
+  "scripts": {
+    "check": "biome ci . && pnpm typecheck",
+    "typecheck": "pnpm -r --workspace-concurrency=1 --if-present typecheck",
+    "lint": "biome lint .",
+    "format": "biome format --write .",
+    "fix": "biome check --write .",
+    "test": "vitest run --passWithNoTests",
+    "build": "pnpm -r --workspace-concurrency=1 --if-present build"
+  },
+  "devDependencies": {
+    "@biomejs/biome": "2.6.9",
+    "@types/node": "22.20.7",
+    "typescript": "7.0.2"
+  }
+}
