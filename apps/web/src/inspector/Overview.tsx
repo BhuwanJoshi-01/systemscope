@@ -1,4 +1,5 @@
 import { countBySeverity, type Graph, type WorkspacePayload } from '@systemscope/spec';
+import { summarizeProblems } from '../ui/diagnostics.ts';
 import { environmentHeading } from '../ui/environments.ts';
 import { Facts, Section } from '../ui/parts.tsx';
 
@@ -51,12 +52,7 @@ export function Overview({ graph, workspace }: { graph: Graph; workspace: Worksp
         <Facts
           rows={[
             ['Files', workspace.files.length],
-            [
-              'Problems',
-              counts.error + counts.warning === 0
-                ? 'none'
-                : `${counts.error} errors, ${counts.warning} warnings`,
-            ],
+            ['Problems', summarizeProblems(counts)],
           ]}
         />
       </Section>
