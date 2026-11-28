@@ -76,3 +76,23 @@ test('opens an endpoint in the console from the table and the inspector', async 
   await page.getByRole('link', { name: 'Try in the Console: api.health' }).click();
   await expect(page.getByRole('combobox', { name: 'Endpoint' })).toHaveValue('api.health');
 });
+
+test('lists runs as they finish and opens one in the console', async ({ page }) => {
+  await page.goto('/console?endpoint=api.products.get');
+  await page.getByRole('button', { name: 'Send' }).click();
+  await expect(answer(page).getByRole('status')).toContainText('200');
+  const runs = page.getByRole('region', { name: 'Runs' });
+  await runs.getByRole('button', { name: 'Runs' }).click();
+  const row = runs.getByRole('link', { name: /GET \/products\/\{id\}/ }).first();
+  await expect(row).toBeVisible();
+  await page.goto('/console');
+  await page.getByRole('region', { name: 'Runs' }).getByRole('button', { name: 'Runs' }).click();
+  await page
+    .getByRole('region', { name: 'Runs' })
+    .getByRole('link', { name: /GET \/products\/\{id\}/ })
+    .first()
+    .click();
+  await expect(page).toHaveURL(/\/console\?run=/);
+  await expect(answer(page)).toContainText('Desk lamp');
+  await page.screenshot({ path: 'test-results/runs.png' });
+});
