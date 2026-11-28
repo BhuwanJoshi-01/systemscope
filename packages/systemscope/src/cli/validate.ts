@@ -4,6 +4,11 @@ import { ExitCode } from '../exit-codes.ts';
 import { loadManifest } from '../manifest/load.ts';
 import { formatGithub, formatText, type Output, paint, summarize } from './output.ts';
 
+/** "1 node", "2 nodes". */
+export function count(n: number, noun: string): string {
+  return `${n} ${noun}${n === 1 ? '' : 's'}`;
+}
+
 export interface ValidateOptions {
   format?: 'text' | 'json' | 'github';
   json?: boolean;
@@ -55,7 +60,7 @@ export async function validateCommand(
     const tests = Object.keys(result.manifest?.tests ?? {}).length;
     const extra = warned ? ` (${summarize(result.diagnostics)})` : '';
     out.write(
-      `${result.diagnostics.length ? '\n' : ''}${paint(out, 'green', '✔')} ${name} is valid: ${g.nodes.size} nodes, ${g.edges.length} edges, ${g.endpoints.size} endpoints, ${flows} flows, ${tests} tests${extra}.\n`,
+      `${result.diagnostics.length ? '\n' : ''}${paint(out, 'green', '✔')} ${name} is valid: ${count(g.nodes.size, 'node')}, ${count(g.edges.length, 'edge')}, ${count(g.endpoints.size, 'endpoint')}, ${count(flows, 'flow')}, ${count(tests, 'test')}${extra}.\n`,
     );
   }
   return code;
