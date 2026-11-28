@@ -1,0 +1,59 @@
+import { expect, test } from '@playwright/test';
+import { E2E_TOKEN } from '../playwright.config.ts';
+
+test.beforeEach(async ({ page, baseURL }) => {
+  await page.goto(`/?token=${E2E_TOKEN}`);
+  // Calls need a trusted workspace; trusting again is harmless.
+  const trusted = await page.request.post('/api/trust', {
+    headers: { origin: baseURL ?? '', 'content-type': 'application/json' },
+    data: {},
+  });
+  expect(trusted.status()).toBe(200);
+});
+
+const answer = (page: import('@playwright/test').Page) =>
+  page.getByRole('region', { name: 'Answer' });
+
+test('sends a request and shows the answer with where the time went', async ({ page }) => {
+  await page.goto('/console?endpoint=api.products.list');
+  await page.getByRole('button', { name: 'Send' }).click();
+  await expect(answer(page).getByRole('status')).toContainText('200 OK');
+  await expect(answer(page).getByRole('figure', { name: 'Where the time went' })).toBeVisible();
+  await expect(answer(page)).toContainText('Desk lamp');
+  await page.screenshot({ path: 'test-results/console.png' });
+});
+
+test('signs in with the demo profile, and the page never sees the secrets', async ({ page }) => {
+  await page.goto('/console?endpoint=api.auth.me');
+  const response = page.waitForResponse('**/api/requests');
+  await page.getByRole('button', { name: 'Send' }).click();
+  const body = await (await response).text();
+  await expect(answer(page)).toContainText('shopper@example.com');
+  expect(body).toContain('Bearer [redacted]');
+  expect(body).not.toMatch(/demo-[A-Za-z0-9_-]{8}/);
+});
+
+test('asks before a call that changes data, then sends it', async ({ page }) => {
+  await page.goto('/console?endpoint=api.cart.add');
+  await page.getByRole('combobox', { name: 'Environment' }).selectOption('shared');
+  await page.getByRole('button', { name: 'Send' }).click();
+  const dialog = page.getByRole('dialog', { name: 'Send this call?' });
+  await expect(dialog).toContainText('POST /cart/items can change data in shared. Send it?');
+  await page.screenshot({ path: 'test-results/console-confirm.png' });
+  await dialog.getByRole('button', { name: 'Send it' }).click();
+  await expect(answer(page).getByRole('status')).toContainText('200');
+});
+
+test('unlocks a locked environment when its name is typed', async ({ page }) => {
+  await page.goto('/console?endpoint=api.health');
+  await page.getByRole('combobox', { name: 'Environment' }).selectOption('production');
+  await page.getByRole('button', { name: 'Send' }).click();
+  const dialog = page.getByRole('dialog', { name: 'Unlock production?' });
+  await dialog.getByRole('textbox', { name: 'Environment name' }).fill('prod');
+  await dialog.getByRole('button', { name: 'Unlock and send' }).click();
+  await expect(dialog.getByRole('alert')).toContainText('Type production exactly');
+  await dialog.getByRole('textbox', { name: 'Environment name' }).fill('production');
+  await dialog.getByRole('button', { name: 'Unlock and send' }).click();
+  // The demo's production address does not exist: the call is made, and the failure explained.
+  await expect(answer(page).getByRole('alert')).toContainText('could not be found');
+});
