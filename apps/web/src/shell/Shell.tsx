@@ -16,6 +16,8 @@ interface ShellProps {
   bottom?: ReactNode;
   /** A message about the whole workspace, shown above the page (for example manifest errors). */
   notice?: ReactNode;
+  /** Workspace controls in the top bar. */
+  controls?: ReactNode;
 }
 
 /**
@@ -25,12 +27,21 @@ interface ShellProps {
  *   rail | page                         | inspector
  *        | bottom panel (runs, console)  |
  */
-export function Shell({ name, detail, status, children, inspector, bottom, notice }: ShellProps) {
+export function Shell({
+  name,
+  detail,
+  status,
+  children,
+  inspector,
+  bottom,
+  notice,
+  controls,
+}: ShellProps) {
   const [inspectorOpen, setInspectorOpen] = useState(true);
   const [bottomOpen, setBottomOpen] = useState(false);
   return (
     <div className="grid h-full grid-rows-[auto_1fr] overflow-hidden">
-      <TopBar name={name} detail={detail} status={status} />
+      <TopBar name={name} detail={detail} status={status} controls={controls} />
       <div className="flex min-h-0">
         <Rail />
         <div className="flex min-w-0 flex-1 flex-col">

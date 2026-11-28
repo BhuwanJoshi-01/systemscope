@@ -14,6 +14,7 @@ import { StackPage } from './pages/StackPage.tsx';
 import { CommandPalette } from './palette/CommandPalette.tsx';
 import { type PageId, useRoute } from './router.ts';
 import { DemoBanner } from './shell/DemoBanner.tsx';
+import { EnvironmentPicker } from './shell/EnvironmentPicker.tsx';
 import { BrokenManifest, ProblemsBanner } from './shell/ProblemsBanner.tsx';
 import { Shell } from './shell/Shell.tsx';
 import { StatusPill } from './shell/StatusPill.tsx';
@@ -77,6 +78,11 @@ export function App() {
       name={name}
       detail={data?.files[0]}
       status={<StatusPill />}
+      controls={
+        data?.manifest ? (
+          <EnvironmentPicker manifest={data.manifest} manifestPath={data.path} />
+        ) : null
+      }
       inspector={
         graph && data ? (
           <Inspector graph={graph} workspace={data} />

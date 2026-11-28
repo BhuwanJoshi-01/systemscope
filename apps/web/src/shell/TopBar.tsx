@@ -8,10 +8,12 @@ interface TopBarProps {
   /** Shown next to the name, for example the manifest file. */
   detail?: string;
   status?: ReactNode;
+  /** Controls for the whole workspace, such as the environment picker. */
+  controls?: ReactNode;
 }
 
 /** Project name on the left; actions that affect the whole system on the right. */
-export function TopBar({ name, detail, status }: TopBarProps) {
+export function TopBar({ name, detail, status, controls }: TopBarProps) {
   return (
     <header className="flex h-12 items-center gap-3 border-b border-line bg-panel px-4">
       <Logo />
@@ -21,6 +23,7 @@ export function TopBar({ name, detail, status }: TopBarProps) {
       </div>
       <SearchButton />
       <div className="ml-auto flex items-center gap-3">
+        {controls}
         {status}
         <button
           type="button"
