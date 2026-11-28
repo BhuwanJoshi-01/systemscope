@@ -61,12 +61,20 @@ type HeaderValue = string | readonly string[] | undefined;
  */
 export class Redactor {
   readonly #values = new Set<string>();
-  readonly #extraKeys: Set<string>;
+  #extraKeys: Set<string>;
   #pattern: RegExp | undefined;
 
   /** `extraKeys`: the manifest's `redact.keys`, more header or field names to hide. */
   constructor(extraKeys: readonly string[] = []) {
     this.#extraKeys = new Set(extraKeys.map(normalize));
+  }
+
+  /**
+   * Replaces the manifest's extra field names (`redact.keys`) when the manifest changes.
+   * Tracked values are kept: a token resolved earlier must stay hidden.
+   */
+  setExtraKeys(keys: readonly string[]): void {
+    this.#extraKeys = new Set(keys.map(normalize));
   }
 
   /** Remembers a secret value, and its URL-encoded and JSON-escaped forms, to hide it everywhere. */

@@ -149,6 +149,7 @@ export interface RunnerEventMap {
   'workspace.changed': WorkspaceChangedEvent;
   'run.started': RunRecord;
   'run.finished': RunRecord;
+  'trust.changed': TrustPayload;
   ping: '';
 }
 
