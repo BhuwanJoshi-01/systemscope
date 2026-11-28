@@ -2,6 +2,7 @@ import type { ReactNode } from 'react';
 import { OfflineError, SessionError } from './api/client.ts';
 import { useRunnerEvents } from './api/events.ts';
 import { useGraph, useWorkspace } from './api/workspace.ts';
+import { Inspector } from './inspector/Inspector.tsx';
 import { MapView } from './map/MapView.tsx';
 import { EmptyState } from './pages/EmptyState.tsx';
 import { type PageId, useRoute } from './router.ts';
@@ -65,7 +66,13 @@ export function App() {
       name={name}
       detail={data?.files[0]}
       status={<StatusPill />}
-      inspector={<p className="text-text-3">Select a node to see its details.</p>}
+      inspector={
+        graph && data ? (
+          <Inspector graph={graph} workspace={data} />
+        ) : (
+          <p className="text-text-3">Loading the manifest…</p>
+        )
+      }
       bottom={null}
     >
       {page === 'map' && graph ? (
