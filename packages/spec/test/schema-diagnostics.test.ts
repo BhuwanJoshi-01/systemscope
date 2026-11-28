@@ -40,6 +40,22 @@ describe('parseWithDiagnostics', () => {
     });
   });
 
+  it('explains the comma trap for keys with no value', () => {
+    const d = first({
+      ...base,
+      nodes: {
+        api: {
+          kind: 'service',
+          uses: [{ to: 'db', protocol: 'sql', label: 'orders', users: null }],
+        },
+        db: { kind: 'database' },
+      },
+    });
+    expect(d).toMatchObject({ code: 'SS101', path: ['nodes', 'api', 'uses', 0, 'users'] });
+    expect(d?.hint).toContain('commas split { … } maps');
+    expect(d?.hint).toContain('Otherwise, did you mean "uses"?');
+  });
+
   it('reports missing keys', () => {
     expect(first({ version: 1, nodes: {} })).toMatchObject({
       code: 'SS103',
