@@ -230,6 +230,16 @@ environments:
     # `systemscope demo` writes this file with a fresh password and admin token for every run.
     dotenv: [.env.demo]
     propagateTrace: true
+  shared:
+    kind: staging
+    label: Shared test
+    description: The same stand-ins as local, but it asks before calls that change data, as a shared environment would.
+    urls:
+      web: http://127.0.0.1:4410
+      admin: http://127.0.0.1:4411
+      api: http://127.0.0.1:4401
+      search: http://127.0.0.1:4402
+    dotenv: [.env.demo]
   staging:
     kind: staging
     readOnly: true
