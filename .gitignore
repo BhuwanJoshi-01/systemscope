@@ -1,0 +1,30 @@
+# dependencies and build output
+node_modules/
+dist/
+coverage/
+*.tsbuildinfo
+.vite/
+
+# test output
+playwright-report/
+test-results/
+blob-report/
+
+# SystemScope runtime data (results, backups, scan cache)
+.systemscope/
+
+# private workspaces: configs for your own projects stay on your machine
+workspaces/*
+!workspaces/README.md
+
+# secrets and local env files
+.env
+.env.*
+!.env.example
+!.env.*.example
+
+# editors and OS
+.DS_Store
+.idea/
+*.swp
+*.log
