@@ -17,6 +17,12 @@ export * from './schema-diagnostics.ts';
 export * from './template.ts';
 export * from './units.ts';
 export * from './validate.ts';
+export * from './validate-flows.ts';
+
+import { registerRules } from './validate.ts';
+import { FLOW_RULES } from './validate-flows.ts';
+
+registerRules(FLOW_RULES);
 
 /** The manifest format version this package understands. */
 export const MANIFEST_VERSION = 1 as const;
