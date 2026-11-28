@@ -202,7 +202,7 @@ Every call a test makes goes through the same checks as the Console: trust, lock
 
 ### From the terminal and in CI
 
-`systemscope test` runs the same tests from the command line and exits with **0** when everything passed and **1** when something failed, so CI can stop a broken change. It can also write a JUnit report, which most CI systems display, and put failures on a pull request at the line of the manifest that defines the test.
+`systemscope test` runs the same tests from the command line and exits with **0** when everything passed and **1** when something failed, so CI can stop a broken change. If the map is open at the same time, it follows along: the runner watches the run log that every SystemScope process writes next to the manifest, so a run started in a terminal, or by an agent, colours the map as it goes. It can also write a JUnit report, which most CI systems display, and put failures on a pull request at the line of the manifest that defines the test.
 
 The full guide, with every option: [testing](testing.md).
 
