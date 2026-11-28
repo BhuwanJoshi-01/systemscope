@@ -103,7 +103,7 @@ systemscope test --tag ci --env staging
 systemscope test --smoke          # what "Run smoke" runs
 ```
 
-Until the first npm release, run it from a clone with `pnpm ss test`.
+Until the first npm release, run it from a clone with `pnpm ss test`. When the map is open for the same manifest, it follows these runs live, as if they had started in the browser.
 
 | option | meaning |
 |---|---|
