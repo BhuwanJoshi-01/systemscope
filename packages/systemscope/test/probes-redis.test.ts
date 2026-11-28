@@ -1,6 +1,6 @@
 import type { AddressInfo } from 'node:net';
 import { createServer, type LookupFunction, type Server, type Socket } from 'node:net';
-import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { encodeCommand, parseReply, probeRedis } from '../src/probes/redis.ts';
 import { probeTcp } from '../src/probes/socket.ts';
 
@@ -115,6 +115,20 @@ describe('probeRedis', () => {
     expect((await probeRedis(`redis://127.0.0.1:${closed}`)).error).toBe(
       `Nothing is listening at 127.0.0.1:${closed}. Is the service running?`,
     );
+  });
+});
+
+describe('probeRedis timeouts', () => {
+  it('says it timed out even when the clock says the time is not up', async () => {
+    // Node timers can fire a moment before their delay by the clock, so the probe must not ask it.
+    const now = vi.spyOn(performance, 'now').mockReturnValue(0);
+    try {
+      expect((await probeRedis(`redis://127.0.0.1:${silent}`, { timeoutMs: 50 })).error).toBe(
+        `No answer from 127.0.0.1:${silent} within 0.05 s.`,
+      );
+    } finally {
+      now.mockRestore();
+    }
   });
 });
 

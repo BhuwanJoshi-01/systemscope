@@ -100,7 +100,12 @@ export async function probeRedis(url: string, options: ProbeOptions = {}): Promi
   }
   const { socket, timings } = open;
   const timeoutMs = options.timeoutMs ?? 5_000;
-  const timer = setTimeout(() => socket.destroy(), timeoutMs);
+  // Remembered, not worked out from the clock: timers may fire a moment before timeoutMs.
+  let timedOut = false;
+  const timer = setTimeout(() => {
+    timedOut = true;
+    socket.destroy();
+  }, timeoutMs);
   const send = conversation(socket);
   try {
     const password = decodeURIComponent(parsed.password);
@@ -147,7 +152,7 @@ export async function probeRedis(url: string, options: ProbeOptions = {}): Promi
     return fail(
       message === 'not RESP'
         ? `${target} answered, but not like Redis.`
-        : socket.destroyed && performance.now() - started >= timeoutMs
+        : timedOut
           ? `No answer from ${target} within ${timeoutMs / 1000} s.`
           : `${target} closed the connection before answering.`,
       timings,
