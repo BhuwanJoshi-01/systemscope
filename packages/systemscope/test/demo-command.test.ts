@@ -6,6 +6,8 @@ import { DEMO_ENV_FILE, prepareDemo, resolveDemoManifest, tidyDemo } from '../sr
 import { createProgram } from '../src/cli.ts';
 import { demoCredentials } from '../src/demo/mock-api.ts';
 import { startDemoServices } from '../src/demo/services.ts';
+import { probeRedis } from '../src/probes/redis.ts';
+import { probeTcp } from '../src/probes/socket.ts';
 
 const scratch = await mkdtemp(join(tmpdir(), 'ss-demo-test-'));
 afterAll(() => rm(scratch, { recursive: true, force: true }));
@@ -87,16 +89,26 @@ describe('startDemoServices', () => {
       search: 0,
       web: 0,
       admin: 0,
+      cache: 0,
+      db: 0,
     });
     try {
       expect(first.problems).toEqual([]);
       const api = first.ports.api ?? 0;
       expect((await fetch(`http://127.0.0.1:${api}/health`)).status).toBe(200);
+      expect(await probeRedis(`redis://127.0.0.1:${first.ports.cache}`)).toMatchObject({
+        ok: true,
+        detail: 'PONG',
+        version: 'demo stand-in',
+      });
+      expect((await probeTcp('127.0.0.1', first.ports.db ?? 0)).ok).toBe(true);
       const second = await startDemoServices(demoCredentials(), {
         api,
         search: 0,
         web: 0,
         admin: 0,
+        cache: 0,
+        db: 0,
       });
       expect(second.problems).toEqual([`Port ${api} is in use, so the demo API will not answer.`]);
       await second.close();
