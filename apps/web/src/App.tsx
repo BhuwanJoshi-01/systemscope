@@ -14,6 +14,7 @@ import { SettingsPage } from './pages/SettingsPage.tsx';
 import { StackPage } from './pages/StackPage.tsx';
 import { CommandPalette } from './palette/CommandPalette.tsx';
 import { type PageId, useRoute } from './router.ts';
+import { RunsPanel } from './runs/RunsPanel.tsx';
 import { DemoBanner } from './shell/DemoBanner.tsx';
 import { EnvironmentPicker } from './shell/EnvironmentPicker.tsx';
 import { BrokenManifest, ProblemsBanner } from './shell/ProblemsBanner.tsx';
@@ -97,7 +98,15 @@ export function App() {
           </p>
         )
       }
-      bottom={null}
+      bottom={
+        demo === null && data?.manifest ? (
+          <RunsPanel />
+        ) : (
+          <p className="m-0 px-4 py-3 text-text-3">
+            Runs appear here when a SystemScope runner serves this page.
+          </p>
+        )
+      }
       notice={
         <>
           <DemoBanner />

@@ -9,6 +9,7 @@ import type {
 import { Plus, Send, X } from 'lucide-react';
 import { type FormEvent, type ReactNode, useEffect, useMemo, useRef, useState } from 'react';
 import { sendJson } from '../api/client.ts';
+import { useRun } from '../api/runs.ts';
 import { useRoute } from '../router.ts';
 import { useEnvironment } from '../state/environment.ts';
 import { MethodBadge } from '../ui/parts.tsx';
@@ -122,6 +123,7 @@ export function ConsolePage({ graph, manifest }: { graph: Graph; manifest: Manif
   const env = useEnvironment((s) => s.env);
   const search = useRoute((s) => s.search);
   const requested = search.get('endpoint') ?? '';
+  const stored = useRun(search.get('run') ?? undefined);
   const [draft, setDraft] = useState<Draft>(
     () => draftFromEndpoint(graph, requested) ?? EMPTY_DRAFT,
   );
@@ -343,6 +345,14 @@ export function ConsolePage({ graph, manifest }: { graph: Graph; manifest: Manif
       <section aria-label="Answer" className="min-w-0 overflow-auto p-4">
         {run ? (
           <ResponseView run={run} />
+        ) : stored.data ? (
+          <>
+            <p className="mb-3 mt-0 text-text-2">
+              {stored.data.label} in {stored.data.env},{' '}
+              {new Date(stored.data.startedAt).toLocaleString()}
+            </p>
+            <ResponseView run={stored.data} />
+          </>
         ) : (
           <p className="m-0 text-text-3">
             Send a request to see the answer here, with where the time went.
