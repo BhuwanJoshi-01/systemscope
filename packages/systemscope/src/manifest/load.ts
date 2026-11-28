@@ -13,7 +13,7 @@ import {
   validateManifest,
 } from '@systemscope/spec';
 import { fileForPath, loadWithIncludes, type ReadText } from './includes.ts';
-import { attachPosition } from './yaml.ts';
+import { attachPosition, locate } from './yaml.ts';
 
 export const MANIFEST_NAMES = ['systemscope.yaml', 'systemscope.yml'] as const;
 
@@ -31,6 +31,10 @@ export interface LoadedManifest {
   diagnostics: Diagnostic[];
   /** A hash of every file's content: changes whenever any file changes. */
   version: string;
+  /** Where a manifest path, such as `['tests', 'smoke']`, is written: its file and key position. */
+  locate?: (
+    path: (string | number)[],
+  ) => { file: string; line: number; column: number } | undefined;
 }
 
 async function isFile(path: string): Promise<boolean> {
@@ -92,6 +96,11 @@ export async function loadManifest(
     projectRoot: dirname(path),
     files: merged.files.map((f) => f.path),
     version: hashFiles(path, merged.files),
+    locate: (at: (string | number)[]) => {
+      const file = fileForPath(merged, at);
+      const position = file ? locate(file, at, { key: true }) : undefined;
+      return file && position ? { file: file.path, ...position } : undefined;
+    },
   };
   if (merged.files.length === 0) {
     return {
