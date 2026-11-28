@@ -118,6 +118,8 @@ export interface StepRecord {
   status: RunStatus;
   /** The node this step is about, so the map can colour it. */
   node?: string;
+  /** The endpoint this step called, by its reference (`api.products.list`). */
+  endpoint?: string;
   request?: StoredRequest;
   response?: StoredResponse;
   probe?: StoredProbe;
@@ -179,6 +181,29 @@ export interface BlockedPayload {
 }
 
 /** Every live event type and its payload. */
+/** How fast a part or an endpoint has been lately, against what is expected of it. */
+export interface SpeedStat {
+  /** How many timings the numbers come from. */
+  count: number;
+  /** Milliseconds. */
+  p50: number;
+  p95: number;
+  /** Where the timings come from: health checks, single calls, or the last latency test. */
+  source: 'health checks' | 'calls' | 'latency test';
+  /** The p95 it is held to, in milliseconds, when it has a budget. */
+  budget?: number;
+  verdict?: Verdict;
+  /** When the newest timing was taken. */
+  at: string;
+}
+
+/** GET /api/stats?env=: how fast each part and endpoint has been lately in one environment. */
+export interface StatsPayload {
+  env: string;
+  nodes: Record<string, SpeedStat>;
+  endpoints: Record<string, SpeedStat>;
+}
+
 /** One finished step of a run, as it streams, so progress shows before the run ends. */
 export interface StepEvent {
   runId: string;
@@ -209,6 +234,8 @@ export interface RunnerEventMap {
   'run.started': RunRecord;
   'step.finished': StepEvent;
   'run.finished': RunRecord;
+  /** New timings came in for this environment; fetch its stats again. */
+  'stats.updated': { env: string };
   'trust.changed': TrustPayload;
   ping: '';
 }
