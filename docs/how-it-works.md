@@ -183,6 +183,29 @@ Every call becomes a **run**: what was sent, what came back, how long each part 
 
 For the full list of threats and how each is handled, see the [security model](security.md).
 
+## Part 5: testing your system
+
+A **test** asks one question about your system and answers it with calls. Tests are written in the manifest, under `tests:`, and come in kinds:
+
+| kind | the question |
+|---|---|
+| health | Is each part up? Services answer a web request; Redis answers `PING`; databases accept a connection. |
+| smoke | Do the endpoints answer? By default, every `GET` that needs nothing filled in. |
+| contract | Does each answer match what the endpoint says it returns? (Its *schema*.) |
+| latency | Is the endpoint fast enough? It is called many times and the p50, p95 and p99 are compared with the budget. |
+
+Every call a test makes goes through the same checks as the Console: trust, locked and read-only environments, asking before anything that changes data. A whole set of tests asks once, not call by call.
+
+### Run smoke, and the map turns green
+
+**Run smoke tests** in the top bar runs the tests tagged `smoke`, or, when there are none, a health check of every part and a call to every plain `GET`. As each check finishes, the part of the map it was about turns **green** (it passed), **red** (it failed) or **amber** (a guard stopped it). The light on the card tells you what was checked; the **Tests** page shows every step.
+
+### From the terminal and in CI
+
+`systemscope test` runs the same tests from the command line and exits with **0** when everything passed and **1** when something failed, so CI can stop a broken change. It can also write a JUnit report, which most CI systems display, and put failures on a pull request at the line of the manifest that defines the test.
+
+The full guide, with every option: [testing](testing.md).
+
 ## Words used in this guide
 
 | word | meaning |
@@ -194,6 +217,8 @@ For the full list of threats and how each is handled, see the [security model](s
 | **Budget** | the latency you expect, for example "p95 under 200 ms" |
 | **Drift** | when the code and the map disagree, for example a new endpoint missing from the map |
 | **Schema** | a description of what valid data looks like: which keys exist, which are required, what type each value has |
+| **Probe** | a small check that a part is up, such as a web request, a Redis `PING` or opening a connection |
+| **JUnit report** | an XML file of test results that CI systems know how to display |
 | **Diagnostic** | one problem found in the manifest, with a code, a message, a position and often a hint |
 | **Layout** | working out where each box and frame goes on the map |
 | **Web Worker** | a background thread in the browser, used for heavy work so the page stays responsive |

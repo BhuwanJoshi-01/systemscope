@@ -56,7 +56,7 @@ A small local runner reads your manifest, calls your services and streams result
 |---|---|---|
 | M1 "see it" | manifest schema + validation, the map, inspector, endpoint, stack and issue views, search, demo | done |
 | M2 "call it" | the Console, secrets, sign-in profiles, safety guards, workspace trust, stored runs | done |
-| M3 "test it" | health, smoke, contract and latency tests; the map turns green or red | in progress: tests and `systemscope test` work, the Tests page is next |
+| M3 "test it" | health, smoke, contract and latency tests; the map turns green or red | in progress: tests, `systemscope test`, Run smoke and the Tests page work; deeper database checks are next |
 | M4 "map my repo" | the scanner, the drift check and the agent skill | planned |
 | M5 "edit it" | edit the map in the browser and save it back to YAML | planned |
 | M6 "flows" | multi-step flow tests with a waterfall and replay | planned |

@@ -3,16 +3,19 @@ import { useRuns } from '../api/runs.ts';
 import { useRoute } from '../router.ts';
 import { timeAgo } from '../ui/time.ts';
 
-/** One colour per state, the same everywhere a run appears. */
+/**
+ * One colour per state, the same everywhere a run appears and on the map: red when something
+ * failed or could not run, amber when a guard said no.
+ */
 export const STATUS_COLOR: Record<RunStatus, string> = {
   queued: 'var(--text-3)',
   running: 'var(--info)',
   passed: 'var(--ok)',
-  failed: 'var(--warn)',
+  failed: 'var(--err)',
   error: 'var(--err)',
   cancelled: 'var(--text-3)',
   skipped: 'var(--text-3)',
-  blocked: 'var(--err)',
+  blocked: 'var(--warn)',
 };
 
 /** Recent runs from the Console, tests and agents. A run opens in the Console's answer pane. */
@@ -40,7 +43,8 @@ export function RunsPanel() {
       </thead>
       <tbody>
         {runs.data.map((run) => {
-          const href = `/console?run=${run.id}`;
+          // Test runs have many steps: the Tests page shows them all. Calls open in the Console.
+          const href = run.kind === 'test' ? `/tests?run=${run.id}` : `/console?run=${run.id}`;
           return (
             <tr key={run.id} className="border-t border-line hover:bg-raised">
               <td className="px-4 py-1">

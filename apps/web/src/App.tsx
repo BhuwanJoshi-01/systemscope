@@ -23,6 +23,7 @@ import { StatusPill } from './shell/StatusPill.tsx';
 import { TrustBanner } from './shell/TrustBanner.tsx';
 import { RunSmoke } from './tests/RunSmoke.tsx';
 import { TestGuards } from './tests/TestGuards.tsx';
+import { TestsPage } from './tests/TestsPage.tsx';
 
 const PLACEHOLDERS: Record<PageId, { title: string; body: ReactNode }> = {
   map: { title: 'The map is on its way', body: 'Nodes and edges will be drawn here.' },
@@ -126,6 +127,8 @@ export function App() {
         <EndpointsPage graph={graph} />
       ) : page === 'console' && graph && data?.manifest ? (
         <ConsolePage graph={graph} manifest={data.manifest} />
+      ) : page === 'tests' && data?.manifest ? (
+        <TestsPage manifest={data.manifest} />
       ) : page === 'stack' && graph ? (
         <StackPage graph={graph} />
       ) : page === 'issues' && graph ? (
