@@ -1,8 +1,10 @@
 import { existsSync } from 'node:fs';
-import { copyFile, mkdtemp, readdir, readFile, rm } from 'node:fs/promises';
+import { copyFile, mkdtemp, readdir, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { type DemoCredentials, demoCredentials } from '../demo/mock-api.ts';
+import { startDemoServices } from '../demo/services.ts';
 import { ExitCode } from '../exit-codes.ts';
 import { type Output, paint } from './output.ts';
 import { type ServeOptions, serveCommand } from './serve.ts';
@@ -20,10 +22,27 @@ export function resolveDemoManifest(env: NodeJS.ProcessEnv = process.env): strin
   return candidates.find((file) => existsSync(file));
 }
 
-/** Copies the demo into a new folder of its own and returns that folder. */
-export async function prepareDemo(source: string, parent: string = tmpdir()): Promise<string> {
+/** The file the demo manifest's local environment reads its sign-in secrets from. */
+export const DEMO_ENV_FILE = '.env.demo';
+
+/**
+ * Copies the demo into a new folder of its own and returns that folder. With credentials, it
+ * also writes them to `.env.demo`, where the demo's sign-in profiles read them.
+ */
+export async function prepareDemo(
+  source: string,
+  parent: string = tmpdir(),
+  credentials?: DemoCredentials,
+): Promise<string> {
   const dir = await mkdtemp(join(parent, 'systemscope-demo-'));
   await copyFile(source, join(dir, 'systemscope.yaml'));
+  if (credentials) {
+    await writeFile(
+      join(dir, DEMO_ENV_FILE),
+      `# Made by systemscope demo for this run only.\nDEMO_PASSWORD=${credentials.password}\nDEMO_ADMIN_TOKEN=${credentials.adminToken}\n`,
+      { mode: 0o600 },
+    );
+  }
   return dir;
 }
 
@@ -38,7 +57,8 @@ export async function tidyDemo(dir: string, source: string): Promise<boolean> {
     readFile(source, 'utf8'),
     readdir(dir).catch(() => [] as string[]),
   ]);
-  const others = entries.filter((name) => name !== 'systemscope.yaml' && name !== '.systemscope');
+  const ours = new Set(['systemscope.yaml', '.systemscope', DEMO_ENV_FILE]);
+  const others = entries.filter((name) => !ours.has(name));
   if (copy !== original || others.length > 0) return false;
   await rm(dir, { recursive: true, force: true });
   return true;
@@ -58,12 +78,20 @@ export async function demoCommand(options: DemoOptions, out: Output): Promise<Ex
     );
     return ExitCode.Internal;
   }
-  const dir = await prepareDemo(source);
+  const credentials = demoCredentials();
+  const dir = await prepareDemo(source, tmpdir(), credentials);
   out.write(`\n  ${paint(out, 'dim', `A fresh copy of the demo is in ${dir}`)}\n`);
   out.write(
     `  ${paint(out, 'dim', 'Edit its systemscope.yaml while the map is open and watch the map follow.')}\n`,
   );
-  const code = await serveCommand(dir, { ...options, cwd: dir }, out);
+  const services = await startDemoServices(credentials);
+  for (const problem of services.problems) out.write(`  ${paint(out, 'yellow', problem)}\n`);
+  let code: ExitCode;
+  try {
+    code = await serveCommand(dir, { ...options, cwd: dir }, out);
+  } finally {
+    await services.close();
+  }
   if (!(await tidyDemo(dir, source))) out.write(`  Your edited copy of the demo stays in ${dir}\n`);
   return code;
 }

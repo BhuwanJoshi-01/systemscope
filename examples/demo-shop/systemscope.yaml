@@ -227,6 +227,8 @@ environments:
       db: tcp://127.0.0.1:4432
       cache: redis://127.0.0.1:4379
       jobs: redis://127.0.0.1:4379
+    # `systemscope demo` writes this file with a fresh password and admin token for every run.
+    dotenv: [.env.demo]
     propagateTrace: true
   staging:
     kind: staging
