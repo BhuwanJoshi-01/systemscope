@@ -1,0 +1,58 @@
+# How SystemScope works
+
+This guide explains SystemScope in plain words: what each part does, how the parts talk to each other, and why it is built this way. It grows as new parts are finished.
+
+## The big picture
+
+SystemScope has three parts:
+
+1. **The manifest**: a file called `systemscope.yaml` that describes your system.
+2. **The runner**: a small program that runs on your computer. It reads the manifest and does the work: calling your APIs, running tests and timing everything.
+3. **The web UI**: a React website that the runner opens in your browser. It draws the map and shows the results.
+
+```mermaid
+flowchart LR
+  M[systemscope.yaml<br/>your architecture as data] --> R[Runner<br/>Node.js on your machine]
+  R -- REST API + live events --> U[Web UI<br/>React in your browser]
+  R -- requests, pings, tests --> S[(Your services<br/>APIs, databases, caches)]
+```
+
+## Part 1: the manifest
+
+A **manifest** is a file that lists things. Ours lists the parts of your system:
+
+- **Nodes**: the boxes on the map. A frontend, an API, a worker, a database, a cache, a queue, or an outside service like a payment provider.
+- **Endpoints**: the URLs an API answers, like `POST /auth/login`.
+- **Edges**: the arrows. "The API reads from the database", "the worker takes jobs from the queue".
+- **Flows**: a journey through the system, step by step. "A user logs in, then places an order."
+- **Environments**: where the system runs: your laptop, a staging server, production.
+- **Tests**: checks that the system works and is fast enough.
+
+The manifest is **data, not code**. SystemScope never runs anything written in it. That makes it safe to open a manifest from a repository you do not fully trust.
+
+*Why YAML?* People can read and edit it, it allows comments, and editors can autocomplete it with a JSON Schema.
+
+## Part 2: the runner
+
+The runner is a small web server that starts when you run `systemscope serve`. It listens only on `127.0.0.1`, which means "this computer only". Other computers on your network cannot reach it.
+
+*Why not call your APIs straight from the browser?* For three reasons:
+
+1. **CORS.** Browsers block a web page from calling APIs on other addresses unless those APIs allow it. Your APIs probably do not allow SystemScope's page, and they should not have to.
+2. **Secrets.** Tests often need passwords or tokens. If the browser sent them, the page would have to see them. The runner keeps secrets to itself and never sends them to the page.
+3. **Not everything speaks HTTP.** A browser cannot open a connection to a database or Redis. The runner can, so it can check that they are alive.
+
+## Part 3: the web UI
+
+The UI is a React app. It asks the runner for the manifest over a normal REST API. Then it keeps one connection open for **live events**, using a browser feature called Server-Sent Events: a request that stays open so the runner can keep sending small messages ("a test started", "this step took 42 ms"). The map lights up as those messages arrive.
+
+## Words used in this guide
+
+| word | meaning |
+|---|---|
+| **REST API** | a set of URLs a program answers with data, usually JSON |
+| **Server-Sent Events (SSE)** | a one-way, always-open connection from a server to a browser for live updates |
+| **Latency** | how long one request takes, in milliseconds |
+| **p50 / p95** | the latency that 50% (or 95%) of requests are faster than; p95 shows the slow cases |
+| **Budget** | the latency you expect, for example "p95 under 200 ms" |
+| **Drift** | when the code and the map disagree, for example a new endpoint missing from the map |
