@@ -9,7 +9,7 @@ import {
   toMs,
 } from '@systemscope/spec';
 import { useSelection } from '../state/selection.ts';
-import { describeBudget, Facts, MethodBadge, Section, Tag } from '../ui/parts.tsx';
+import { describeBudget, Facts, FactsSection, MethodBadge, Section, Tag } from '../ui/parts.tsx';
 
 function JsonBlock({ value }: { value: unknown }) {
   return (
@@ -155,18 +155,17 @@ export function EndpointInspector({
         </Section>
       )}
 
-      <Section title="Source">
-        <Facts
-          rows={[
-            [
-              'Evidence',
-              endpoint.evidence ? <code key="evidence">{endpoint.evidence}</code> : undefined,
-            ],
-            ['Confidence', endpoint.confidence],
-            ['Tags', endpoint.tags?.join(', ')],
-          ]}
-        />
-      </Section>
+      <FactsSection
+        title="Source"
+        rows={[
+          [
+            'Evidence',
+            endpoint.evidence ? <code key="evidence">{endpoint.evidence}</code> : undefined,
+          ],
+          ['Confidence', endpoint.confidence],
+          ['Tags', endpoint.tags?.join(', ')],
+        ]}
+      />
     </div>
   );
 }

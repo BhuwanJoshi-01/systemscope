@@ -39,6 +39,17 @@ export function Facts({ rows }: { rows: [string, ReactNode][] }) {
   );
 }
 
+/** A section of label/value rows that disappears when every value is empty. */
+export function FactsSection({ title, rows }: { title: string; rows: [string, ReactNode][] }) {
+  const shown = rows.filter(([, value]) => value !== undefined && value !== null && value !== '');
+  if (shown.length === 0) return null;
+  return (
+    <Section title={title}>
+      <Facts rows={shown} />
+    </Section>
+  );
+}
+
 const METHOD_COLORS: Record<string, string> = {
   GET: 'var(--info)',
   POST: 'var(--ok)',
