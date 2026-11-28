@@ -48,7 +48,13 @@ export async function serveCommand(
 
   let runner: Awaited<ReturnType<typeof startRunner>>;
   try {
-    runner = await startRunner({ manifestPath, port, portFallback: !explicitPort });
+    runner = await startRunner({
+      manifestPath,
+      port,
+      portFallback: !explicitPort,
+      // A fixed sign-in token for automation (browser tests); random otherwise.
+      token: process.env.SYSTEMSCOPE_TOKEN || undefined,
+    });
   } catch (error) {
     if ((error as NodeJS.ErrnoException).code === 'EADDRINUSE') {
       out.write(
