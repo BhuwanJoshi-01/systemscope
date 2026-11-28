@@ -3,6 +3,7 @@ import { VERSION } from '../version.ts';
 import { EventHub } from './events.ts';
 import { loopbackOnly, securityHeaders } from './security.ts';
 import { createSessions, type Sessions, sameOriginWrites, sessionAuth } from './session.ts';
+import { staticHandler } from './static.ts';
 import { eventStream } from './stream.ts';
 import type { Workspace } from './workspace.ts';
 
@@ -18,6 +19,8 @@ export interface RunnerContext {
   hub?: EventHub;
   /** The manifest being served; /api/workspace is only available with one. */
   workspace?: Workspace;
+  /** Folder of the built web UI; without it, pages explain how to build the UI. */
+  uiDir?: string;
 }
 
 /** Builds the runner's HTTP app. Kept free of I/O so tests can call it directly. */
@@ -40,6 +43,10 @@ export function createApp(ctx: RunnerContext): Hono {
     if (!ctx.workspace?.current) return c.json({ error: 'No workspace is loaded.' }, 503);
     return c.json(ctx.workspace.payload());
   });
+
+  // Everything that is not the API is the web UI.
+  const ui = staticHandler(ctx.uiDir);
+  app.get('*', (c, next) => (new URL(c.req.url).pathname.startsWith('/api/') ? next() : ui(c)));
 
   app.notFound((c) => c.json({ error: `Not found: ${new URL(c.req.url).pathname}` }, 404));
   app.onError((error, c) => {
