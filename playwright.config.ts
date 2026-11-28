@@ -1,7 +1,11 @@
 import { defineConfig, devices } from '@playwright/test';
 
 const PORT = 7391;
+/** A second runner serving a generated 500-node system, for the performance test. */
+export const LARGE_PORT = 7392;
 export const E2E_TOKEN = 'e2e-token';
+const RUN_CLI =
+  'node --conditions=development --no-warnings=ExperimentalWarning packages/systemscope/src/bin.ts';
 
 /**
  * Browser tests against the real runner serving the demo manifest.
@@ -25,11 +29,20 @@ export default defineConfig({
       use: { ...devices['Desktop Chrome'], viewport: { width: 1440, height: 900 } },
     },
   ],
-  webServer: {
-    command: `node --conditions=development --no-warnings=ExperimentalWarning packages/systemscope/src/bin.ts serve examples/demo-shop --no-open --port ${PORT}`,
-    url: `http://127.0.0.1:${PORT}/api/health`,
-    env: { SYSTEMSCOPE_TOKEN: E2E_TOKEN },
-    reuseExistingServer: !process.env.CI,
-    timeout: 30_000,
-  },
+  webServer: [
+    {
+      command: `${RUN_CLI} serve examples/demo-shop --no-open --port ${PORT}`,
+      url: `http://127.0.0.1:${PORT}/api/health`,
+      env: { SYSTEMSCOPE_TOKEN: E2E_TOKEN },
+      reuseExistingServer: !process.env.CI,
+      timeout: 30_000,
+    },
+    {
+      command: `node --no-warnings=ExperimentalWarning e2e/fixtures/write-large.ts && ${RUN_CLI} serve e2e/.generated/large --no-open --port ${LARGE_PORT}`,
+      url: `http://127.0.0.1:${LARGE_PORT}/api/health`,
+      env: { SYSTEMSCOPE_TOKEN: E2E_TOKEN },
+      reuseExistingServer: !process.env.CI,
+      timeout: 30_000,
+    },
+  ],
 });
