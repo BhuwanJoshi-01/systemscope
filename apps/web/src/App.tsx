@@ -10,6 +10,7 @@ import { IssuesPage } from './pages/IssuesPage.tsx';
 import { SettingsPage } from './pages/SettingsPage.tsx';
 import { StackPage } from './pages/StackPage.tsx';
 import { type PageId, useRoute } from './router.ts';
+import { BrokenManifest, ProblemsBanner } from './shell/ProblemsBanner.tsx';
 import { Shell } from './shell/Shell.tsx';
 import { StatusPill } from './shell/StatusPill.tsx';
 
@@ -74,12 +75,17 @@ export function App() {
         graph && data ? (
           <Inspector graph={graph} workspace={data} />
         ) : (
-          <p className="text-text-3">Loading the manifest…</p>
+          <p className="text-text-3">
+            {data ? 'Nothing to inspect until the manifest loads.' : 'Loading the manifest…'}
+          </p>
         )
       }
       bottom={null}
+      notice={data ? <ProblemsBanner workspace={data} /> : null}
     >
-      {page === 'map' && graph ? (
+      {data && !data.manifest ? (
+        <BrokenManifest workspace={data} />
+      ) : page === 'map' && graph ? (
         <MapView graph={graph} issues={data?.manifest?.issues} />
       ) : page === 'endpoints' && graph ? (
         <EndpointsPage graph={graph} />

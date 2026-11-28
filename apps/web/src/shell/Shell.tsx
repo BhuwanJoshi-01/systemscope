@@ -14,6 +14,8 @@ interface ShellProps {
   inspector?: ReactNode;
   /** Runs, console and logs. */
   bottom?: ReactNode;
+  /** A message about the whole workspace, shown above the page (for example manifest errors). */
+  notice?: ReactNode;
 }
 
 /**
@@ -23,7 +25,7 @@ interface ShellProps {
  *   rail | page                         | inspector
  *        | bottom panel (runs, console)  |
  */
-export function Shell({ name, detail, status, children, inspector, bottom }: ShellProps) {
+export function Shell({ name, detail, status, children, inspector, bottom, notice }: ShellProps) {
   const [inspectorOpen, setInspectorOpen] = useState(true);
   const [bottomOpen, setBottomOpen] = useState(false);
   return (
@@ -32,6 +34,7 @@ export function Shell({ name, detail, status, children, inspector, bottom }: She
       <div className="flex min-h-0">
         <Rail />
         <div className="flex min-w-0 flex-1 flex-col">
+          {notice}
           <main className="relative min-h-0 flex-1 overflow-hidden">{children}</main>
           {bottom !== undefined && (
             <section aria-label="Runs" className="border-t border-line bg-panel">
