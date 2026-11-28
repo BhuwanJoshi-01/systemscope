@@ -1,5 +1,13 @@
 import { describe, expect, it } from 'vitest';
-import { ApiError, getJson, OfflineError, SessionError } from './client.ts';
+import {
+  ApiError,
+  deleteJson,
+  getJson,
+  OfflineError,
+  postJson,
+  SessionError,
+  sendJson,
+} from './client.ts';
 
 const respond =
   (status: number, body: unknown, type = 'application/json') =>
@@ -36,5 +44,45 @@ describe('getJson', () => {
     await expect(
       getJson('/api/x', respond(200, '<!doctype html>', 'text/html')),
     ).rejects.toBeInstanceOf(OfflineError);
+  });
+});
+
+describe('sendJson', () => {
+  it('sends JSON and returns any status with its body', async () => {
+    let sent: RequestInit | undefined;
+    const fetcher = async (_path: string | URL | Request, init?: RequestInit) => {
+      sent = init;
+      return new Response(JSON.stringify({ confirmId: 'c1', reason: 'Send it?' }), {
+        status: 428,
+        headers: { 'content-type': 'application/json' },
+      });
+    };
+    expect(await sendJson('POST', '/api/requests', { env: 'local' }, fetcher)).toEqual({
+      status: 428,
+      body: { confirmId: 'c1', reason: 'Send it?' },
+    });
+    expect(sent?.method).toBe('POST');
+    expect(sent?.body).toBe('{"env":"local"}');
+    expect(new Headers(sent?.headers).get('content-type')).toBe('application/json');
+  });
+
+  it('still turns 401 into a SessionError and a dead runner into an OfflineError', async () => {
+    await expect(sendJson('POST', '/x', {}, respond(401, {}))).rejects.toBeInstanceOf(SessionError);
+    const down = async () => {
+      throw new TypeError('fetch failed');
+    };
+    await expect(sendJson('POST', '/x', {}, down)).rejects.toBeInstanceOf(OfflineError);
+  });
+});
+
+describe('postJson and deleteJson', () => {
+  it('return the body on success and the runner message otherwise', async () => {
+    expect(await postJson('/api/trust', {}, respond(200, { trusted: true }))).toEqual({
+      trusted: true,
+    });
+    const error = await deleteJson('/api/trust', respond(409, { error: 'No manifest.' })).catch(
+      (e) => e,
+    );
+    expect(error).toMatchObject({ status: 409, message: 'No manifest.' });
   });
 });

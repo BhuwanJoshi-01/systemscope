@@ -1,6 +1,7 @@
 import { type ReactNode, useEffect } from 'react';
 import { OfflineError, SessionError } from './api/client.ts';
 import { useRunnerEvents } from './api/events.ts';
+import { useTrust } from './api/trust.ts';
 import { useGraph, useWorkspace } from './api/workspace.ts';
 import { useDemo } from './demo/demo.ts';
 import { Inspector } from './inspector/Inspector.tsx';
@@ -16,6 +17,7 @@ import { DemoBanner } from './shell/DemoBanner.tsx';
 import { BrokenManifest, ProblemsBanner } from './shell/ProblemsBanner.tsx';
 import { Shell } from './shell/Shell.tsx';
 import { StatusPill } from './shell/StatusPill.tsx';
+import { TrustBanner } from './shell/TrustBanner.tsx';
 
 const PLACEHOLDERS: Record<PageId, { title: string; body: ReactNode }> = {
   map: { title: 'The map is on its way', body: 'Nodes and edges will be drawn here.' },
@@ -48,6 +50,8 @@ export function App() {
   const demo = useDemo((s) => s.reason);
   useRunnerEvents(workspace.isSuccess && demo === null);
   const graph = useGraph(workspace.data);
+  // Only a runner can call anything, and only for a manifest that loaded.
+  const trust = useTrust(demo === null && workspace.data?.manifest !== undefined);
   // With no runner behind the page (a static copy of the UI, or the dev server on its own),
   // show the bundled demo rather than a dead end. The banner says what happened.
   const offline = workspace.error instanceof OfflineError;
@@ -86,6 +90,7 @@ export function App() {
       notice={
         <>
           <DemoBanner />
+          {trust.data ? <TrustBanner trust={trust.data} /> : null}
           {data ? <ProblemsBanner workspace={data} /> : null}
         </>
       }
