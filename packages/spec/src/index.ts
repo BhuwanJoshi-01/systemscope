@@ -7,6 +7,7 @@
  */
 
 export * from './json-schema.ts';
+export * from './refs.ts';
 export * from './schema/index.ts';
 export * from './units.ts';
 
