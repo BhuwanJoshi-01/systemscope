@@ -40,6 +40,14 @@ describe('parseYaml', () => {
     expect(file.diagnostics[0]).toMatchObject({ code: 'SS105', line: 4, column: 3 });
     expect(file.diagnostics[0]?.message).toContain('appears twice');
   });
+  it('shows at most one error per line and three in total', () => {
+    const broken =
+      'a: { b: x:y {z}, c }\nd: { e: f: g }\nh: [1, 2\ni: { j: k: l }\nm: { n: o: p }\n';
+    const file = parseYaml('/x/cascade.yaml', broken);
+    const syntax = file.diagnostics.filter((d) => d.code === 'SS100' && d.severity === 'error');
+    expect(syntax.length).toBeLessThanOrEqual(3);
+    expect(new Set(syntax.map((d) => d.line)).size).toBe(syntax.length);
+  });
 });
 
 describe('locate and attachPosition', () => {
