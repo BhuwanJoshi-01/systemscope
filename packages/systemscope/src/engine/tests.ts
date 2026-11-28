@@ -1,17 +1,24 @@
 import {
+  defaultBudget,
   defaultProbe,
   type Expect,
   evaluateExpect,
+  formatMs,
   type Graph,
   type Manifest,
   type RunRecord,
   type RunStatus,
+  resolveEndpointRef,
   type StepRecord,
+  type StoredLatency,
+  summarize,
   toMs,
+  toShare,
+  verdict,
 } from '@systemscope/spec';
 import { probeNode } from '../probes/node.ts';
 import { ulid } from '../runs/ulid.ts';
-import type { CallEngine } from './call-engine.ts';
+import type { CallEngine, CallRequest } from './call-engine.ts';
 
 type TestSpec = NonNullable<Manifest['tests']>[string];
 
@@ -55,7 +62,8 @@ export function smokeCalls(graph: Graph, nodes?: readonly string[]): string[] {
 
 /**
  * Runs the manifest's tests: health checks every node that has a probe, smoke calls endpoints
- * and checks what they answer. Each test becomes one run whose steps say what passed.
+ * and checks what they answer, latency times one endpoint against its budget. Each test becomes
+ * one run whose steps say what passed.
  */
 export class TestRunner {
   readonly #engine: CallEngine;
@@ -126,6 +134,9 @@ export class TestRunner {
         }
         break;
       }
+      case 'latency':
+        run.steps.push(await this.#latency(test, options, timeoutMs));
+        break;
       default:
         return finish(
           'skipped',
@@ -140,6 +151,120 @@ export class TestRunner {
     const runs: RunRecord[] = [];
     for (const [id] of this.select(filter)) runs.push(await this.run(id, options));
     return runs;
+  }
+
+  /**
+   * Times an endpoint: untimed warm-up calls first, then the samples, `concurrency` at a time.
+   * Explicit thresholds are hard limits; without them the budget applies (the endpoint's, its
+   * node's, or the default for the node's kind), where up to 25% over is a warning that still
+   * passes. Failed calls count against `errorRate`, or fail the test when it sets none: timings
+   * of failing calls mean little.
+   */
+  async #latency(
+    test: Extract<TestSpec, { type: 'latency' }>,
+    options: TestRunOptions,
+    timeoutMs?: number,
+  ): Promise<StepRecord> {
+    const entry = resolveEndpointRef(this.#graph, test.target);
+    const request: CallRequest = {
+      env: options.env,
+      endpoint: test.target,
+      ...(test.params ? { params: test.params } : {}),
+      ...(test.query ? { query: test.query } : {}),
+      ...(test.headers ? { headers: test.headers } : {}),
+      ...(test.body !== undefined ? { body: test.body } : {}),
+      ...(test.auth ? { auth: test.auth } : {}),
+      ...(timeoutMs ? { timeoutMs } : {}),
+    };
+    const id = `latency:${test.target}`;
+    const samples = test.samples ?? 20;
+    const warmup = test.warmup ?? 2;
+    const concurrency = Math.min(test.concurrency ?? 1, samples);
+    const route = entry ? `${entry.endpoint.method} ${entry.endpoint.path}` : test.target;
+    const label = `${route} × ${samples}`;
+    const node = entry ? { node: entry.node } : {};
+    const call = () =>
+      this.#engine.step(request, { id, ...(options.confirmed ? { confirmed: true } : {}) });
+
+    // A call that cannot be made at all says so once, rather than as a pile of failed samples.
+    const first = await call();
+    if (first.step.status === 'blocked' || (first.step.status === 'error' && !first.step.request)) {
+      return { ...first.step, id, label, ...node };
+    }
+    for (let i = 1; i < warmup; i++) await call();
+
+    const times: number[] = [];
+    let errors = 0;
+    let firstError: string | undefined;
+    const record = ({ step, response }: Awaited<ReturnType<typeof call>>) => {
+      if (response && response.status < 400) times.push(response.timings.total);
+      else {
+        errors += 1;
+        firstError ??= step.error ?? `one answered ${response?.status}`;
+      }
+    };
+    // Without a warm-up, the first call was already the first sample.
+    let started = 0;
+    if (warmup === 0) {
+      record(first);
+      started = 1;
+    }
+    const worker = async () => {
+      while (started < samples) {
+        started += 1;
+        record(await call());
+      }
+    };
+    await Promise.all(Array.from({ length: concurrency }, worker));
+
+    const summary = summarize(times, errors);
+    const graphNode = entry ? this.#graph.nodes.get(entry.node) : undefined;
+    const strict = test.thresholds !== undefined;
+    const budget =
+      test.thresholds ??
+      entry?.endpoint.budget ??
+      (graphNode ? defaultBudget(graphNode.kind, graphNode.node.budget) : undefined);
+    const limits: StoredLatency['limits'] = {};
+    const verdicts: StoredLatency['verdicts'] = {};
+    const problems: string[] = [];
+    for (const key of ['p50', 'p95', 'p99'] as const) {
+      const value = budget?.[key];
+      if (value === undefined || summary.count === 0) continue;
+      const limit = toMs(value);
+      limits[key] = limit;
+      const result = verdict(summary[key], limit);
+      verdicts[key] = result;
+      if (strict ? result !== 'ok' : result === 'over') {
+        problems.push(
+          strict
+            ? `${key} was ${formatMs(summary[key])}; the limit is ${formatMs(limit)}.`
+            : `${key} was ${formatMs(summary[key])}, over the ${formatMs(limit)} budget.`,
+        );
+      }
+    }
+    const calls = summary.count + errors;
+    const rate = calls ? errors / calls : 0;
+    if (budget?.errorRate !== undefined) {
+      const limit = toShare(budget.errorRate);
+      limits.errorRate = limit;
+      verdicts.errorRate = rate <= limit ? 'ok' : 'over';
+      if (rate > limit) {
+        problems.push(
+          `${errors} of ${calls} calls failed (${percent(rate)}); the limit is ${percent(limit)}.`,
+        );
+      }
+    } else if (errors > 0) {
+      problems.push(`${errors} of ${calls} calls failed: ${firstError}`);
+    }
+
+    return {
+      id,
+      label,
+      ...node,
+      status: problems.length === 0 ? 'passed' : 'failed',
+      latency: { ...summary, limits, verdicts, strict },
+      ...(problems.length > 0 ? { error: problems.join(' ') } : {}),
+    };
   }
 
   async #retry(retries: number, attempt: () => Promise<StepRecord>): Promise<StepRecord> {
@@ -243,4 +368,9 @@ export class TestRunner {
     }
     return steps;
   }
+}
+
+/** A share as a percentage, with a decimal only when it matters: 2%, 0.5%. */
+function percent(share: number): string {
+  return `${Number((share * 100).toFixed(share < 0.1 ? 1 : 0))}%`;
 }
