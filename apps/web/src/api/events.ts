@@ -2,6 +2,7 @@ import type { RunnerEventMap } from '@systemscope/spec';
 import { useQueryClient } from '@tanstack/react-query';
 import { useEffect } from 'react';
 import { create } from 'zustand';
+import { RUNS_KEY } from './runs.ts';
 import { TRUST_KEY } from './trust.ts';
 import { WORKSPACE_KEY } from './workspace.ts';
 
@@ -37,6 +38,9 @@ export function useRunnerEvents(enabled: boolean): void {
       void queryClient.invalidateQueries({ queryKey: WORKSPACE_KEY });
       // A new manifest may reach new hosts or files, which needs trust again.
       void queryClient.invalidateQueries({ queryKey: TRUST_KEY });
+    });
+    on('run.finished', () => {
+      void queryClient.invalidateQueries({ queryKey: RUNS_KEY });
     });
     on('trust.changed', (payload) => {
       queryClient.setQueryData(TRUST_KEY, payload);
