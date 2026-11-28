@@ -167,3 +167,54 @@ test('settings explains environments and auth', async ({ page }) => {
   await expect(page.getByText('Signs in with api.auth.login.')).toBeVisible();
   await page.screenshot({ path: 'test-results/settings.png' });
 });
+
+const unknownKey = (file: string) => ({
+  code: 'SS101',
+  severity: 'error',
+  message: 'Unknown key "endpionts".',
+  hint: 'Did you mean "endpoints"?',
+  path: ['nodes', 'api', 'endpionts'],
+  file,
+  line: 41,
+  column: 5,
+});
+
+test('keeps the last good map when the manifest breaks', async ({ page }) => {
+  await page.route('**/api/workspace', async (route) => {
+    const response = await route.fetch();
+    const body = await response.json();
+    await route.fulfill({
+      response,
+      json: { ...body, stale: true, diagnostics: [unknownKey(body.path)] },
+    });
+  });
+  await page.reload();
+  const alert = page.getByRole('alert');
+  await expect(alert).toContainText('The manifest has 1 error.');
+  await expect(alert).toContainText('systemscope.yaml:41:5');
+  await expect(page.getByTestId('map').locator('.react-flow__node-system')).toHaveCount(12);
+  await page.screenshot({ path: 'test-results/stale.png' });
+  await alert.getByRole('button', { name: 'See all problems' }).click();
+  await expect(page).toHaveURL(/\/settings$/);
+  await expect(page.getByRole('main')).toContainText('Did you mean "endpoints"?');
+});
+
+test('explains a manifest that never loaded', async ({ page }) => {
+  await page.route('**/api/workspace', async (route) => {
+    const response = await route.fetch();
+    const body = await response.json();
+    await route.fulfill({
+      response,
+      json: { ...body, manifest: undefined, stale: false, diagnostics: [unknownKey(body.path)] },
+    });
+  });
+  await page.reload();
+  await expect(
+    page.getByRole('heading', { name: 'The manifest could not be loaded' }),
+  ).toBeVisible();
+  await expect(page.getByRole('main')).toContainText('systemscope.yaml:41:5');
+  await expect(page.getByRole('complementary', { name: 'Inspector' })).toContainText(
+    'Nothing to inspect until the manifest loads.',
+  );
+  await page.screenshot({ path: 'test-results/broken.png' });
+});

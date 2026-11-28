@@ -7,6 +7,7 @@ import {
 } from '@systemscope/spec';
 import type { ReactNode } from 'react';
 import { environmentHeading } from '../ui/environments.ts';
+import { ProblemList } from '../ui/ProblemList.tsx';
 import { Facts } from '../ui/parts.tsx';
 
 /** One environment's safety rules, in plain words. */
@@ -60,12 +61,6 @@ function Block({ title, children, count }: { title: string; children: ReactNode;
   );
 }
 
-const SEVERITY_COLOR = {
-  error: 'var(--err)',
-  warning: 'var(--warn)',
-  info: 'var(--info)',
-} as const;
-
 /** Environments, auth, files and manifest problems. */
 export function SettingsPage({ graph, workspace }: { graph: Graph; workspace: WorkspacePayload }) {
   const manifest = workspace.manifest;
@@ -86,29 +81,7 @@ export function SettingsPage({ graph, workspace }: { graph: Graph; workspace: Wo
         {problems.length === 0 ? (
           <p className="m-0 text-text-3">The manifest has no problems.</p>
         ) : (
-          <ul className="m-0 max-w-[90ch] list-none space-y-2 p-0">
-            {problems.map((d) => (
-              <li
-                key={`${d.code}:${d.file}:${d.line}:${d.column}:${d.message}`}
-                className="rounded-lg border border-line bg-panel p-3"
-              >
-                <div className="flex flex-wrap items-baseline gap-2">
-                  <span className="font-semibold" style={{ color: SEVERITY_COLOR[d.severity] }}>
-                    {d.severity}
-                  </span>
-                  <code className="text-text-3">{d.code}</code>
-                  <span>{d.message}</span>
-                </div>
-                {d.hint && <div className="mt-1 text-text-2">{d.hint}</div>}
-                {d.file && (
-                  <code className="mt-1 block text-[11.5px] text-text-3">
-                    {d.file.split('/').pop()}
-                    {d.line ? `:${d.line}:${d.column ?? 1}` : ''}
-                  </code>
-                )}
-              </li>
-            ))}
-          </ul>
+          <ProblemList diagnostics={problems} manifestPath={workspace.path} />
         )}
       </Block>
 
