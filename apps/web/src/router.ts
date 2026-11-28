@@ -4,6 +4,7 @@ import { create } from 'zustand';
 export const PAGES = [
   { path: '/', id: 'map', label: 'Map' },
   { path: '/endpoints', id: 'endpoints', label: 'Endpoints' },
+  { path: '/console', id: 'console', label: 'Console' },
   { path: '/flows', id: 'flows', label: 'Flows' },
   { path: '/tests', id: 'tests', label: 'Tests' },
   { path: '/stack', id: 'stack', label: 'Stack' },

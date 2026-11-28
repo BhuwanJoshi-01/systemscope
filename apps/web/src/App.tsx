@@ -3,6 +3,7 @@ import { OfflineError, SessionError } from './api/client.ts';
 import { useRunnerEvents } from './api/events.ts';
 import { useTrust } from './api/trust.ts';
 import { useGraph, useWorkspace } from './api/workspace.ts';
+import { ConsolePage } from './console/ConsolePage.tsx';
 import { useDemo } from './demo/demo.ts';
 import { Inspector } from './inspector/Inspector.tsx';
 import { MapView } from './map/MapView.tsx';
@@ -25,6 +26,10 @@ const PLACEHOLDERS: Record<PageId, { title: string; body: ReactNode }> = {
   endpoints: {
     title: 'No endpoints yet',
     body: 'Every endpoint of every service will be listed here.',
+  },
+  console: {
+    title: 'The console is on its way',
+    body: 'Call any endpoint and see the answer with its timings.',
   },
   flows: {
     title: 'No flows yet',
@@ -107,6 +112,8 @@ export function App() {
         <MapView graph={graph} issues={data?.manifest?.issues} />
       ) : page === 'endpoints' && graph ? (
         <EndpointsPage graph={graph} />
+      ) : page === 'console' && graph && data?.manifest ? (
+        <ConsolePage graph={graph} manifest={data.manifest} />
       ) : page === 'stack' && graph ? (
         <StackPage graph={graph} />
       ) : page === 'issues' && graph ? (

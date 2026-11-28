@@ -61,7 +61,7 @@ describe('searchPalette', () => {
     expect(searchPalette(entries, '  ', 3).map((e) => e.title)).toEqual([
       'Map',
       'Endpoints',
-      'Flows',
+      'Console',
     ]);
   });
 });

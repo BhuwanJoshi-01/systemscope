@@ -3,8 +3,16 @@ import { E2E_TOKEN } from '../playwright.config.ts';
 
 test('asks before trusting the workspace, lists what trust allows, and remembers it', async ({
   page,
+  baseURL,
 }) => {
   await page.goto(`/?token=${E2E_TOKEN}`);
+  // Start untrusted, whatever earlier tests did.
+  const forgot = await page.request.delete('/api/trust', {
+    headers: { origin: baseURL ?? '', 'content-type': 'application/json' },
+    data: {},
+  });
+  expect(forgot.status()).toBe(200);
+  await page.reload();
   const banner = page.getByRole('region', { name: 'Workspace trust' });
   await expect(banner).toContainText('SystemScope has not called anything for this workspace yet.');
   await banner.getByRole('button', { name: 'Review and trust' }).click();
