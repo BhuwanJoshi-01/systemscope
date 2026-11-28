@@ -258,7 +258,13 @@ describe('CallEngine steps, for runs made of several calls', () => {
       { env: 'local', endpoint: 'api.health' },
       { id: 'health' },
     );
-    expect(step).toMatchObject({ id: 'health', label: 'GET /health', status: 'passed' });
+    expect(step).toMatchObject({
+      id: 'health',
+      label: 'GET /health',
+      status: 'passed',
+      node: 'api',
+      endpoint: 'api.health',
+    });
     expect(response?.status).toBe(200);
   });
 

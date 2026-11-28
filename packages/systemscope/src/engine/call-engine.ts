@@ -215,6 +215,8 @@ export class CallEngine {
         response = await sender(http);
       }
 
+      step.node ??= plan.node;
+      if (plan.endpoint) step.endpoint = plan.endpoint;
       const requestBody = http.body === undefined ? undefined : String(http.body);
       step.request = {
         method: http.method,

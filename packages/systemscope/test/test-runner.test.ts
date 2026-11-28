@@ -348,6 +348,7 @@ describe('latency tests', () => {
       id: 'latency:timed.count',
       label: 'GET /count × 7',
       node: 'timed',
+      endpoint: 'timed.count',
       latency: { count: 7, errors: 0, limits: { p95: 100 }, strict: false },
     });
   });

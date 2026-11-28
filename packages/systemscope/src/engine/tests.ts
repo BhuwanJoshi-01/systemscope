@@ -337,6 +337,7 @@ export class TestRunner {
       label,
       ...node,
       status: problems.length === 0 ? 'passed' : 'failed',
+      ...(entry ? { endpoint: entry.ref } : {}),
       latency: { ...summary, limits, verdicts, strict },
       ...(problems.length > 0 ? { error: problems.join(' ') } : {}),
     };
