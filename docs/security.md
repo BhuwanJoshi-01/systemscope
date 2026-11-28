@@ -1,0 +1,92 @@
+# Security model
+
+SystemScope runs on your computer, reads a manifest that may come from someone else's repository, holds your secrets and sends requests to real systems. This page explains what could go wrong, what SystemScope does about it, and which test proves it. To report a problem, see [SECURITY.md](../SECURITY.md).
+
+## What we protect
+
+- **Your secrets**: passwords, tokens and keys that `${env:…}`, `${file:…}` and `${totp:…}` placeholders read.
+- **Your systems**: production and shared environments that a careless or malicious call could change.
+- **Your machine**: files outside the project, and services only your computer can reach, such as cloud metadata.
+
+## The threats, one by one
+
+### A manifest you did not write
+
+You clone a repository and open its map. Its `systemscope.yaml` could try to send your secrets to its own server, read `~/.ssh/id_rsa`, or call your company's internal services.
+
+- **Nothing runs before you trust the workspace.** An untrusted workspace resolves no secrets and makes no calls. The trust prompt lists every address it may call, every file and every environment variable it may read.
+- **Trust is asked again when the manifest reaches further.** A new host, file or variable needs trust again; removing one does not.
+- **Trust lives in your own settings folder** (`~/.config/systemscope/trust.json`), never in the repository, so a repository cannot trust itself.
+- **The manifest is data, never code.** Nothing in it is evaluated. JSON paths are a small safe subset with no filters or scripts.
+
+Tests: `trust-store.test.ts`, `trust-reach.test.ts`, the `untrusted` cases in `call-engine.test.ts` and `runner-calls.test.ts`, `e2e/trust.spec.ts`.
+
+### Files outside the project
+
+A placeholder such as `${file:../../.ssh/id_rsa}`, or a symlink inside the project that points outside it, tries to read files the project has no business reading.
+
+- **The project folder is a boundary.** Paths are resolved with `realpath`, so symlinks are followed before the check.
+- **Files outside the project** are read only when **you** list them under `allowFiles` in `~/.config/systemscope/config.json`. A manifest can never allow them.
+- Files are opened with `O_NOFOLLOW`, so a symlink swapped in after the check is refused too. Secret files are capped at 1 MB.
+
+Tests: `secrets-resolve.test.ts` (paths that climb out, absolute paths, `~`, symlinks pointing out, `allowFiles`), `environment-vars.test.ts`.
+
+### Calls to places they should not go
+
+A manifest, a redirect or a DNS answer could point a call at an internal service, or at the cloud metadata address that hands out credentials to anything inside a cloud machine.
+
+- **Calls go only to the environment's hosts**: its URLs and connections, its extra `hosts`, external nodes' hosts and OAuth token URLs. Entries from URLs allow exactly their port.
+- **Every redirect is checked again**, by hand, at most 5. Credentials (`Authorization`, `Cookie`, API keys) are dropped when a redirect leaves the original origin.
+- **Cloud metadata and link-local addresses are always refused**, even when a manifest names them: `169.254.0.0/16`, `100.100.100.200`, `fe80::/10`, `fd00:ec2::254`, their IPv4-mapped IPv6 forms, and the metadata host names.
+- **DNS is checked too**: a friendly name that resolves to a metadata address is refused.
+
+Tests: `guards-hosts.test.ts`, `http-send.test.ts` (redirects out of the environment and to metadata), `http-client.test.ts` (the DNS guard).
+
+### Secrets leaking out of the runner
+
+Even when a call is fine, its secrets could end up in a log, a stored result, the live event stream or the page in your browser.
+
+- **Only the runner resolves secrets.** The page never sees them: it sends placeholders, and gets back redacted results.
+- **Every value the runner resolves is tracked and hidden** wherever it appears, including its URL-encoded and JSON-escaped forms. Tokens obtained by signing in are tracked too.
+- **Credential headers and secret fields are hidden by name**: `Authorization` keeps its scheme (`Bearer [redacted]`), cookies keep their names, and fields such as `password`, `token`, `apiKey` or your manifest's `redact.keys` are hidden in bodies and query strings.
+- **Error messages never quote secrets**, for example for an unreadable TOTP secret or a `.env` line that cannot be read.
+- **Copy as curl** uses shell variables (`${AUTHORIZATION}`) in place of hidden values.
+- Stored runs live in `.systemscope/`, which ignores itself in git, with files readable only by you.
+
+Tests: `redact.test.ts`, `run-store.test.ts` (planted secrets in every part of a run; no file contains them), `call-engine.test.ts`, and **`e2e/secrets.spec.ts`**. That last one makes signed-in calls against the demo and checks that the real password and admin token appear in no stored file, no live event, no API answer and not in the page. With redaction switched off for one run, it fails.
+
+### Changing a real system by accident
+
+A click in the Console, a test or an agent could change data in production or in a shared environment.
+
+- **Production is locked and read-only by default.** Locked environments need their name typed to unlock, for 15 minutes. Read-only environments refuse calls that can change data, even when unlocked.
+- **Calls that can change data ask first** everywhere except local environments. The answer works once, only for that exact call, and only for 2 minutes.
+- **The guards live in the runner**, so the UI, the command line and agents get the same answers.
+
+Tests: `guards-policy.test.ts`, the confirmation and lock cases in `call-engine.test.ts`, `e2e/console.spec.ts`.
+
+### Other web pages in your browser
+
+Any web page you visit can try to talk to `127.0.0.1`.
+
+- The runner **listens only on `127.0.0.1`** and refuses requests addressed to any other name (this blocks DNS rebinding).
+- **The API needs a session cookie**, set when you open the one-time link the runner prints. It is `HttpOnly` and `SameSite=Strict`, so other pages can neither read nor send it.
+- **Changes need the page's own `Origin`** and a JSON body, so a form on another site cannot submit one.
+
+Tests: `runner-app.test.ts`, `runner-session.test.ts`, `runner-calls.test.ts`.
+
+### Locking an account with one-time codes
+
+Signing in with a TOTP code twice in the same 30 seconds is refused by most servers, and repeated refusals can lock the account.
+
+- **The TOTP ledger never hands out a code twice.** It waits for the next time step instead, and it also waits when a code is about to expire.
+
+Tests: `totp-ledger.test.ts`, `totp.test.ts` (every RFC 6238 test vector).
+
+## What SystemScope does not protect against
+
+- **A manifest you trusted without reading.** Trust means "SystemScope may reach these things": review the list.
+- **A compromised computer.** Malware running as you can read what you can read.
+- **Secrets pasted into the manifest as plain text.** `systemscope validate` warns about values that look like tokens or keys; use placeholders instead.
+- **Services that transform secrets before echoing them**, for example base64-encoded inside a body. The redactor hides values it knows, in the forms it knows.
+- **Your services themselves.** SystemScope sends the requests you ask for; it does not sandbox what your services do with them.

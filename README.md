@@ -40,7 +40,9 @@ pnpm ss schema --out ../my-project/systemscope.schema.json   # offline editor au
 
 `validate` exits with 0 when the manifest is valid and 2 when it has errors, so you can use it in CI today. `--format github` turns problems into pull request annotations.
 
-Reference: [manifest](docs/manifest.md) · [diagnostic codes](docs/diagnostics.md) · [demo manifest](examples/demo-shop/systemscope.yaml)
+In the map, open **Console** to call any endpoint: the demo comes with stand-in services and a fresh sign-in for every run.
+
+Reference: [manifest](docs/manifest.md) · [diagnostic codes](docs/diagnostics.md) · [security model](docs/security.md) · [demo manifest](examples/demo-shop/systemscope.yaml)
 
 ## How it works
 
@@ -51,8 +53,8 @@ A small local runner reads your manifest, calls your services and streams result
 | milestone | what lands | status |
 |---|---|---|
 | M1 "see it" | manifest schema + validation, the map, inspector, endpoint, stack and issue views, search, demo | done |
-| M2 "call it" | request console from any node, secrets, safety guards, workspace trust | next |
-| M3 "test it" | health, smoke, contract and latency tests; the map turns green or red | planned |
+| M2 "call it" | the Console, secrets, sign-in profiles, safety guards, workspace trust, stored runs | done |
+| M3 "test it" | health, smoke, contract and latency tests; the map turns green or red | next |
 | M4 "map my repo" | the scanner, the drift check and the agent skill | planned |
 | M5 "edit it" | edit the map in the browser and save it back to YAML | planned |
 | M6 "flows" | multi-step flow tests with a waterfall and replay | planned |
