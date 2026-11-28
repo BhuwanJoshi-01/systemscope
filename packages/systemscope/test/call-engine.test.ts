@@ -250,3 +250,74 @@ describe('CallEngine', () => {
       expect(text).not.toContain(secret);
   });
 });
+
+describe('CallEngine steps, for runs made of several calls', () => {
+  it('runs a call as a step and returns the raw answer', async () => {
+    const { engine: e } = engine();
+    const { step, response } = await e.step(
+      { env: 'local', endpoint: 'api.health' },
+      { id: 'health' },
+    );
+    expect(step).toMatchObject({ id: 'health', label: 'GET /health', status: 'passed' });
+    expect(response?.status).toBe(200);
+  });
+
+  it('blocks a step that would need confirmation unless the whole run was confirmed', async () => {
+    const { engine: e } = engine();
+    const asked = await e.step({ env: 'shared', endpoint: 'api.orders.create' }, { id: 'order' });
+    expect(asked.step).toMatchObject({
+      status: 'blocked',
+      error: 'POST /orders can change data in shared. Send it?',
+    });
+    const confirmed = await e.step(
+      { env: 'shared', endpoint: 'api.orders.create' },
+      { id: 'order', confirmed: true },
+    );
+    expect(confirmed.step.status).toBe('passed');
+  });
+
+  it('blocks steps in locked and untrusted workspaces, and explains unknown endpoints', async () => {
+    const { engine: e } = engine();
+    expect((await e.step({ env: 'prod', endpoint: 'api.health' }, { id: 'h' })).step.status).toBe(
+      'blocked',
+    );
+    const untrusted = engine({ trusted: false }).engine;
+    expect(
+      (await untrusted.step({ env: 'local', endpoint: 'api.health' }, { id: 'h' })).step,
+    ).toMatchObject({
+      status: 'blocked',
+      error: 'This workspace is not trusted yet.',
+    });
+    expect((await e.step({ env: 'local', endpoint: 'api.nope' }, { id: 'x' })).step).toMatchObject({
+      status: 'error',
+      error: 'There is no endpoint api.nope.',
+    });
+  });
+
+  it('stores a multi-step run redacted', async () => {
+    const { engine: e, events } = engine();
+    const run = {
+      id: '01JDEMO0000000000000000000',
+      kind: 'test' as const,
+      status: 'running' as const,
+      env: 'local',
+      label: 'two calls',
+      startedAt: new Date().toISOString(),
+      steps: [] as Awaited<ReturnType<typeof e.step>>['step'][],
+    };
+    e.startRun(run);
+    run.steps.push((await e.step({ env: 'local', endpoint: 'api.bearer' }, { id: 'one' })).step);
+    run.steps.push((await e.step({ env: 'local', endpoint: 'api.health' }, { id: 'two' })).step);
+    const safe = await e.finishRun({ ...run, status: 'passed' });
+    expect(safe.steps.map((s) => s.status)).toEqual(['passed', 'passed']);
+    expect(JSON.stringify(safe)).not.toContain(API_TOKEN);
+    expect(events).toEqual(['run.started', 'run.finished']);
+  });
+
+  it('gives probes the environment hosts and placeholder filling', async () => {
+    const { engine: e } = engine();
+    const tools = await e.probeTools('local');
+    expect(tools.allowlist.check(`${base}/health`).ok).toBe(true);
+    expect(await tools.resolve('Bearer ${env:API_TOKEN}')).toBe(`Bearer ${API_TOKEN}`);
+  });
+});
