@@ -94,3 +94,16 @@ test('inspects an endpoint and an edge', async ({ page }) => {
   );
   await page.screenshot({ path: 'test-results/inspector-edge.png' });
 });
+
+test('highlights panel selections on the map; Esc clears them', async ({ page }) => {
+  const inspector = page.getByRole('complementary', { name: 'Inspector' });
+  const map = page.getByTestId('map');
+  await map.getByText('Shop API').click();
+  await inspector.getByRole('button', { name: /uses\s*Postgres/ }).click();
+  await expect(map.locator('.react-flow__edge.selected')).toHaveCount(1);
+  await page.keyboard.press('Escape');
+  await expect(inspector).toContainText('In this manifest');
+  await expect(map.locator('.react-flow__edge.selected')).toHaveCount(0);
+  await page.keyboard.press('f');
+  await expect(map.locator('.react-flow__node-system')).toHaveCount(12);
+});
