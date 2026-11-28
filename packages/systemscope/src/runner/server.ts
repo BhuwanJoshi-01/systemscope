@@ -2,7 +2,9 @@ import { createServer, type Server } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { dirname, join } from 'node:path';
 import { getRequestListener } from '@hono/node-server';
+import type { RunRecord } from '@systemscope/spec';
 import { configDir, loadUserConfig } from '../config/user-config.ts';
+import type { StatsBook } from '../runs/stats.ts';
 import { EventTail } from '../runs/tail.ts';
 import { TrustStore } from '../trust/store.ts';
 import { createApp } from './app.ts';
@@ -89,6 +91,9 @@ export async function startRunner(options: StartOptions): Promise<RunningRunner>
     hub,
     dataDir,
   });
+  // Every finished run, from here or elsewhere, feeds the stats; the page hears when they move.
+  await calls.rebuildStats();
+  const stopStats = followStats(hub, calls.stats);
   // Runs started elsewhere (a terminal, an agent, CI on this machine) appear live too.
   const tail = new EventTail({
     dir: join(dataDir, 'events'),
@@ -117,9 +122,34 @@ export async function startRunner(options: StartOptions): Promise<RunningRunner>
     close: () =>
       new Promise<void>((resolve) => {
         tail.stop();
+        stopStats();
         workspace.close();
         server.closeAllConnections();
         server.close(() => resolve());
       }),
+  };
+}
+
+/**
+ * Records every finished run in the stats and says `stats.updated` for its environment, at most
+ * every 300 ms, so a long suite does not flood the page. Returns a function that stops it.
+ */
+export function followStats(hub: EventHub, stats: StatsBook): () => void {
+  const pending = new Set<string>();
+  let timer: NodeJS.Timeout | undefined;
+  const unsubscribe = hub.subscribe((event) => {
+    if (event.type !== 'run.finished') return;
+    const run = event.data as RunRecord;
+    stats.record(run);
+    pending.add(run.env);
+    timer ??= setTimeout(() => {
+      timer = undefined;
+      for (const env of pending) hub.publish('stats.updated', { env });
+      pending.clear();
+    }, 300);
+  });
+  return () => {
+    unsubscribe();
+    if (timer) clearTimeout(timer);
   };
 }
