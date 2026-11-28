@@ -1,65 +1,19 @@
 import { randomBytes } from 'node:crypto';
 import { appendFile, mkdir, readdir, readFile, rename, rm, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
+import type { RunRecord, RunSummary, StepRecord } from '@systemscope/spec';
 import type { Redactor } from '../secrets/redact.ts';
 import { ulidTime } from './ulid.ts';
 
-/** One vocabulary for every kind of run, everywhere. */
-export type RunStatus =
-  | 'queued'
-  | 'running'
-  | 'passed'
-  | 'failed'
-  | 'error'
-  | 'cancelled'
-  | 'skipped'
-  | 'blocked';
-
-export type RunKind = 'request' | 'probe' | 'test' | 'flow' | 'load';
-
-export interface StoredRequest {
-  method: string;
-  url: string;
-  headers: Record<string, string | string[]>;
-  body?: string;
-}
-
-export interface StoredResponse {
-  status: number;
-  statusText: string;
-  headers: Record<string, string | string[]>;
-  body?: string;
-  /** Size of the whole body in bytes; `body` keeps at most 64 KB of it. */
-  size: number;
-  bodyTruncated: boolean;
-  timings: Record<string, number | boolean>;
-  redirects?: { status: number; url: string }[];
-}
-
-export interface StepRecord {
-  id: string;
-  label: string;
-  status: RunStatus;
-  request?: StoredRequest;
-  response?: StoredResponse;
-  extracted?: Record<string, unknown>;
-  error?: string;
-}
-
-export interface RunRecord {
-  id: string;
-  kind: RunKind;
-  status: RunStatus;
-  env: string;
-  label: string;
-  startedAt: string;
-  finishedAt?: string;
-  durationMs?: number;
-  steps: StepRecord[];
-  error?: string;
-}
-
-export type RunSummary = Omit<RunRecord, 'steps'> & { steps: number };
+export type {
+  RunKind,
+  RunRecord,
+  RunStatus,
+  RunSummary,
+  StepRecord,
+  StoredRequest,
+  StoredResponse,
+} from '@systemscope/spec';
 
 /** Bodies are kept up to this size in stored runs; the rest is noted, not saved. */
 export const BODY_PREVIEW_BYTES = 64 * 1024;
