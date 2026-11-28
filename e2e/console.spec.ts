@@ -96,3 +96,17 @@ test('lists runs as they finish and opens one in the console', async ({ page }) 
   await expect(answer(page)).toContainText('Desk lamp');
   await page.screenshot({ path: 'test-results/runs.png' });
 });
+
+test('copies the request as curl, with variables instead of secrets', async ({ page, context }) => {
+  await context.grantPermissions(['clipboard-read', 'clipboard-write']);
+  await page.goto('/console?endpoint=api.auth.me');
+  await page.getByRole('button', { name: 'Send' }).click();
+  await expect(answer(page).getByRole('status')).toContainText('200');
+  await answer(page).getByRole('button', { name: 'Copy as curl' }).click();
+  await expect(answer(page).getByRole('button', { name: 'Copied' })).toBeVisible();
+  const command = await page.evaluate(() => navigator.clipboard.readText());
+  expect(command).toContain('# Set first: AUTHORIZATION=');
+  expect(command).toContain("curl 'http://127.0.0.1:4401/auth/me'");
+  expect(command).toContain('Bearer ${AUTHORIZATION}');
+  expect(command).not.toContain('[redacted]');
+});
