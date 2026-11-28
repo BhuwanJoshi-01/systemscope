@@ -139,6 +139,64 @@ function fromDjango(raw: string): string[] {
   return fromFlask(path);
 }
 
+/** Expands segments that may be absent into every combination. */
+function expandSegments(segments: (string | { optional: string })[]): string[] {
+  let variants: string[][] = [[]];
+  for (const segment of segments) {
+    if (typeof segment === 'string') variants = variants.map((v) => [...v, segment]);
+    else variants = variants.flatMap((v) => [v, [...v, segment.optional]]);
+  }
+  return variants.map((v) => v.join('/'));
+}
+
+/** Next.js app/pages routers and SvelteKit: `[id]`, `[...slug]`, `[[...slug]]`, `(group)`, `@slot`. */
+function fromBrackets(raw: string): string[] {
+  const segments: (string | { optional: string })[] = [];
+  for (const segment of raw.split('/')) {
+    if (/^\(.*\)$/.test(segment) || segment.startsWith('@')) continue; // route groups, parallel slots
+    const optionalCatchAll = /^\[\[\.\.\.([A-Za-z_][\w]*)(?:=[\w]+)?\]\]$/.exec(segment);
+    if (optionalCatchAll) {
+      segments.push({ optional: `{*${optionalCatchAll[1]}}` });
+      continue;
+    }
+    const optional = /^\[\[([A-Za-z_][\w]*)(?:=[\w]+)?\]\]$/.exec(segment);
+    if (optional) {
+      segments.push({ optional: `{${optional[1]}}` });
+      continue;
+    }
+    segments.push(
+      segment
+        .replace(/\[\.\.\.([A-Za-z_][\w]*)(?:=[\w]+)?\]/g, (_m, name) => `{*${name}}`)
+        .replace(/\[([A-Za-z_][\w]*)(?:=[\w]+)?\]/g, (_m, name) => `{${name}}`),
+    );
+  }
+  return expandSegments(segments);
+}
+
+/** Remix / React Router file routes: `$id`, `$` (splat), `($lang)` optional, `_layout`, `_index`, `name_`. */
+function fromRemix(raw: string): string[] {
+  const segments: (string | { optional: string })[] = [];
+  for (const segment of raw.split('/')) {
+    if (segment.startsWith('_')) continue; // pathless layouts and _index
+    const optional =
+      /^\(\$([A-Za-z_][\w]*)\)$/.exec(segment) ?? /^\(([^$()][^()]*)\)$/.exec(segment);
+    if (optional) {
+      segments.push({
+        optional: segment.startsWith('($') ? `{${optional[1]}}` : (optional[1] as string),
+      });
+      continue;
+    }
+    if (segment === '$') {
+      segments.push('{*}');
+      continue;
+    }
+    segments.push(
+      segment.replace(/_$/, '').replace(/^\$([A-Za-z_][\w]*)$/, (_m, name) => `{${name}}`),
+    );
+  }
+  return expandSegments(segments);
+}
+
 const CONVERTERS: Partial<Record<Exclude<RouteDialect, 'auto'>, Converter>> = {
   express: fromExpress,
   rails: fromExpress,
@@ -146,6 +204,9 @@ const CONVERTERS: Partial<Record<Exclude<RouteDialect, 'auto'>, Converter>> = {
   laravel: fromOpenApi,
   flask: fromFlask,
   django: fromDjango,
+  nextjs: fromBrackets,
+  sveltekit: fromBrackets,
+  remix: fromRemix,
 };
 
 /** Guesses the dialect from the syntax of the path. */
