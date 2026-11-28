@@ -130,60 +130,61 @@ export class CallEngine {
     return { kind: 'done', run: await this.#run(request, plan) };
   }
 
-  async #run(request: CallRequest, plan: PlannedCall): Promise<RunRecord> {
+  /** Everything a call in one environment needs: variables, secrets, rendering and hosts. */
+  async #tools(env: string, timeoutMs?: number) {
     const o = this.#o;
-    const started = Date.now();
-    const run: RunRecord = {
-      id: ulid(),
-      kind: 'request',
-      status: 'running',
-      env: request.env,
-      label: plan.endpoint ? `${plan.label} (${plan.endpoint})` : plan.label,
-      startedAt: new Date(started).toISOString(),
-      steps: [],
+    const environment = o.manifest.environments?.[env] ?? {};
+    const variables = await loadEnvironmentVariables({
+      dotenv: environment.dotenv ?? [],
+      manifestDir: o.manifestDir,
+      projectRoot: o.projectRoot,
+      allowFiles: o.allowFiles,
+      processEnv: o.processEnv ?? process.env,
+    });
+    const secrets: SecretContext = {
+      projectRoot: o.projectRoot,
+      env: variables.values,
+      allowFiles: o.allowFiles,
+      ledger: o.ledger,
+      trusted: o.trusted,
+      track: (value) => o.redactor.track(value),
     };
-    this.#emit('run.started', run);
+    const vars = { ...(o.manifest.vars ?? {}), ...(environment.vars ?? {}) };
+    const secret = (source: Parameters<typeof resolveSecret>[0]) => resolveSecret(source, secrets);
+    const renderWith = (values: Readonly<Record<string, unknown>> = {}) => ({
+      vars,
+      values,
+      secret,
+    });
+    const renderString = async (template: string, values: Readonly<Record<string, unknown>> = {}) =>
+      String(await render(template, renderWith(values)));
+    const allowlist = await this.#allowlist(env, renderString);
+    const sender: Sender = (http) =>
+      send({ ...http, ...(timeoutMs ? { timeoutMs } : {}) }, allowlist, o.sendOptions);
+    return { vars, secret, renderWith, renderString, allowlist, sender };
+  }
 
-    const step: StepRecord = { id: 'call', label: plan.label, status: 'running' };
-    run.steps.push(step);
+  /** The hosts an environment may reach and a way to fill in its placeholders, for probes. */
+  async probeTools(
+    env: string,
+  ): Promise<{ allowlist: HostAllowlist; resolve: (template: string) => Promise<string> }> {
+    const tools = await this.#tools(env);
+    return { allowlist: tools.allowlist, resolve: (template) => tools.renderString(template) };
+  }
+
+  /**
+   * Makes one planned call and fills in the step: request, answer and status (passed below 400,
+   * failed from 400, error without an answer). Returns the raw answer for checks; the step is
+   * redacted only when its run is stored or streamed.
+   */
+  async #execute(
+    request: CallRequest,
+    plan: PlannedCall,
+    step: StepRecord,
+  ): Promise<SentResponse | undefined> {
     try {
-      const environment = o.manifest.environments?.[request.env] ?? {};
-      const variables = await loadEnvironmentVariables({
-        dotenv: environment.dotenv ?? [],
-        manifestDir: o.manifestDir,
-        projectRoot: o.projectRoot,
-        allowFiles: o.allowFiles,
-        processEnv: o.processEnv ?? process.env,
-      });
-      const secrets: SecretContext = {
-        projectRoot: o.projectRoot,
-        env: variables.values,
-        allowFiles: o.allowFiles,
-        ledger: o.ledger,
-        trusted: o.trusted,
-        track: (value) => o.redactor.track(value),
-      };
-      const vars = { ...(o.manifest.vars ?? {}), ...(environment.vars ?? {}) };
-      const secret = (source: Parameters<typeof resolveSecret>[0]) =>
-        resolveSecret(source, secrets);
-      const renderWith = (values: Readonly<Record<string, unknown>> = {}) => ({
-        vars,
-        values,
-        secret,
-      });
-      const renderString = async (
-        template: string,
-        values: Readonly<Record<string, unknown>> = {},
-      ) => String(await render(template, renderWith(values)));
-
-      const allowlist = await this.#allowlist(request.env, renderString);
-      const sender: Sender = (http) =>
-        send(
-          { ...http, ...(request.timeoutMs ? { timeoutMs: request.timeoutMs } : {}) },
-          allowlist,
-          o.sendOptions,
-        );
-
+      const tools = await this.#tools(request.env, request.timeoutMs);
+      const { renderWith, renderString, sender, secret, vars } = tools;
       const profile = plan.auth ? this.#profile(request.env, plan.auth) : undefined;
       const signIn = async (): Promise<{ added: AuthAddition; values: Record<string, unknown> }> =>
         profile && plan.auth
@@ -230,20 +231,85 @@ export class CallEngine {
         redirects: response.redirects.map((hop) => ({ status: hop.status, url: hop.url })),
       };
       step.status = response.status < 400 ? 'passed' : 'failed';
+      return response;
     } catch (error) {
       step.status = 'error';
       step.error = explain(error);
+      return undefined;
     }
+  }
 
+  /**
+   * One call as a step of a larger run, such as a test. The same guards apply, but nothing is
+   * asked: a call that needs confirmation is blocked unless the whole run was confirmed.
+   */
+  async step(
+    request: CallRequest,
+    options: { id: string; label?: string; confirmed?: boolean },
+  ): Promise<{ step: StepRecord; response?: SentResponse }> {
+    const step: StepRecord = {
+      id: options.id,
+      label: options.label ?? options.id,
+      status: 'running',
+    };
+    let plan: PlannedCall;
+    try {
+      plan = planCall(this.#o.graph, this.#o.manifest, request.env, request);
+    } catch (error) {
+      if (!(error instanceof CallError)) throw error;
+      return { step: { ...step, status: 'error', error: error.message } };
+    }
+    step.label = options.label ?? plan.label;
+    if (!this.#o.trusted) {
+      return { step: { ...step, status: 'blocked', error: 'This workspace is not trusted yet.' } };
+    }
+    const decision = decide(
+      environmentPolicy(this.#o.manifest.environments?.[request.env] ?? {}),
+      request.env,
+      { kind: 'test', mutating: plan.mutating, label: plan.label },
+      { unlocked: this.unlocks.isUnlocked(request.env), confirmed: options.confirmed === true },
+    );
+    if (decision.action !== 'allow') {
+      return { step: { ...step, status: 'blocked', error: decision.reason } };
+    }
+    const response = await this.#execute(request, plan, step);
+    return response ? { step, response } : { step };
+  }
+
+  /** Announces a run that is starting (redacted), for runs made of several steps. */
+  startRun(run: RunRecord): void {
+    this.#emit('run.started', run);
+  }
+
+  /** Stores and announces a finished run; returns the redacted copy. */
+  async finishRun(run: RunRecord): Promise<RunRecord> {
+    const safe = redactRun(run, this.#o.redactor);
+    await this.#o.store?.save(run);
+    this.#emit('run.finished', safe);
+    return safe;
+  }
+
+  async #run(request: CallRequest, plan: PlannedCall): Promise<RunRecord> {
+    const started = Date.now();
+    const run: RunRecord = {
+      id: ulid(),
+      kind: 'request',
+      status: 'running',
+      env: request.env,
+      label: plan.endpoint ? `${plan.label} (${plan.endpoint})` : plan.label,
+      startedAt: new Date(started).toISOString(),
+      steps: [],
+    };
+    this.startRun(run);
+    const step: StepRecord = { id: 'call', label: plan.label, status: 'running' };
+    run.steps.push(step);
+    await this.#execute(request, plan, step);
     run.status = step.status as RunStatus;
     if (step.error) run.error = step.error;
     const finished = Date.now();
     run.finishedAt = new Date(finished).toISOString();
     run.durationMs = finished - started;
-    const safe = redactRun(run, o.redactor);
-    await o.store?.save(run);
-    this.#emit('run.finished', safe);
-    return safe;
+    return this.finishRun(run);
   }
 
   #profile(env: string, id: string): AuthProfile {
