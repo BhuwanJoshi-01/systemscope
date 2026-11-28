@@ -197,9 +197,64 @@ function fromRemix(raw: string): string[] {
   return expandSegments(segments);
 }
 
+/**
+ * Expands optional groups delimited by `open`/`close` (nested allowed) into
+ * every combination: `/users{/:id}` -> `/users`, `/users/:id`.
+ */
+function expandGroups(raw: string, open: string, close: string): string[] {
+  let depth = 0;
+  let start = -1;
+  for (let i = 0; i < raw.length; i++) {
+    const c = raw[i];
+    if (c === '\\') {
+      i += 1;
+      continue;
+    }
+    if (c === open) {
+      if (depth === 0) start = i;
+      depth += 1;
+    } else if (c === close && depth > 0) {
+      depth -= 1;
+      if (depth === 0) {
+        const before = raw.slice(0, start);
+        const inners = expandGroups(raw.slice(start + 1, i), open, close);
+        const rests = expandGroups(raw.slice(i + 1), open, close);
+        const out: string[] = [];
+        for (const rest of rests) {
+          out.push(before + rest);
+          for (const inner of inners) out.push(before + inner + rest);
+        }
+        return out;
+      }
+    }
+  }
+  return [raw];
+}
+
+/** Express 5 / path-to-regexp v8: `:id`, `*name` wildcards and `{…}` optional groups. */
+function fromExpress5(raw: string): string[] {
+  return expandGroups(raw, '{', '}').map((variant) =>
+    variant
+      // Escaped literal braces are percent-encoded, because canonical paths use {} for parameters.
+      .replace(/\\\{/g, '%7B')
+      .replace(/\\\}/g, '%7D')
+      .replace(/\*([A-Za-z_$][\w$]*)/g, (_m, name) => `{*${name}}`)
+      .replace(/:([A-Za-z_$][\w$]*)/g, (_m, name) => `{${name}}`)
+      .replace(/\\(.)/g, '$1'),
+  );
+}
+
+/** Rails: `:id`, `*path` globs and `(…)` optional groups such as `(.:format)`. */
+function fromRails(raw: string): string[] {
+  return expandGroups(raw, '(', ')').flatMap((variant) =>
+    fromExpress(variant.replace(/\*([A-Za-z_][\w]*)/g, (_m, name) => `{*${name}}`)),
+  );
+}
+
 const CONVERTERS: Partial<Record<Exclude<RouteDialect, 'auto'>, Converter>> = {
   express: fromExpress,
-  rails: fromExpress,
+  express5: fromExpress5,
+  rails: fromRails,
   openapi: fromOpenApi,
   laravel: fromOpenApi,
   flask: fromFlask,
