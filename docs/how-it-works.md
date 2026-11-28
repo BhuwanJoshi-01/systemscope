@@ -129,6 +129,60 @@ When you zoom far out, the details on each card get too small to read, so cards 
 
 The UI is dark by default. Switch with the sun or moon button in the top bar, or choose *Light*, *Dark* or *Match my system* in Settings. The choice is remembered in your browser only.
 
+## Part 4: calling your system
+
+The **Console** sends a request to any endpoint and shows the answer with where the time went. Behind it, the runner takes every call through the same checks, whether it comes from the Console, a test, or an agent using the API.
+
+```mermaid
+flowchart LR
+  A[A call] --> T{Workspace trusted?}
+  T -- no --> X1[Refused: trust it first]
+  T -- yes --> P{Environment rules}
+  P -- locked --> X2[Type its name to unlock]
+  P -- read-only and changes data --> X3[Refused]
+  P -- changes data, not local --> C[Asks: Send it?]
+  P -- fine --> S[Sign in, fill in secrets]
+  C -- yes --> S
+  S --> H{Host allowed?}
+  H -- no --> X4[Refused]
+  H -- yes --> R[Send, timed] --> D[Hide secrets, store the run, stream it]
+```
+
+### Trust
+
+The first time you open a project, SystemScope has not called anything yet. A banner offers **Review and trust**, which lists every address the manifest may call and every file and environment variable it may read. Until you trust it, nothing is called and no secret is read. If the manifest later adds a new address or file, SystemScope asks again.
+
+*Why ask at all?* A manifest from someone else's repository could try to send your secrets to its own server. Trust is kept in your own settings folder, so a repository cannot trust itself.
+
+### Environments and their rules
+
+The picker in the top bar chooses where calls go: your laptop, a shared test server, production. Each environment has rules:
+
+- **Local** environments let anything through.
+- **Others** ask *Send it?* before any call that can change data, such as a `POST`.
+- **Read-only** environments refuse calls that can change data.
+- **Locked** environments (production, by default) need their name typed before anything is sent, and stay unlocked for 15 minutes.
+
+### Secrets
+
+A manifest never holds a password. It holds a **placeholder** that says where to find it:
+
+| placeholder | where the value comes from |
+|---|---|
+| `${env:API_TOKEN}` | an environment variable, or a `.env` file the environment lists |
+| `${file:secrets.json#/token}` | one value of a file inside the project |
+| `${totp:env:ADMIN_TOTP}` | a fresh one-time code, made from a secret |
+
+Only the runner fills these in, just before sending, and only for the environment's own addresses. Every value it fills in is remembered and hidden everywhere it could show up: answers, stored runs, live events, error messages. You see `Bearer [redacted]`, never the token.
+
+**Sign-in profiles** say how to sign in: a fixed token, an API key, a user name and password, a token from an OAuth server, or your own login endpoints, called step by step (for example a password, then a one-time code). The session is reused until it runs out. If the profile asks for it (`refreshOn: [401]`), SystemScope signs in again once when the server says the session expired; tokens from an OAuth server are refreshed the same way.
+
+### Runs
+
+Every call becomes a **run**: what was sent, what came back, how long each part took. The **Runs** panel at the bottom lists them as they finish, and any run opens in the Console again. Runs are stored in `.systemscope/` next to your manifest; that folder keeps itself out of git.
+
+For the full list of threats and how each is handled, see the [security model](security.md).
+
 ## Words used in this guide
 
 | word | meaning |
@@ -144,3 +198,6 @@ The UI is dark by default. Switch with the sun or moon button in the top bar, or
 | **Layout** | working out where each box and frame goes on the map |
 | **Web Worker** | a background thread in the browser, used for heavy work so the page stays responsive |
 | **Token** | a long random value that proves who you are, used once to sign the browser in |
+| **Placeholder** | text like `${env:API_TOKEN}` that says where a value comes from, filled in only when needed |
+| **Redacted** | hidden: replaced with `[redacted]` so a secret never shows |
+| **TOTP** | a one-time code that changes every 30 seconds, like the ones authenticator apps show |
