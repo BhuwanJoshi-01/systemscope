@@ -16,6 +16,7 @@ export * from './schema/index.ts';
 export * from './schema-diagnostics.ts';
 export * from './template.ts';
 export * from './units.ts';
+export * from './validate.ts';
 
 /** The manifest format version this package understands. */
 export const MANIFEST_VERSION = 1 as const;
