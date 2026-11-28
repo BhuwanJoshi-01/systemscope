@@ -1,4 +1,5 @@
 import { Command, CommanderError, Option } from 'commander';
+import { demoCommand } from './cli/demo.ts';
 import { initCommand } from './cli/init.ts';
 import { stdoutOutput } from './cli/output.ts';
 import { schemaCommand } from './cli/schema.ts';
@@ -53,6 +54,15 @@ export function createProgram(setExit: (code: ExitCode) => void = () => {}): Com
     .option('--no-open', 'do not open the browser')
     .action(async (path: string | undefined, options) => {
       setExit(await serveCommand(path, options, stdoutOutput()));
+    });
+
+  program
+    .command('demo')
+    .description('open the map of a made-up system, to look around before mapping your own')
+    .option('-p, --port <port>', 'port to listen on (default: 7357, or the next free one)')
+    .option('--no-open', 'do not open the browser')
+    .action(async (options) => {
+      setExit(await demoCommand(options, stdoutOutput()));
     });
 
   program
