@@ -9,6 +9,7 @@ coverage/
 playwright-report/
 test-results/
 blob-report/
+e2e/.generated/
 
 # SystemScope runtime data (results, backups, scan cache)
 .systemscope/

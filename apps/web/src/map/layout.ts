@@ -30,22 +30,89 @@ export interface MapLayout {
   groups: Map<string, Box>;
 }
 
-const ROOT_OPTIONS = {
+/** How every level of the map is laid out: left to right, in partition order, in YAML order. */
+const LAYERED = {
   'elk.algorithm': 'layered',
   'elk.direction': 'RIGHT',
-  'elk.hierarchyHandling': 'INCLUDE_CHILDREN',
   'elk.partitioning.activate': 'true',
+  'elk.separateConnectedComponents': 'false',
   'elk.layered.spacing.nodeNodeBetweenLayers': '96',
-  'elk.spacing.nodeNode': '28',
   'elk.layered.considerModelOrder.strategy': 'NODES_AND_EDGES',
   'elk.layered.nodePlacement.strategy': 'BRANDES_KOEPF',
-  'elk.edgeRouting': 'ORTHOGONAL',
+  // The map draws its own edges and throws ELK's routes away, so keep them cheap.
+  'elk.edgeRouting': 'POLYLINE',
+};
+
+/**
+ * Each group is laid out on its own with the edges inside it, and the level above sees each
+ * group as one box (see liftEdges). One hierarchical layout of everything was far slower:
+ * 55 s against under 1 s for 500 nodes and 900 edges, and it spread large maps over a canvas
+ * more than 25,000 px wide.
+ */
+const ROOT_OPTIONS = {
+  ...LAYERED,
+  'elk.hierarchyHandling': 'SEPARATE_CHILDREN',
+  'elk.spacing.nodeNode': '28',
 };
 
 const GROUP_OPTIONS = {
+  ...LAYERED,
   'elk.padding': `[top=${GROUP_HEADER + 12},left=20,bottom=20,right=20]`,
   'elk.spacing.nodeNode': '24',
 };
+
+/** Above this many nodes, layout and drawing trade some polish for speed. */
+export const LARGE_MAP = 150;
+
+/**
+ * Layout settings for large maps: one crossing-reduction pass, no YAML-order constraint and
+ * simple node placement. For 500 nodes and 900 edges this is about 40% faster and the canvas
+ * about four times shorter; small maps keep the more careful defaults.
+ */
+const LARGE_MAP_OPTIONS = {
+  'elk.layered.thoroughness': '1',
+  'elk.layered.considerModelOrder.strategy': 'NONE',
+  'elk.layered.nodePlacement.strategy': 'SIMPLE',
+};
+
+/** The groups that hold a node, outermost first. Unknown groups and cycles end the chain. */
+export function groupPath(graph: Graph, nodeId: string): string[] {
+  const path: string[] = [];
+  const seen = new Set<string>();
+  let group = graph.nodes.get(nodeId)?.group;
+  while (group && graph.groups.has(group) && !seen.has(group)) {
+    seen.add(group);
+    path.unshift(group);
+    group = graph.groups.get(group)?.parent;
+  }
+  return path;
+}
+
+/**
+ * Places each edge in the innermost group that holds both of its ends ('root' when none
+ * does), with each end lifted to the child of that group that contains it: the node itself,
+ * or the subgroup around it. Edges that lift to the same pair are merged.
+ */
+export function liftEdges(graph: Graph): Map<string, ElkExtendedEdge[]> {
+  const byContainer = new Map<string, Map<string, ElkExtendedEdge>>();
+  for (const e of graph.edges) {
+    if (!graph.nodes.has(e.flowFrom) || !graph.nodes.has(e.flowTo) || e.flowFrom === e.flowTo) {
+      continue;
+    }
+    const from = groupPath(graph, e.flowFrom);
+    const to = groupPath(graph, e.flowTo);
+    let depth = 0;
+    while (depth < from.length && depth < to.length && from[depth] === to[depth]) depth += 1;
+    const container = depth === 0 ? 'root' : (from[depth - 1] as string);
+    const source = depth < from.length ? `g:${from[depth]}` : `n:${e.flowFrom}`;
+    const target = depth < to.length ? `g:${to[depth]}` : `n:${e.flowTo}`;
+    const edges = byContainer.get(container) ?? new Map<string, ElkExtendedEdge>();
+    const key = `${source}>${target}`;
+    if (!edges.has(key)) edges.set(key, { id: `e:${key}`, sources: [source], targets: [target] });
+    byContainer.set(container, edges);
+  }
+  return new Map([...byContainer].map(([container, edges]) => [container, [...edges.values()]]));
+}
 
 /** The partition of a group: the lowest layer among its nodes, so frames follow the same order. */
 function groupPartition(graph: Graph, groupId: string): number {
@@ -63,6 +130,8 @@ function groupPartition(graph: Graph, groupId: string): number {
 
 /** Builds the ELK input: groups become compound nodes, edges point the way data flows. */
 export function toElkGraph(graph: Graph): ElkNode {
+  const lifted = liftEdges(graph);
+  const tuning = graph.nodes.size > LARGE_MAP ? LARGE_MAP_OPTIONS : {};
   const nodeElk = (id: string): ElkNode => {
     const node = graph.nodes.get(id);
     return {
@@ -78,9 +147,11 @@ export function toElkGraph(graph: Graph): ElkNode {
       id: `g:${id}`,
       layoutOptions: {
         ...GROUP_OPTIONS,
+        ...tuning,
         'elk.partitioning.partition': String(groupPartition(graph, id)),
       },
       children: [...(group?.groups ?? []).map(groupElk), ...(group?.nodes ?? []).map(nodeElk)],
+      edges: lifted.get(id) ?? [],
     };
   };
 
@@ -90,17 +161,11 @@ export function toElkGraph(graph: Graph): ElkNode {
   const looseNodes = [...graph.nodes.values()].filter(
     (n) => !n.group || !graph.groups.has(n.group),
   );
-  const edges: ElkExtendedEdge[] = graph.edges
-    .filter(
-      (e) => graph.nodes.has(e.flowFrom) && graph.nodes.has(e.flowTo) && e.flowFrom !== e.flowTo,
-    )
-    .map((e) => ({ id: `e:${e.id}`, sources: [`n:${e.flowFrom}`], targets: [`n:${e.flowTo}`] }));
-
   return {
     id: 'root',
-    layoutOptions: ROOT_OPTIONS,
+    layoutOptions: { ...ROOT_OPTIONS, ...tuning },
     children: [...topGroups.map((g) => groupElk(g.id)), ...looseNodes.map((n) => nodeElk(n.id))],
-    edges,
+    edges: lifted.get('root') ?? [],
   };
 }
 

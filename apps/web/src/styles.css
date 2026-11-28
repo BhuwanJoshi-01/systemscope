@@ -215,6 +215,27 @@
     border-radius: 9px;
   }
 
+  /* Minimap: each node in its layer colour, group frames as faint outlines. */
+  .minimap-node--client {
+    fill: var(--layer-client);
+  }
+  .minimap-node--edge {
+    fill: var(--layer-edge);
+  }
+  .minimap-node--compute {
+    fill: var(--layer-compute);
+  }
+  .minimap-node--data {
+    fill: var(--layer-data);
+  }
+  .minimap-node--external {
+    fill: var(--layer-external);
+  }
+  .minimap-frame {
+    fill: none;
+    stroke: var(--line-strong);
+  }
+
   .node-handle {
     opacity: 0;
     pointer-events: none;
