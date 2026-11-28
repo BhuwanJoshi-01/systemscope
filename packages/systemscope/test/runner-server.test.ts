@@ -1,4 +1,4 @@
-import { mkdtempSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdtempSync, writeFileSync } from 'node:fs';
 import { createServer } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { tmpdir } from 'node:os';
@@ -15,6 +15,9 @@ function project(): string {
   return join(dir, 'systemscope.yaml');
 }
 
+/** Settings live in a temporary folder, so tests never touch the real ~/.config. */
+const settings = mkdtempSync(join(tmpdir(), 'ss-serve-config-'));
+
 const running: RunningRunner[] = [];
 afterEach(async () => {
   for (const r of running.splice(0)) await r.close();
@@ -22,7 +25,12 @@ afterEach(async () => {
 
 describe('startRunner', () => {
   it('serves the API on 127.0.0.1 behind a one-time link', async () => {
-    const runner = await startRunner({ manifestPath: project(), port: 0, token: 'abc' });
+    const runner = await startRunner({
+      manifestPath: project(),
+      port: 0,
+      token: 'abc',
+      configDir: settings,
+    });
     running.push(runner);
     expect(runner.url).toBe(`http://127.0.0.1:${runner.port}/?token=abc`);
 
@@ -46,7 +54,11 @@ describe('startRunner', () => {
     await new Promise<void>((r) => blocker.listen(0, '127.0.0.1', r));
     const busy = (blocker.address() as AddressInfo).port;
     try {
-      const runner = await startRunner({ manifestPath: project(), port: busy });
+      const runner = await startRunner({
+        manifestPath: project(),
+        port: busy,
+        configDir: settings,
+      });
       running.push(runner);
       expect(runner.port).toBe(busy + 1);
     } finally {
@@ -60,12 +72,31 @@ describe('startRunner', () => {
     const busy = (blocker.address() as AddressInfo).port;
     try {
       await expect(
-        startRunner({ manifestPath: project(), port: busy, portFallback: false }),
+        startRunner({
+          manifestPath: project(),
+          port: busy,
+          portFallback: false,
+          configDir: settings,
+        }),
       ).rejects.toMatchObject({
         code: 'EADDRINUSE',
       });
     } finally {
       blocker.close();
     }
+  });
+
+  it('serves trust and calls, and keeps run data out of the project until a call', async () => {
+    const manifestPath = project();
+    const runner = await startRunner({ manifestPath, port: 0, token: 'tk', configDir: settings });
+    running.push(runner);
+    const base = `http://127.0.0.1:${runner.port}`;
+    const login = await fetch(`${base}/?token=tk`, { redirect: 'manual' });
+    const cookie = (login.headers.get('set-cookie') ?? '').split(';')[0] ?? '';
+    const trust = await fetch(`${base}/api/trust`, { headers: { cookie } });
+    expect(trust.status).toBe(200);
+    expect(await trust.json()).toMatchObject({ trusted: false });
+    expect(existsSync(join(manifestPath, '..', '.systemscope'))).toBe(false);
+    expect(runner.configProblems).toEqual([]);
   });
 });
