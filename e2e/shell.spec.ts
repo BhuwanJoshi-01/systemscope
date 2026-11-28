@@ -73,6 +73,9 @@ test('inspects a node: technology, speed, endpoints and connections', async ({ p
   await expect(inspector.getByRole('heading', { name: /Endpoints/ })).toContainText('10');
   await expect(inspector).toContainText('/orders/{id}');
   await page.screenshot({ path: 'test-results/inspector-node.png' });
-  await page.getByTestId('map').locator('.react-flow__pane').click({ position: { x: 20, y: 20 } });
+  await page
+    .getByTestId('map')
+    .locator('.react-flow__pane')
+    .click({ position: { x: 20, y: 20 } });
   await expect(inspector).toContainText('In this manifest');
 });
