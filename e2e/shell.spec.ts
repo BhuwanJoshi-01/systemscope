@@ -124,3 +124,18 @@ test('filters the endpoints table and inspects a row', async ({ page }) => {
   );
   await page.screenshot({ path: 'test-results/endpoints.png' });
 });
+
+test('summarises the stack and links tech to nodes', async ({ page }) => {
+  await page
+    .getByRole('navigation', { name: 'Pages' })
+    .getByRole('link', { name: 'Stack' })
+    .click();
+  await expect(page.getByRole('heading', { name: 'Stack', level: 1 })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Databases' })).toBeVisible();
+  await expect(page.getByText('An open-source relational database.')).toBeVisible();
+  await page.getByRole('main').getByRole('button', { name: 'Postgres' }).first().click();
+  await expect(
+    page.getByRole('complementary', { name: 'Inspector' }).getByRole('heading', { level: 2 }),
+  ).toHaveText('Postgres');
+  await page.screenshot({ path: 'test-results/stack.png', fullPage: true });
+});
