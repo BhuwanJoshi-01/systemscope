@@ -1,4 +1,5 @@
 import { Command, CommanderError, Option } from 'commander';
+import { initCommand } from './cli/init.ts';
 import { stdoutOutput } from './cli/output.ts';
 import { validateCommand } from './cli/validate.ts';
 import { ExitCode } from './exit-codes.ts';
@@ -26,6 +27,20 @@ export function createProgram(setExit: (code: ExitCode) => void = () => {}): Com
     .option('--strict', 'exit with code 1 when there are warnings')
     .action(async (path: string | undefined, options) => {
       setExit(await validateCommand(path, options, stdoutOutput()));
+    });
+
+  program
+    .command('init')
+    .description('create a starter systemscope.yaml')
+    .argument('[dir]', 'project folder (default: the current folder)')
+    .option('--name <name>', 'system name (default: from package.json or the folder name)')
+    .option(
+      '--schema <pathOrUrl>',
+      'schema for the editor modeline (default: the published schema)',
+    )
+    .option('--force', 'overwrite an existing systemscope.yaml')
+    .action(async (dir: string | undefined, options) => {
+      setExit(await initCommand(dir, options, stdoutOutput()));
     });
 
   return program;

@@ -27,7 +27,7 @@ describe('validateCommand', () => {
     const out = capture();
     expect(await validateCommand(undefined, { cwd: dir }, out)).toBe(ExitCode.Ok);
     expect(out.text()).toBe(
-      '✔ systemscope.yaml is valid: 2 nodes, 1 edges, 0 endpoints, 0 flows, 0 tests.\n',
+      '✔ systemscope.yaml is valid: 2 nodes, 1 edge, 0 endpoints, 0 flows, 0 tests.\n',
     );
   });
 
