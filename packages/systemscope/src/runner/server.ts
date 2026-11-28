@@ -1,0 +1,94 @@
+import { createServer, type Server } from 'node:http';
+import type { AddressInfo } from 'node:net';
+import { getRequestListener } from '@hono/node-server';
+import { createApp } from './app.ts';
+import { EventHub } from './events.ts';
+import { createSessions } from './session.ts';
+import { resolveUiDir } from './static.ts';
+import { Workspace } from './workspace.ts';
+
+export const DEFAULT_PORT = 7357;
+
+export interface StartOptions {
+  manifestPath: string;
+  /** Port to use; 0 picks a free one. Defaults to 7357, trying the next ports when busy. */
+  port?: number;
+  /** When false, a busy port is an error instead of trying the next one. */
+  portFallback?: boolean;
+  /** Fixed startup token (tests); random otherwise. */
+  token?: string;
+  uiDir?: string;
+  debounceMs?: number;
+}
+
+export interface RunningRunner {
+  port: number;
+  /** The link to open: includes the one-time token. */
+  url: string;
+  workspace: Workspace;
+  hub: EventHub;
+  close(): Promise<void>;
+}
+
+function listen(server: Server, port: number): Promise<number> {
+  return new Promise((resolve, reject) => {
+    const onError = (error: NodeJS.ErrnoException) => {
+      server.off('listening', onListening);
+      reject(error);
+    };
+    const onListening = () => {
+      server.off('error', onError);
+      resolve((server.address() as AddressInfo).port);
+    };
+    server.once('error', onError);
+    server.once('listening', onListening);
+    server.listen(port, '127.0.0.1');
+  });
+}
+
+/** Starts the runner: loads the workspace, binds to 127.0.0.1 and serves the API and UI. */
+export async function startRunner(options: StartOptions): Promise<RunningRunner> {
+  const hub = new EventHub();
+  const workspace = new Workspace(options.manifestPath, hub, { debounceMs: options.debounceMs });
+  await workspace.load();
+
+  const server = createServer();
+  const wanted = options.port ?? DEFAULT_PORT;
+  const attempts = options.portFallback === false || wanted === 0 ? 1 : 10;
+  let port = -1;
+  for (let i = 0; i < attempts; i++) {
+    try {
+      port = await listen(server, wanted === 0 ? 0 : wanted + i);
+      break;
+    } catch (error) {
+      if ((error as NodeJS.ErrnoException).code !== 'EADDRINUSE' || i === attempts - 1) {
+        workspace.close();
+        throw error;
+      }
+    }
+  }
+
+  const sessions = createSessions(port, options.token);
+  const app = createApp({
+    port,
+    manifestPath: options.manifestPath,
+    sessions,
+    hub,
+    workspace,
+    uiDir: options.uiDir ?? resolveUiDir(),
+  });
+  server.on('request', getRequestListener(app.fetch));
+
+  return {
+    port,
+    url: `http://127.0.0.1:${port}/?token=${sessions.token}`,
+    workspace,
+    hub,
+    close: () =>
+      new Promise<void>((resolve) => {
+        workspace.close();
+        server.closeAllConnections();
+        server.close(() => resolve());
+      }),
+  };
+}
