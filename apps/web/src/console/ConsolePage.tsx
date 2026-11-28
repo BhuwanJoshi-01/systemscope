@@ -6,13 +6,14 @@ import type {
   Manifest,
   RunRecord,
 } from '@systemscope/spec';
-import { Plus, Send, X } from 'lucide-react';
+import { Copy, Plus, Send, X } from 'lucide-react';
 import { type FormEvent, type ReactNode, useEffect, useMemo, useRef, useState } from 'react';
 import { sendJson } from '../api/client.ts';
 import { useRun } from '../api/runs.ts';
 import { useRoute } from '../router.ts';
 import { useEnvironment } from '../state/environment.ts';
 import { MethodBadge } from '../ui/parts.tsx';
+import { curlFor } from './curl.ts';
 import { callPayload, type Draft, draftFromEndpoint, EMPTY_DRAFT, type Row } from './draft.ts';
 import { ResponseView } from './ResponseView.tsx';
 
@@ -101,6 +102,27 @@ function Modal({
     >
       {children}
     </dialog>
+  );
+}
+
+/** Copies the run's request as a curl command; hidden values become shell variables. */
+function CopyCurl({ run }: { run: RunRecord }) {
+  const [copied, setCopied] = useState(false);
+  const request = run.steps[0]?.request;
+  if (!request) return null;
+  return (
+    <button
+      type="button"
+      onClick={async () => {
+        await navigator.clipboard.writeText(curlFor(request));
+        setCopied(true);
+        setTimeout(() => setCopied(false), 1500);
+      }}
+      className="flex items-center gap-1.5 rounded-md border border-line px-2.5 py-1 text-[12.5px] text-text-2 hover:border-line-strong hover:text-text"
+    >
+      <Copy size={13} aria-hidden />
+      {copied ? 'Copied' : 'Copy as curl'}
+    </button>
   );
 }
 
@@ -344,13 +366,21 @@ export function ConsolePage({ graph, manifest }: { graph: Graph; manifest: Manif
 
       <section aria-label="Answer" className="min-w-0 overflow-auto p-4">
         {run ? (
-          <ResponseView run={run} />
+          <>
+            <div className="mb-3 flex justify-end">
+              <CopyCurl run={run} />
+            </div>
+            <ResponseView run={run} />
+          </>
         ) : stored.data ? (
           <>
-            <p className="mb-3 mt-0 text-text-2">
-              {stored.data.label} in {stored.data.env},{' '}
-              {new Date(stored.data.startedAt).toLocaleString()}
-            </p>
+            <div className="mb-3 flex items-baseline justify-between gap-3">
+              <p className="m-0 text-text-2">
+                {stored.data.label} in {stored.data.env},{' '}
+                {new Date(stored.data.startedAt).toLocaleString()}
+              </p>
+              <CopyCurl run={stored.data} />
+            </div>
             <ResponseView run={stored.data} />
           </>
         ) : (
