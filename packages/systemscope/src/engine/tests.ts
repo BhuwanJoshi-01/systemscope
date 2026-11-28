@@ -19,6 +19,7 @@ import {
 import { probeNode } from '../probes/node.ts';
 import { ulid } from '../runs/ulid.ts';
 import type { CallEngine, CallRequest } from './call-engine.ts';
+import { SchemaChecker, type SchemaContext, SchemaError } from './schema.ts';
 
 type TestSpec = NonNullable<Manifest['tests']>[string];
 
@@ -60,20 +61,44 @@ export function smokeCalls(graph: Graph, nodes?: readonly string[]): string[] {
     .map((e) => e.ref);
 }
 
+/** The request parts a test sets for its calls. */
+type RequestParts = Pick<CallRequest, 'params' | 'query' | 'headers' | 'body' | 'auth'>;
+
+/** What every call of one run shares. */
+interface CallExtra {
+  schemas: SchemaChecker;
+  timeoutMs?: number;
+  parts?: RequestParts;
+}
+
+function requestParts(test: RequestParts): RequestParts {
+  return {
+    ...(test.params ? { params: test.params } : {}),
+    ...(test.query ? { query: test.query } : {}),
+    ...(test.headers ? { headers: test.headers } : {}),
+    ...(test.body !== undefined ? { body: test.body } : {}),
+    ...(test.auth ? { auth: test.auth } : {}),
+  };
+}
+
 /**
  * Runs the manifest's tests: health checks every node that has a probe, smoke calls endpoints
- * and checks what they answer, latency times one endpoint against its budget. Each test becomes
- * one run whose steps say what passed.
+ * and checks what they answer, contract checks answers against the declared response schemas,
+ * and latency times one endpoint against its budget. Each test becomes one run whose steps say
+ * what passed.
  */
 export class TestRunner {
   readonly #engine: CallEngine;
   readonly #manifest: Manifest;
   readonly #graph: Graph;
+  readonly #files: SchemaContext;
 
-  constructor(engine: CallEngine, manifest: Manifest, graph: Graph) {
+  /** `files` says where schema files may be read from: inside the project only. */
+  constructor(engine: CallEngine, manifest: Manifest, graph: Graph, files: SchemaContext) {
     this.#engine = engine;
     this.#manifest = manifest;
     this.#graph = graph;
+    this.#files = files;
   }
 
   /** The manifest's tests that match the filter, in manifest order. */
@@ -116,6 +141,9 @@ export class TestRunner {
     this.#engine.startRun(run);
     const timeoutMs = test.timeout ? toMs(test.timeout) : undefined;
     const retries = test.retries ?? 0;
+    // Read afresh for every run, so an edited OpenAPI file is never checked from a stale copy.
+    const schemas = new SchemaChecker(this.#files);
+    const extra = { schemas, ...(timeoutMs ? { timeoutMs } : {}) };
 
     switch (test.type) {
       case 'health':
@@ -128,8 +156,17 @@ export class TestRunner {
         for (const ref of calls) {
           run.steps.push(
             await this.#retry(retries, () =>
-              this.#call(ref, options, test.expect ?? { status: '2xx' }, timeoutMs),
+              this.#call(ref, options, test.expect ?? { status: '2xx' }, extra),
             ),
+          );
+        }
+        break;
+      }
+      case 'contract': {
+        const parts = requestParts(test);
+        for (const ref of [test.target].flat()) {
+          run.steps.push(
+            await this.#retry(retries, () => this.#contract(ref, options, { ...extra, parts })),
           );
         }
         break;
@@ -169,11 +206,7 @@ export class TestRunner {
     const request: CallRequest = {
       env: options.env,
       endpoint: test.target,
-      ...(test.params ? { params: test.params } : {}),
-      ...(test.query ? { query: test.query } : {}),
-      ...(test.headers ? { headers: test.headers } : {}),
-      ...(test.body !== undefined ? { body: test.body } : {}),
-      ...(test.auth ? { auth: test.auth } : {}),
+      ...requestParts(test),
       ...(timeoutMs ? { timeoutMs } : {}),
     };
     const id = `latency:${test.target}`;
@@ -267,38 +300,93 @@ export class TestRunner {
     };
   }
 
+  /** Tries again after a failure or an error; a blocked or skipped step would only repeat. */
   async #retry(retries: number, attempt: () => Promise<StepRecord>): Promise<StepRecord> {
     let step = await attempt();
-    for (let i = 0; i < retries && step.status !== 'passed' && step.status !== 'blocked'; i++) {
+    for (let i = 0; i < retries && (step.status === 'failed' || step.status === 'error'); i++) {
       step = await attempt();
     }
     return step;
   }
 
+  /**
+   * Calls an endpoint and checks the answer against what it declares: its response schema, its
+   * usual status (any 2xx when not given) and its content type when given.
+   */
+  #contract(ref: string, options: TestRunOptions, extra: CallExtra): Promise<StepRecord> {
+    const entry = resolveEndpointRef(this.#graph, ref);
+    const response = entry?.endpoint.response;
+    if (entry && response?.schema === undefined) {
+      const { method, path } = entry.endpoint;
+      return Promise.resolve({
+        id: ref,
+        label: method && path ? `${method} ${path}` : ref,
+        node: entry.node,
+        status: 'skipped',
+        error: 'It declares no response schema to check against.',
+      });
+    }
+    const expect: Expect = {
+      status: response?.status ?? '2xx',
+      ...(response?.contentType
+        ? { headers: { 'content-type': { contains: response.contentType } } }
+        : {}),
+      schema: 'endpoint',
+    };
+    return this.#call(ref, options, expect, extra);
+  }
+
+  /**
+   * Calls an endpoint and checks the answer against `expect`. A schema is loaded only after the
+   * call was allowed, so an untrusted workspace never has its files read; a schema that cannot
+   * be loaded makes the step an error, since the test could not do its job.
+   */
   async #call(
     ref: string,
     options: TestRunOptions,
     expect: Expect,
-    timeoutMs?: number,
+    extra: CallExtra,
   ): Promise<StepRecord> {
     const { step, response } = await this.#engine.step(
-      { env: options.env, endpoint: ref, ...(timeoutMs ? { timeoutMs } : {}) },
+      {
+        env: options.env,
+        endpoint: ref,
+        ...extra.parts,
+        ...(extra.timeoutMs ? { timeoutMs: extra.timeoutMs } : {}),
+      },
       { id: ref, ...(options.confirmed ? { confirmed: true } : {}) },
     );
-    const node = this.#graph.endpoints.get(ref)?.node;
-    if (node) step.node = node;
+    const entry = resolveEndpointRef(this.#graph, ref);
+    if (entry) step.node = entry.node;
     if (!response) return step;
-    const checks = evaluateExpect(expect, {
-      status: response.status,
-      headers: response.headers,
-      text: Buffer.from(response.body).toString('utf8'),
-      durationMs: response.timings.total,
-    });
+
+    let unusable: string | undefined;
+    let schemaCheck: ((body: unknown) => string[]) | undefined;
+    if (expect.schema !== undefined) {
+      try {
+        schemaCheck = await extra.schemas.compile(expect.schema, entry?.endpoint.response?.schema);
+      } catch (error) {
+        if (!(error instanceof SchemaError)) throw error;
+        unusable = error.message;
+        schemaCheck = () => [error.message];
+      }
+    }
+    const checks = evaluateExpect(
+      expect,
+      {
+        status: response.status,
+        headers: response.headers,
+        text: Buffer.from(response.body).toString('utf8'),
+        durationMs: response.timings.total,
+      },
+      schemaCheck ? (_schema, body) => schemaCheck(body) : undefined,
+    );
     step.checks = checks;
     const failed = checks.filter((c) => !c.ok);
-    step.status = failed.length === 0 ? 'passed' : 'failed';
-    if (failed.length > 0)
+    step.status = unusable ? 'error' : failed.length === 0 ? 'passed' : 'failed';
+    if (failed.length > 0) {
       step.error = failed.map((c) => `${c.what}: ${c.problems.join('; ')}`).join('. ');
+    }
     return step;
   }
 
