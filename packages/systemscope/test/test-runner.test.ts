@@ -1,4 +1,4 @@
-import { mkdtemp, rm } from 'node:fs/promises';
+import { mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { createServer as createHttpServer, type Server as HttpServer } from 'node:http';
 import { type AddressInfo, createServer, type Server, type Socket } from 'node:net';
 import { tmpdir } from 'node:os';
@@ -39,6 +39,7 @@ beforeAll(async () => {
       return json(flaky % 2 === 1 ? 503 : 200, {});
     }
     if (path === '/orders' && req.method === 'POST') return json(201, { id: 'o1' });
+    if (path === '/bad-shape') return json(200, { items: 'nope' });
     if (path === '/slow') return void setTimeout(() => json(200, {}), 40);
     if (path === '/count') {
       hits += 1;
@@ -64,6 +65,17 @@ beforeAll(async () => {
   redisPort = port(redis);
   dbPort = port(db);
   dir = await mkdtemp(join(tmpdir(), 'ss-tests-'));
+  await writeFile(
+    join(dir, 'openapi.yaml'),
+    [
+      'openapi: 3.1.0',
+      'components:',
+      '  schemas:',
+      '    List: { type: object, required: [items], properties: { items: { type: array, items: { $ref: "#/components/schemas/Item" } } } }',
+      '    Item: { type: object, required: [id], properties: { id: { type: integer } } }',
+      '',
+    ].join('\n'),
+  );
 });
 
 afterAll(async () => {
@@ -83,7 +95,21 @@ function runner() {
         health: { path: '/health' },
         endpoints: {
           health: { method: 'GET', path: '/health' },
-          products: { method: 'GET', path: '/products' },
+          products: {
+            method: 'GET',
+            path: '/products',
+            response: {
+              status: 200,
+              contentType: 'application/json',
+              schema: {
+                type: 'object',
+                required: ['items'],
+                properties: {
+                  items: { type: 'array', items: { type: 'object', required: ['id'] } },
+                },
+              },
+            },
+          },
           broken: { method: 'GET', path: '/broken' },
           flaky: { method: 'GET', path: '/flaky' },
           order: { method: 'GET', path: '/orders/{id}' },
@@ -98,6 +124,39 @@ function runner() {
           count: { method: 'GET', path: '/count', budget: { p95: '100ms' } },
         },
       },
+      contracts: {
+        kind: 'service',
+        health: { skip: true },
+        endpoints: {
+          file: {
+            method: 'GET',
+            path: '/products',
+            response: { schema: 'openapi:openapi.yaml#/components/schemas/List' },
+          },
+          bad: {
+            method: 'GET',
+            path: '/bad-shape',
+            response: {
+              status: 200,
+              schema: {
+                type: 'object',
+                required: ['items'],
+                properties: { items: { type: 'array' } },
+              },
+            },
+          },
+          missing: {
+            method: 'GET',
+            path: '/products',
+            response: { schema: 'openapi:missing.yaml#/X' },
+          },
+          wrongtype: {
+            method: 'GET',
+            path: '/products',
+            response: { contentType: 'text/csv', schema: { type: 'object' } },
+          },
+        },
+      },
       cache: { kind: 'cache', tech: ['redis'] },
       db: { kind: 'database', tech: ['postgresql'] },
       pay: { kind: 'external' },
@@ -105,7 +164,7 @@ function runner() {
     environments: {
       local: {
         kind: 'local',
-        urls: { api: base, timed: base },
+        urls: { api: base, timed: base, contracts: base },
         connections: { cache: `redis://127.0.0.1:${redisPort}`, db: `tcp://127.0.0.1:${dbPort}` },
       },
       shared: { kind: 'staging', urls: { api: base } },
@@ -144,6 +203,16 @@ function runner() {
       },
       'change-speed': { type: 'latency', target: 'api.create', samples: 5 },
       checkout: { type: 'flow', flow: 'checkout' },
+      'contract-ok': { type: 'contract', target: ['api.products', 'contracts.file'] },
+      'contract-bad': { type: 'contract', target: 'contracts.bad' },
+      'contract-type': { type: 'contract', target: 'contracts.wrongtype' },
+      'contract-none': { type: 'contract', target: 'api.health' },
+      'contract-broken': { type: 'contract', target: 'contracts.missing' },
+      'smoke-schema': {
+        type: 'smoke',
+        calls: ['api.products'],
+        expect: { status: 200, schema: 'endpoint' },
+      },
       change: { type: 'smoke', calls: ['api.create'], expect: { status: 201 } },
       retry: { type: 'smoke', calls: ['api.flaky'], retries: 1 },
     },
@@ -160,7 +229,8 @@ function runner() {
     ledger: new TotpLedger(),
     processEnv: {},
   });
-  return { tests: new TestRunner(engine, manifest, graph), graph, manifest };
+  const files = { projectRoot: dir, manifestDir: dir };
+  return { tests: new TestRunner(engine, manifest, graph, files), graph, manifest };
 }
 
 /** An engine that answers at once with set times and statuses, so the numbers are exact. */
@@ -184,7 +254,10 @@ function scripted(answers: readonly { ms: number; status?: number }[]) {
     finishRun: async (run: RunRecord) => run,
   };
   const { manifest, graph } = runner();
-  return new TestRunner(engine as unknown as CallEngine, manifest, graph);
+  return new TestRunner(engine as unknown as CallEngine, manifest, graph, {
+    projectRoot: dir,
+    manifestDir: dir,
+  });
 }
 
 const times = (...ms: number[]) => ms.map((value) => ({ ms: value }));
@@ -338,6 +411,51 @@ describe('latency tests', () => {
   });
 });
 
+describe('contract tests', () => {
+  it('checks answers against inline and OpenAPI schemas', async () => {
+    const run = await runner().tests.run('contract-ok', { env: 'local' });
+    expect(run.status).toBe('passed');
+    expect(run.steps.map((s) => [s.id, s.status, s.node])).toEqual([
+      ['api.products', 'passed', 'api'],
+      ['contracts.file', 'passed', 'contracts'],
+    ]);
+    expect(run.steps[0]?.checks?.map((c) => c.what)).toEqual([
+      'status',
+      'header content-type',
+      'schema',
+    ]);
+  });
+
+  it('fails an answer that breaks its contract, saying where', async () => {
+    const run = await runner().tests.run('contract-bad', { env: 'local' });
+    expect(run.status).toBe('failed');
+    expect(run.steps[0]?.error).toBe('schema: $.items should be array, got string');
+  });
+
+  it('checks the declared content type', async () => {
+    const run = await runner().tests.run('contract-type', { env: 'local' });
+    expect(run.status).toBe('failed');
+    expect(run.steps[0]?.error).toBe(
+      'header content-type: should contain "text/csv", got "application/json"',
+    );
+  });
+
+  it('skips endpoints without a schema, and errors on schemas it cannot load', async () => {
+    const { tests } = runner();
+    expect(await tests.run('contract-none', { env: 'local' })).toMatchObject({
+      status: 'skipped',
+      steps: [{ status: 'skipped', error: 'It declares no response schema to check against.' }],
+    });
+    const broken = await tests.run('contract-broken', { env: 'local' });
+    expect(broken.status).toBe('error');
+    expect(broken.steps[0]?.error).toBe('schema: missing.yaml does not exist.');
+  });
+
+  it('lets smoke tests check the endpoint schema too', async () => {
+    expect((await runner().tests.run('smoke-schema', { env: 'local' })).status).toBe('passed');
+  });
+});
+
 describe('skipped tests', () => {
   it('says why a test did not run', async () => {
     const { tests } = runner();
@@ -375,6 +493,10 @@ describe('selection and helpers', () => {
       'api.flaky',
       'timed.slow',
       'timed.count',
+      'contracts.file',
+      'contracts.bad',
+      'contracts.missing',
+      'contracts.wrongtype',
     ]);
   });
 

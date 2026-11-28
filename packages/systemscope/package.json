@@ -42,6 +42,7 @@
     "typecheck": "tsc -p tsconfig.json"
   },
   "dependencies": {
+    "@cfworker/json-schema": "4.1.6",
     "@hono/node-server": "2.1.11",
     "commander": "15.1.0",
     "hono": "4.13.23",

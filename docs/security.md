@@ -18,6 +18,7 @@ You clone a repository and open its map. Its `systemscope.yaml` could try to sen
 - **Trust is asked again when the manifest reaches further.** A new host, file or variable needs trust again; removing one does not.
 - **Trust lives in your own settings folder** (`~/.config/systemscope/trust.json`), never in the repository, so a repository cannot trust itself.
 - **The manifest is data, never code.** Nothing in it is evaluated. JSON paths are a small safe subset with no filters or scripts.
+- **Response schemas are interpreted, never compiled into code**, and regular expressions that repeat a repetition (such as `(a+)+`), which could hang a check, are refused before anything is checked. The same goes for `matches` in `expect`.
 
 Tests: `trust-store.test.ts`, `trust-reach.test.ts`, the `untrusted` cases in `call-engine.test.ts` and `runner-calls.test.ts`, `e2e/trust.spec.ts`.
 
@@ -28,8 +29,9 @@ A placeholder such as `${file:../../.ssh/id_rsa}`, or a symlink inside the proje
 - **The project folder is a boundary.** Paths are resolved with `realpath`, so symlinks are followed before the check.
 - **Files outside the project** are read only when **you** list them under `allowFiles` in `~/.config/systemscope/config.json`. A manifest can never allow them.
 - Files are opened with `O_NOFOLLOW`, so a symlink swapped in after the check is refused too. Secret files are capped at 1 MB.
+- **Schema files for contract tests** (`openapi:<file>#/<pointer>`) are read only from inside the project, never through `allowFiles`, and only once a call was allowed, so an untrusted workspace has none read. `$ref`s to other files are followed the same way, up to 50 files of at most 10 MB each, and **remote `$ref`s are never fetched**.
 
-Tests: `secrets-resolve.test.ts` (paths that climb out, absolute paths, `~`, symlinks pointing out, `allowFiles`), `environment-vars.test.ts`.
+Tests: `secrets-resolve.test.ts` (paths that climb out, absolute paths, `~`, symlinks pointing out, `allowFiles`), `environment-vars.test.ts`, `schema.test.ts` (schema files outside the project, symlinks out, remote `$ref`s, risky patterns, size).
 
 ### Calls to places they should not go
 
