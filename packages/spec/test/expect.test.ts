@@ -6,6 +6,7 @@ import {
   JsonPath,
   Matcher,
   StatusMatcher,
+  statusMatches,
   Until,
 } from '../src/schema/expect.ts';
 
@@ -81,5 +82,19 @@ describe('Expect and Until', () => {
   it('accepts polling settings', () => {
     expect(Until.safeParse({ body: { '$.status': 'paid' }, timeout: '15s' }).success).toBe(true);
     expect(Until.safeParse({ timeout: 'soon' }).success).toBe(false);
+  });
+});
+
+describe('statusMatches', () => {
+  it.each([
+    [201, 201, true],
+    [201, 200, false],
+    [[200, 201], 201, true],
+    [[200, 201], 204, false],
+    ['2xx', 204, true],
+    ['2xx', 302, false],
+    ['5xx', 503, true],
+  ] as const)('%j against %i is %s', (matcher, status, expected) => {
+    expect(statusMatches(matcher as never, status)).toBe(expected);
   });
 });

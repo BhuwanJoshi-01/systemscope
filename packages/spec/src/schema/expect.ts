@@ -98,6 +98,15 @@ export const StatusMatcher = z
     description: 'An exact status (201), a list ([200, 201]) or a class ("2xx").',
   });
 
+export type StatusMatcher = z.infer<typeof StatusMatcher>;
+
+/** True when a status code matches 201, [200, 201] or "2xx". */
+export function statusMatches(matcher: StatusMatcher, status: number): boolean {
+  if (typeof matcher === 'number') return status === matcher;
+  if (Array.isArray(matcher)) return matcher.includes(status);
+  return Math.floor(status / 100) === Number(matcher[0]);
+}
+
 export const LatencyMatcher = z
   .strictObject({
     lt: Duration.optional(),
