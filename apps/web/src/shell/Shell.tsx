@@ -6,6 +6,8 @@ import { TopBar } from './TopBar.tsx';
 interface ShellProps {
   name: string;
   detail?: string;
+  /** Connection status shown in the top bar. */
+  status?: ReactNode;
   /** The page itself. */
   children: ReactNode;
   /** Details of whatever is selected; the panel collapses to a thin rail. */
@@ -21,12 +23,12 @@ interface ShellProps {
  *   rail | page                         | inspector
  *        | bottom panel (runs, console)  |
  */
-export function Shell({ name, detail, children, inspector, bottom }: ShellProps) {
+export function Shell({ name, detail, status, children, inspector, bottom }: ShellProps) {
   const [inspectorOpen, setInspectorOpen] = useState(true);
   const [bottomOpen, setBottomOpen] = useState(false);
   return (
     <div className="grid h-full grid-rows-[auto_1fr] overflow-hidden">
-      <TopBar name={name} detail={detail} />
+      <TopBar name={name} detail={detail} status={status} />
       <div className="flex min-h-0">
         <Rail />
         <div className="flex min-w-0 flex-1 flex-col">

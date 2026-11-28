@@ -1,13 +1,15 @@
 import { Play } from 'lucide-react';
+import type { ReactNode } from 'react';
 
 interface TopBarProps {
   name: string;
   /** Shown next to the name, for example the manifest file. */
   detail?: string;
+  status?: ReactNode;
 }
 
 /** Project name on the left; actions that affect the whole system on the right. */
-export function TopBar({ name, detail }: TopBarProps) {
+export function TopBar({ name, detail, status }: TopBarProps) {
   return (
     <header className="flex h-12 items-center gap-3 border-b border-line bg-panel px-4">
       <Logo />
@@ -15,7 +17,8 @@ export function TopBar({ name, detail }: TopBarProps) {
         <span className="truncate text-[15px] font-semibold">{name}</span>
         {detail && <code className="truncate text-xs text-text-3">{detail}</code>}
       </div>
-      <div className="ml-auto flex items-center gap-2">
+      <div className="ml-auto flex items-center gap-3">
+        {status}
         <button
           type="button"
           disabled
