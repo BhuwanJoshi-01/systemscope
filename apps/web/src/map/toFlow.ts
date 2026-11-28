@@ -1,5 +1,5 @@
 import type { Graph, GraphEdge, GraphGroup, GraphNode } from '@systemscope/spec';
-import { type Edge, MarkerType, type Node } from '@xyflow/react';
+import { type Edge, MarkerType, type Node, type NodeHandle, Position } from '@xyflow/react';
 import { GROUP_HEADER, type MapLayout, NODE_HEIGHT, NODE_WIDTH } from './layout.ts';
 import type { NodeIssues } from './NodeCard.tsx';
 
@@ -11,6 +11,26 @@ export type SystemFlowNode = Node<SystemNodeData, 'system'>;
 export type GroupFlowNode = Node<GroupNodeData, 'frame'>;
 export type MapFlowNode = SystemFlowNode | GroupFlowNode;
 export type MapFlowEdge = Edge<FlowEdgeData>;
+
+/**
+ * Every card has its target handle at the middle of the left side and its source handle at
+ * the middle of the right side, where React Flow's handle styles put them. Declaring handles
+ * and sizes up front (`handles`, `measured`) lets React Flow route edges and skip off-screen
+ * nodes from the very first render. Without them it draws every node once just to measure it
+ * (about 300 ms for 500 nodes), and on large maps, where off-screen nodes are never drawn,
+ * it would wait forever to count them as ready, so "fit view" would never run.
+ */
+const CARD_HANDLES: NodeHandle[] = [
+  { type: 'target', position: Position.Left, x: 0, y: NODE_HEIGHT / 2 - 0.5, width: 1, height: 1 },
+  {
+    type: 'source',
+    position: Position.Right,
+    x: NODE_WIDTH - 1,
+    y: NODE_HEIGHT / 2 - 0.5,
+    width: 1,
+    height: 1,
+  },
+];
 
 /** Turns the graph and its layout into React Flow nodes and edges. Parents come before children. */
 export function toFlow(
@@ -30,7 +50,10 @@ export function toFlow(
       position: { x: box.x, y: box.y },
       width: box.width,
       height: box.height,
+      measured: { width: box.width, height: box.height },
       data: { group },
+      // Frames have no handles; saying so lets React Flow skip them when off screen.
+      handles: [],
       selectable: true,
       draggable: false,
       zIndex: -1,
@@ -55,6 +78,8 @@ export function toFlow(
       position,
       width: NODE_WIDTH,
       height: NODE_HEIGHT,
+      measured: { width: NODE_WIDTH, height: NODE_HEIGHT },
+      handles: CARD_HANDLES,
       data: { node, ...(issues.has(node.id) ? { issues: issues.get(node.id) } : {}) },
       ...(inGroup ? { parentId: `g:${node.group}`, extent: 'parent' as const } : {}),
     });
