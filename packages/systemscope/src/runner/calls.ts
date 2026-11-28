@@ -51,13 +51,18 @@ export class CallService {
   readonly #logins = new LoginSessions();
   readonly #store: RunStore | undefined;
   readonly #log: EventLog | undefined;
-  readonly #ready: Promise<void>;
+  #ready: Promise<void> | undefined;
 
   constructor(options: CallServiceOptions) {
     this.#o = options;
     this.#store = options.dataDir ? new RunStore(options.dataDir, this.redactor) : undefined;
     this.#log = options.dataDir ? new EventLog(options.dataDir, this.redactor) : undefined;
-    this.#ready = options.dataDir ? ensureDataDir(options.dataDir) : Promise.resolve();
+  }
+
+  /** Makes the data folder the first time something is stored, not when the runner starts. */
+  #ensureDataDir(): Promise<void> {
+    this.#ready ??= this.#o.dataDir ? ensureDataDir(this.#o.dataDir) : Promise.resolve();
+    return this.#ready;
   }
 
   #loaded(): LoadedManifest & Required<Pick<LoadedManifest, 'manifest' | 'graph'>> {
@@ -92,7 +97,7 @@ export class CallService {
   }
 
   async call(request: CallRequest): Promise<CallOutcome> {
-    await this.#ready;
+    await this.#ensureDataDir();
     const loaded = this.#loaded();
     const trusted = await this.#o.trust.isTrusted(loaded.path, reachOf(loaded.manifest));
     this.redactor.setExtraKeys(loaded.manifest.redact?.keys ?? []);
@@ -132,12 +137,10 @@ export class CallService {
   }
 
   async runs(limit = 50): Promise<RunSummary[]> {
-    await this.#ready;
     return (await this.#store?.list(limit)) ?? [];
   }
 
   async run(id: string): Promise<RunRecord | undefined> {
-    await this.#ready;
     return this.#store?.get(id);
   }
 }
