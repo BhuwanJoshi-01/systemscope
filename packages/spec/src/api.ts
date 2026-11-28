@@ -4,6 +4,7 @@
  * change on one side is a type error on the other.
  */
 
+import type { CheckResult } from './assert.ts';
 import type { Diagnostic } from './diagnostics.ts';
 import type { Manifest } from './schema/manifest.ts';
 
@@ -85,12 +86,33 @@ export interface StoredResponse {
   redirects?: { status: number; url: string }[];
 }
 
+/** A health probe's result, for steps that checked a node instead of calling an endpoint. */
+export interface StoredProbe {
+  /** http, tcp, redis, postgres, mysql, mongodb or websocket. */
+  kind: string;
+  /** `host:port` that was checked. */
+  target: string;
+  ms: number;
+  timings: Record<string, number>;
+  /** The server's version, when it says. */
+  version?: string;
+  /** What it answered, such as PONG or 200 OK. */
+  detail?: string;
+  /** A remark about how it was checked. */
+  note?: string;
+}
+
 export interface StepRecord {
   id: string;
   label: string;
   status: RunStatus;
+  /** The node this step is about, so the map can colour it. */
+  node?: string;
   request?: StoredRequest;
   response?: StoredResponse;
+  probe?: StoredProbe;
+  /** Each `expect` check and whether it passed. */
+  checks?: CheckResult[];
   extracted?: Record<string, unknown>;
   error?: string;
 }
