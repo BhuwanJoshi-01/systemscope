@@ -71,6 +71,9 @@ export async function serveCommand(
     `\n  ${paint(out, 'bold', 'SystemScope')} is running for ${paint(out, 'cyan', name)}\n\n`,
   );
   out.write(`  Open  ${paint(out, 'underline', runner.url)}\n`);
+  for (const problem of runner.configProblems) {
+    out.write(`  ${paint(out, 'yellow', problem)}\n`);
+  }
   out.write(`  File  ${relative(cwd, manifestPath) || manifestPath}\n`);
   if (loaded) {
     const counts = countBySeverity(loaded.diagnostics);

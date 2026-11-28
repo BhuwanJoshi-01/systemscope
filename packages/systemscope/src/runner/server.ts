@@ -1,7 +1,11 @@
 import { createServer, type Server } from 'node:http';
 import type { AddressInfo } from 'node:net';
+import { dirname, join } from 'node:path';
 import { getRequestListener } from '@hono/node-server';
+import { configDir, loadUserConfig } from '../config/user-config.ts';
+import { TrustStore } from '../trust/store.ts';
 import { createApp } from './app.ts';
+import { CallService } from './calls.ts';
 import { EventHub } from './events.ts';
 import { createSessions } from './session.ts';
 import { resolveUiDir } from './static.ts';
@@ -19,6 +23,8 @@ export interface StartOptions {
   token?: string;
   uiDir?: string;
   debounceMs?: number;
+  /** SystemScope's own settings folder (trust, allowFiles); the user's by default. */
+  configDir?: string;
 }
 
 export interface RunningRunner {
@@ -27,6 +33,9 @@ export interface RunningRunner {
   url: string;
   workspace: Workspace;
   hub: EventHub;
+  calls: CallService;
+  /** Settings in the user's config file that were ignored, and why. */
+  configProblems: string[];
   close(): Promise<void>;
 }
 
@@ -68,6 +77,16 @@ export async function startRunner(options: StartOptions): Promise<RunningRunner>
     }
   }
 
+  const settingsDir = options.configDir ?? configDir();
+  const settings = await loadUserConfig(settingsDir);
+  const calls = new CallService({
+    workspace,
+    trust: new TrustStore(join(settingsDir, 'trust.json')),
+    allowFiles: settings.config.allowFiles,
+    hub,
+    // Run results live next to the manifest; the folder ignores itself in git.
+    dataDir: join(dirname(options.manifestPath), '.systemscope'),
+  });
   const sessions = createSessions(port, options.token);
   const app = createApp({
     port,
@@ -75,6 +94,7 @@ export async function startRunner(options: StartOptions): Promise<RunningRunner>
     sessions,
     hub,
     workspace,
+    calls,
     uiDir: options.uiDir ?? resolveUiDir(),
   });
   server.on('request', getRequestListener(app.fetch));
@@ -84,6 +104,8 @@ export async function startRunner(options: StartOptions): Promise<RunningRunner>
     url: `http://127.0.0.1:${port}/?token=${sessions.token}`,
     workspace,
     hub,
+    calls,
+    configProblems: settings.problems,
     close: () =>
       new Promise<void>((resolve) => {
         workspace.close();
