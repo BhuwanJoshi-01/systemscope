@@ -62,3 +62,20 @@ test('labels edges only when zoomed in', async ({ page }) => {
   await expect(page.locator('.edge-label').first()).toBeVisible();
   await page.screenshot({ path: 'test-results/map-zoomed.png' });
 });
+
+test('inspects a node: technology, speed, endpoints and connections', async ({ page }) => {
+  const inspector = page.getByRole('complementary', { name: 'Inspector' });
+  await expect(inspector).toContainText('In this manifest');
+  await page.getByTestId('map').getByText('Shop API').click();
+  await expect(inspector.getByRole('heading', { name: 'Shop API' })).toBeVisible();
+  await expect(inspector).toContainText('A minimal web framework for Node.js.');
+  await expect(inspector).toContainText('p95 under 250ms, errors under 1%');
+  await expect(inspector.getByRole('heading', { name: /Endpoints/ })).toContainText('10');
+  await expect(inspector).toContainText('/orders/{id}');
+  await page.screenshot({ path: 'test-results/inspector-node.png' });
+  await page
+    .getByTestId('map')
+    .locator('.react-flow__pane')
+    .click({ position: { x: 20, y: 20 } });
+  await expect(inspector).toContainText('In this manifest');
+});
