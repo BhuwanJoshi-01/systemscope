@@ -52,3 +52,13 @@ test('draws the demo map with every node and frame', async ({ page }) => {
   await expect(map.getByText('Shop API')).toBeVisible();
   await page.screenshot({ path: 'test-results/map.png' });
 });
+
+test('labels edges only when zoomed in', async ({ page }) => {
+  const map = page.getByTestId('map');
+  await expect(map.locator('.react-flow__node-system')).toHaveCount(12);
+  await expect(page.locator('.edge-label')).toHaveCount(0);
+  const zoomIn = page.getByRole('button', { name: /zoom in/i });
+  for (let i = 0; i < 4; i++) await zoomIn.click();
+  await expect(page.locator('.edge-label').first()).toBeVisible();
+  await page.screenshot({ path: 'test-results/map-zoomed.png' });
+});
