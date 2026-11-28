@@ -1,0 +1,13 @@
+/**
+ * @systemscope/spec
+ *
+ * Everything that describes a SystemScope manifest and works in any JavaScript
+ * runtime: the browser UI and the Node runner both import from here. Code in
+ * this package must never import Node built-ins.
+ */
+
+/** The manifest format version this package understands. */
+export const MANIFEST_VERSION = 1 as const;
+
+/** The default file name of a SystemScope manifest. */
+export const MANIFEST_FILE = 'systemscope.yaml' as const;

@@ -1,0 +1,15 @@
+{
+  "name": "@systemscope/spec",
+  "version": "0.0.0",
+  "private": true,
+  "description": "The SystemScope manifest spec: schemas, types and pure helpers shared by the runner and the web UI.",
+  "license": "Apache-2.0",
+  "type": "module",
+  "sideEffects": false,
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "scripts": {
+    "typecheck": "tsc -p tsconfig.json"
+  }
+}
