@@ -21,6 +21,25 @@ You describe the architecture in one `systemscope.yaml` file. It works with any 
 - **Live mode** (opt-in): send OpenTelemetry traces and watch real requests travel across the map.
 - **Agent setup**: an agent skill scans your repo, reads the code and writes the manifest for you, citing the `file:line` of every fact.
 
+## Try it today
+
+The manifest format and the validator already work. Until the first npm release, run SystemScope from source (Node.js 22.19 or newer and pnpm 9):
+
+```bash
+git clone https://github.com/BhuwanJoshi-01/systemscope.git
+cd systemscope
+pnpm install
+
+pnpm ss validate examples/demo-shop   # check the demo manifest
+pnpm ss init ../my-project            # write a starter systemscope.yaml for your project
+pnpm ss validate ../my-project        # check it: every problem comes with file:line and a hint
+pnpm ss schema --out ../my-project/systemscope.schema.json   # offline editor autocomplete
+```
+
+`validate` exits with 0 when the manifest is valid and 2 when it has errors, so you can use it in CI today. `--format github` turns problems into pull request annotations.
+
+Reference: [manifest](docs/manifest.md) · [diagnostic codes](docs/diagnostics.md) · [demo manifest](examples/demo-shop/systemscope.yaml)
+
 ## How it works
 
 A small local runner reads your manifest, calls your services and streams results to a React UI in your browser. Secrets stay in the runner and never reach the page. Read the plain-language guide: [docs/how-it-works.md](docs/how-it-works.md).
