@@ -9,6 +9,7 @@ import { EndpointsPage } from './pages/EndpointsPage.tsx';
 import { IssuesPage } from './pages/IssuesPage.tsx';
 import { SettingsPage } from './pages/SettingsPage.tsx';
 import { StackPage } from './pages/StackPage.tsx';
+import { CommandPalette } from './palette/CommandPalette.tsx';
 import { type PageId, useRoute } from './router.ts';
 import { BrokenManifest, ProblemsBanner } from './shell/ProblemsBanner.tsx';
 import { Shell } from './shell/Shell.tsx';
@@ -98,6 +99,7 @@ export function App() {
       ) : (
         <EmptyState title={placeholder.title}>{placeholder.body}</EmptyState>
       )}
+      <CommandPalette graph={graph} />
     </Shell>
   );
 }
