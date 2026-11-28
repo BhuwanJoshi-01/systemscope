@@ -28,7 +28,8 @@ Checks every node that can be checked, or only the nodes in `target`. Each kind 
 |---|---|
 | services, gateways, functions and frontends | a `GET` of `health.path` (default `/`), healthy on any 2xx or on `health.expectStatus` |
 | Redis and Valkey | signs in if the URL has a password, then `PING`, and reads the server version |
-| Postgres, MySQL and other stores | a TCP connection, for now; the result says a deeper check is not available yet |
+| Postgres, MySQL and MariaDB | signs in with the user and password of the connection URL (`postgres://user:pw@host/db`, `mysql://…`) and reads the server version; a connection without a user gets a TCP check, and the result says how to get the deeper one |
+| other stores, such as MongoDB | a TCP connection |
 | WebSocket endpoints (`health: { probe: websocket }`) | a real handshake, checking the server accepted it |
 
 The address comes from the environment: `urls` for HTTP, `connections` (or `urls`) for the rest. Connections may hide in a secret, such as `${env:REDIS_URL}`. Nodes that cannot be checked are skipped with the reason: external services, email providers and mobile apps, nodes without an address in this environment, and nodes with `health: { skip: true }`.
