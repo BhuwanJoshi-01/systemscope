@@ -7,6 +7,7 @@
 import type { CheckResult } from './assert.ts';
 import type { Diagnostic } from './diagnostics.ts';
 import type { Manifest } from './schema/manifest.ts';
+import type { LatencySummary, Verdict } from './stats.ts';
 
 /** GET /api/health */
 export interface HealthResponse {
@@ -102,6 +103,15 @@ export interface StoredProbe {
   note?: string;
 }
 
+/** A latency test's numbers, with each limit it was held to and how it did. */
+export interface StoredLatency extends LatencySummary {
+  /** Limits in milliseconds (errorRate as a share from 0 to 1). */
+  limits: { p50?: number; p95?: number; p99?: number; errorRate?: number };
+  verdicts: { p50?: Verdict; p95?: Verdict; p99?: Verdict; errorRate?: Verdict };
+  /** True when the limits came from the test's own thresholds, which must not be exceeded. */
+  strict: boolean;
+}
+
 export interface StepRecord {
   id: string;
   label: string;
@@ -111,6 +121,7 @@ export interface StepRecord {
   request?: StoredRequest;
   response?: StoredResponse;
   probe?: StoredProbe;
+  latency?: StoredLatency;
   /** Each `expect` check and whether it passed. */
   checks?: CheckResult[];
   extracted?: Record<string, unknown>;
