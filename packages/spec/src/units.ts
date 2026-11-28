@@ -37,7 +37,7 @@ export function toShare(value: number | string): number {
 /** Formats milliseconds for people: 0.42ms, 12ms, 1.25s, 2m 5s. */
 export function formatMs(ms: number): string {
   if (!Number.isFinite(ms)) return '–';
-  if (ms < 1) return `${ms.toFixed(2)}ms`;
+  if (ms < 1) return `${Number(ms.toFixed(2))}ms`;
   if (ms < 1000) return `${Math.round(ms)}ms`;
   if (ms < 60_000) return `${(ms / 1000).toFixed(ms < 10_000 ? 2 : 1)}s`;
   const minutes = Math.floor(ms / 60_000);

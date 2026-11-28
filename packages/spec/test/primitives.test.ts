@@ -76,6 +76,7 @@ describe('Budget, Limits and Evidence', () => {
 describe('formatMs', () => {
   it.each([
     [0.42, '0.42ms'],
+    [0.1, '0.1ms'],
     [12.4, '12ms'],
     [1250, '1.25s'],
     [15_000, '15.0s'],
