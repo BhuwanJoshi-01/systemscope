@@ -6,6 +6,7 @@
  * this package must never import Node built-ins.
  */
 
+export * from './diagnostics.ts';
 export * from './json-schema.ts';
 export * from './refs.ts';
 export * from './route-match.ts';
