@@ -6,6 +6,7 @@ import {
   type WorkspacePayload,
 } from '@systemscope/spec';
 import type { ReactNode } from 'react';
+import { type ThemePreference, useTheme } from '../state/theme.ts';
 import { environmentHeading } from '../ui/environments.ts';
 import { ProblemList } from '../ui/ProblemList.tsx';
 import { Facts } from '../ui/parts.tsx';
@@ -49,6 +50,36 @@ function EnvironmentTitle({ id, env }: { id: string; env: Environment }) {
   );
 }
 
+const THEMES: [ThemePreference, string][] = [
+  ['dark', 'Dark'],
+  ['light', 'Light'],
+  ['system', 'Match my system'],
+];
+
+function Appearance() {
+  const preference = useTheme((s) => s.preference);
+  const setPreference = useTheme((s) => s.setPreference);
+  return (
+    <Block title="Appearance">
+      <fieldset className="m-0 flex flex-wrap gap-4 border-0 p-0">
+        <legend className="mb-1.5 p-0 text-text-3">Theme, kept in this browser only</legend>
+        {THEMES.map(([value, label]) => (
+          <label key={value} className="flex items-center gap-1.5">
+            <input
+              type="radio"
+              name="theme"
+              value={value}
+              checked={preference === value}
+              onChange={() => setPreference(value)}
+            />
+            {label}
+          </label>
+        ))}
+      </fieldset>
+    </Block>
+  );
+}
+
 function Block({ title, children, count }: { title: string; children: ReactNode; count?: number }) {
   return (
     <section className="mt-6">
@@ -73,8 +104,8 @@ export function SettingsPage({ graph, workspace }: { graph: Graph; workspace: Wo
     <div className="h-full overflow-auto px-6 py-5">
       <h1 className="m-0 text-[15px] font-semibold">Settings</h1>
       <p className="mb-0 mt-1 max-w-[64ch] text-text-2">
-        Everything here comes from your manifest. Edit the file to change it; this page updates when
-        you save.
+        Most of this comes from your manifest: edit the file to change it, and this page updates
+        when you save.
       </p>
 
       <Block title="Problems" count={problems.length}>
@@ -162,6 +193,8 @@ export function SettingsPage({ graph, workspace }: { graph: Graph; workspace: Wo
           })}
         </ul>
       </Block>
+
+      <Appearance />
 
       <Block title="Manifest">
         <Facts
