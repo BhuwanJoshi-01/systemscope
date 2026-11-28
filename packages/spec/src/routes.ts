@@ -1,0 +1,135 @@
+/**
+ * Route normalisation: every framework writes route paths differently
+ * (`:id`, `{id}`, `<int:id>`, `[id]`…). The scanner, the drift check, live
+ * mode and front-end call matching all compare routes in one canonical form:
+ *
+ *   - every parameter becomes `{}`             /users/:id        -> /users/{}
+ *   - catch-alls become `{*}`                  /files/*          -> /files/{*}
+ *   - one leading slash, no trailing slash, no doubled slashes, no query string
+ *
+ * Optional parts expand into several routes: `/users/:id?` is both `/users`
+ * and `/users/{}`.
+ */
+
+export type RouteDialect =
+  | 'auto'
+  | 'express'
+  | 'express5'
+  | 'openapi'
+  | 'flask'
+  | 'django'
+  | 'nextjs'
+  | 'sveltekit'
+  | 'remix'
+  | 'rails'
+  | 'laravel';
+
+export interface NormalizedRoute {
+  /** The canonical path, for example /users/{}/orders/{*}. */
+  path: string;
+  /** Parameter names in order; "*" for unnamed catch-alls. */
+  params: string[];
+  /** True when the route ends in a catch-all. */
+  catchAll: boolean;
+}
+
+type Converter = (raw: string) => string[];
+
+const NAME = '[A-Za-z_$][\\w$]*';
+// A regex constraint such as (\d+), allowing one level of nested parentheses.
+const CONSTRAINT = '(?:\\((?:[^()]|\\([^()]*\\))*\\))?';
+
+/** Express 4 / path-to-regexp 0.1–6, Koa, Hono, Fastify, Rails-like `:name` syntax. */
+function fromExpress(raw: string): string[] {
+  let variants: string[][] = [[]];
+  for (const segment of raw.split('/')) {
+    const optional = new RegExp(`^:(${NAME})${CONSTRAINT}\\?$`).exec(segment);
+    if (optional) {
+      variants = variants.flatMap((v) => [v, [...v, `{${optional[1]}}`]]);
+      continue;
+    }
+    const converted = segment
+      .replace(new RegExp(`:(${NAME})${CONSTRAINT}[*+]`, 'g'), (_m, name) => `{*${name}}`)
+      .replace(new RegExp(`:(${NAME})${CONSTRAINT}`, 'g'), (_m, name) => `{${name}}`)
+      .replace(/^\(\.\*\)$/, '{*}')
+      .replace(/^\*$/, '{*}');
+    variants = variants.map((v) => [...v, converted]);
+  }
+  return variants.map((v) => v.join('/'));
+}
+
+const CONVERTERS: Partial<Record<Exclude<RouteDialect, 'auto'>, Converter>> = {
+  express: fromExpress,
+};
+
+/** Guesses the dialect from the syntax of the path. */
+export function detectDialect(raw: string): Exclude<RouteDialect, 'auto'> {
+  if (/<[^>]+>/.test(raw)) return 'flask';
+  if (/\[[^\]]+\]/.test(raw)) return 'nextjs';
+  if (/\{[^}]*:[A-Za-z_$*]/.test(raw) && /\{\/|\{\./.test(raw)) return 'express5';
+  if (/\{[^}]+\}/.test(raw)) return 'openapi';
+  if (/(^|\/)\$/.test(raw)) return 'remix';
+  return 'express';
+}
+
+/** Cleans slashes and the query string, and turns {name} / {*name} into {} / {*}. */
+export function canonicalPath(intermediate: string): NormalizedRoute {
+  let path = intermediate.split(/[?#]/)[0] ?? '';
+  if (!path.startsWith('/')) path = `/${path}`;
+  path = path.replace(/\/{2,}/g, '/');
+  if (path.length > 1 && path.endsWith('/')) path = path.slice(0, -1);
+  const params: string[] = [];
+  let catchAll = false;
+  // One pass, so parameter names stay in the order they appear.
+  path = path.replace(/\{(\*?)([^{}]*)\}/g, (_m, star: string, name: string) => {
+    if (star) {
+      params.push(name || '*');
+      catchAll = true;
+      return '{*}';
+    }
+    params.push(name);
+    return '{}';
+  });
+  return { path, params, catchAll };
+}
+
+/**
+ * Normalises a route path. Returns one or more routes (optional parts
+ * expand); duplicates are removed.
+ */
+export function normalizeRoute(raw: string, dialect: RouteDialect = 'auto'): NormalizedRoute[] {
+  const chosen = dialect === 'auto' ? detectDialect(raw) : dialect;
+  const convert = CONVERTERS[chosen] ?? fromExpress;
+  const seen = new Set<string>();
+  const routes: NormalizedRoute[] = [];
+  for (const intermediate of convert(raw.trim())) {
+    const route = canonicalPath(intermediate);
+    if (!seen.has(route.path)) {
+      seen.add(route.path);
+      routes.push(route);
+    }
+  }
+  return routes;
+}
+
+/** The first (most complete) canonical form of a path. */
+export function canonicalize(raw: string, dialect: RouteDialect = 'auto'): string {
+  const routes = normalizeRoute(raw, dialect);
+  return (routes[routes.length - 1] ?? { path: '/' }).path;
+}
+
+/** Joins a mount prefix and a route path: ('/v1', 'auth/login') -> '/v1/auth/login'. */
+export function joinRoute(...parts: string[]): string {
+  const joined = parts
+    .map((part) => part.trim())
+    .filter((part) => part !== '' && part !== '/')
+    .map((part) => part.replace(/^\/+|\/+$/g, ''))
+    .filter(Boolean)
+    .join('/');
+  return `/${joined}`;
+}
+
+/** A stable key for a route: "GET /users/{}". Used by drift and stats. */
+export function routeKey(method: string, canonical: string): string {
+  return `${method.toUpperCase()} ${canonical}`;
+}
