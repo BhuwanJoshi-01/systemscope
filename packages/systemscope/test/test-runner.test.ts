@@ -3,7 +3,7 @@ import { createServer as createHttpServer, type Server as HttpServer } from 'nod
 import { type AddressInfo, createServer, type Server, type Socket } from 'node:net';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { buildGraph, Manifest } from '@systemscope/spec';
+import { buildGraph, Manifest, type RunRecord } from '@systemscope/spec';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { CallEngine } from '../src/engine/call-engine.ts';
 import { overallStatus, smokeCalls, TestRunner } from '../src/engine/tests.ts';
@@ -19,6 +19,7 @@ let redisPort = 0;
 let dbPort = 0;
 let dir = '';
 let flaky = 0;
+let hits = 0;
 
 const port = (s: { address(): unknown }) => (s.address() as AddressInfo).port;
 
@@ -38,6 +39,11 @@ beforeAll(async () => {
       return json(flaky % 2 === 1 ? 503 : 200, {});
     }
     if (path === '/orders' && req.method === 'POST') return json(201, { id: 'o1' });
+    if (path === '/slow') return void setTimeout(() => json(200, {}), 40);
+    if (path === '/count') {
+      hits += 1;
+      return json(200, {});
+    }
     return json(404, {});
   });
   redis = createServer((socket) => {
@@ -84,6 +90,14 @@ function runner() {
           create: { method: 'POST', path: '/orders' },
         },
       },
+      timed: {
+        kind: 'service',
+        health: { skip: true },
+        endpoints: {
+          slow: { method: 'GET', path: '/slow', budget: { p95: '10ms' } },
+          count: { method: 'GET', path: '/count', budget: { p95: '100ms' } },
+        },
+      },
       cache: { kind: 'cache', tech: ['redis'] },
       db: { kind: 'database', tech: ['postgresql'] },
       pay: { kind: 'external' },
@@ -91,7 +105,7 @@ function runner() {
     environments: {
       local: {
         kind: 'local',
-        urls: { api: base },
+        urls: { api: base, timed: base },
         connections: { cache: `redis://127.0.0.1:${redisPort}`, db: `tcp://127.0.0.1:${dbPort}` },
       },
       shared: { kind: 'staging', urls: { api: base } },
@@ -113,6 +127,23 @@ function runner() {
       'local-only': { type: 'smoke', env: ['local'], calls: ['api.health'] },
       later: { type: 'smoke', skip: 'waiting for data', calls: ['api.health'] },
       speed: { type: 'latency', target: 'api.products' },
+      'slow-budget': { type: 'latency', target: 'timed.slow', samples: 3, warmup: 1 },
+      counted: { type: 'latency', target: 'timed.count', samples: 7, warmup: 3, concurrency: 3 },
+      'count-budget': { type: 'latency', target: 'timed.count', warmup: 0 },
+      'count-strict': {
+        type: 'latency',
+        target: 'timed.count',
+        warmup: 0,
+        thresholds: { p95: '100ms' },
+      },
+      'count-errors': {
+        type: 'latency',
+        target: 'timed.count',
+        warmup: 0,
+        thresholds: { errorRate: '10%' },
+      },
+      'change-speed': { type: 'latency', target: 'api.create', samples: 5 },
+      checkout: { type: 'flow', flow: 'checkout' },
       change: { type: 'smoke', calls: ['api.create'], expect: { status: 201 } },
       retry: { type: 'smoke', calls: ['api.flaky'], retries: 1 },
     },
@@ -129,8 +160,36 @@ function runner() {
     ledger: new TotpLedger(),
     processEnv: {},
   });
-  return { tests: new TestRunner(engine, manifest, graph), graph };
+  return { tests: new TestRunner(engine, manifest, graph), graph, manifest };
 }
+
+/** An engine that answers at once with set times and statuses, so the numbers are exact. */
+function scripted(answers: readonly { ms: number; status?: number }[]) {
+  let calls = 0;
+  const engine = {
+    step: async (_request: unknown, options: { id: string }) => {
+      const answer = answers[calls++ % answers.length] ?? { ms: 0 };
+      const status = answer.status ?? 200;
+      return {
+        step: {
+          id: options.id,
+          label: options.id,
+          status: status < 400 ? 'passed' : 'failed',
+          request: { method: 'GET', url: 'http://127.0.0.1/', headers: {} },
+        },
+        response: { status, timings: { total: answer.ms } },
+      };
+    },
+    startRun: () => {},
+    finishRun: async (run: RunRecord) => run,
+  };
+  const { manifest, graph } = runner();
+  return new TestRunner(engine as unknown as CallEngine, manifest, graph);
+}
+
+const times = (...ms: number[]) => ms.map((value) => ({ ms: value }));
+const failing = (count: number) =>
+  Array.from({ length: 20 }, (_, i) => ({ ms: 10, status: i < count ? 500 : 200 }));
 
 describe('health tests', () => {
   it('checks every node that has a probe, saying what each answered', async () => {
@@ -188,6 +247,97 @@ describe('smoke tests', () => {
   });
 });
 
+describe('latency tests', () => {
+  it('warms up, then times the samples with calls in parallel', async () => {
+    hits = 0;
+    const run = await runner().tests.run('counted', { env: 'local' });
+    expect(run.status).toBe('passed');
+    expect(hits).toBe(10);
+    expect(run.steps).toHaveLength(1);
+    expect(run.steps[0]).toMatchObject({
+      id: 'latency:timed.count',
+      label: 'GET /count × 7',
+      node: 'timed',
+      latency: { count: 7, errors: 0, limits: { p95: 100 }, strict: false },
+    });
+  });
+
+  it("falls back to the budget for the node's kind", async () => {
+    const run = await runner().tests.run('speed', { env: 'local' });
+    expect(run.status).toBe('passed');
+    expect(run.steps[0]?.latency).toMatchObject({
+      count: 20,
+      limits: { p95: 300 },
+      verdicts: { p95: 'ok' },
+    });
+  });
+
+  it('fails an endpoint that is well over its budget', async () => {
+    const run = await runner().tests.run('slow-budget', { env: 'local' });
+    expect(run.status).toBe('failed');
+    expect(run.steps[0]?.error).toMatch(/^p95 was \d+ms, over the 10ms budget\.$/);
+    expect(run.steps[0]?.latency?.verdicts.p95).toBe('over');
+  });
+
+  it('reports the percentiles of the samples', async () => {
+    const run = await scripted(times(...Array.from({ length: 20 }, (_, i) => i + 1))).run(
+      'count-budget',
+      { env: 'local' },
+    );
+    expect(run.steps[0]?.latency).toMatchObject({
+      count: 20,
+      min: 1,
+      max: 20,
+      mean: 10.5,
+      p50: 10,
+      p95: 19,
+      p99: 20,
+    });
+  });
+
+  it('lets up to 25% over a budget pass as a warning, but holds thresholds exactly', async () => {
+    const warned = await scripted(times(110)).run('count-budget', { env: 'local' });
+    expect(warned.status).toBe('passed');
+    expect(warned.steps[0]?.latency?.verdicts.p95).toBe('warn');
+    const over = await scripted(times(130)).run('count-budget', { env: 'local' });
+    expect(over.steps[0]?.error).toBe('p95 was 130ms, over the 100ms budget.');
+    const strict = await scripted(times(110)).run('count-strict', { env: 'local' });
+    expect(strict.status).toBe('failed');
+    expect(strict.steps[0]?.error).toBe('p95 was 110ms; the limit is 100ms.');
+    expect(strict.steps[0]?.latency?.strict).toBe(true);
+  });
+
+  it('counts failed calls against the error rate', async () => {
+    const within = await scripted(failing(1)).run('count-errors', { env: 'local' });
+    expect(within.status).toBe('passed');
+    expect(within.steps[0]?.latency).toMatchObject({
+      count: 19,
+      errors: 1,
+      limits: { errorRate: 0.1 },
+      verdicts: { errorRate: 'ok' },
+    });
+    const over = await scripted(failing(3)).run('count-errors', { env: 'local' });
+    expect(over.steps[0]?.error).toBe('3 of 20 calls failed (15%); the limit is 10%.');
+  });
+
+  it('fails on any failed call when no error rate is set', async () => {
+    const run = await scripted(failing(1)).run('count-budget', { env: 'local' });
+    expect(run.status).toBe('failed');
+    expect(run.steps[0]?.error).toBe('1 of 20 calls failed: one answered 500');
+  });
+
+  it('stops at once when the call is blocked, instead of failing every sample', async () => {
+    const run = await runner().tests.run('change-speed', { env: 'shared' });
+    expect(run.status).toBe('blocked');
+    expect(run.steps).toHaveLength(1);
+    expect(run.steps[0]).toMatchObject({
+      label: 'POST /orders × 5',
+      error: 'POST /orders can change data in shared. Send it?',
+    });
+    expect(run.steps[0]?.latency).toBeUndefined();
+  });
+});
+
 describe('skipped tests', () => {
   it('says why a test did not run', async () => {
     const { tests } = runner();
@@ -199,9 +349,9 @@ describe('skipped tests', () => {
       status: 'skipped',
       error: 'waiting for data',
     });
-    expect(await tests.run('speed', { env: 'local' })).toMatchObject({
+    expect(await tests.run('checkout', { env: 'local' })).toMatchObject({
       status: 'skipped',
-      error: 'Latency tests are not available yet.',
+      error: 'Flow tests are not available yet.',
     });
     expect(await tests.run('nope', { env: 'local' })).toMatchObject({
       status: 'error',
@@ -223,6 +373,8 @@ describe('selection and helpers', () => {
       'api.products',
       'api.broken',
       'api.flaky',
+      'timed.slow',
+      'timed.count',
     ]);
   });
 
