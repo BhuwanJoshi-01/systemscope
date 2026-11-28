@@ -17,7 +17,10 @@ const card = (page: import('@playwright/test').Page, name: string) =>
 test('Run smoke turns the map green', async ({ page }) => {
   await page.goto('/');
   await expect(card(page, 'Shop API')).toBeVisible();
-  await expect(page.locator('.node-card[data-health]')).toHaveCount(0);
+  // A new page is sent recent results; on a retry, this test's first attempt is among them.
+  if (test.info().retry === 0) {
+    await expect(page.locator('.node-card[data-health]')).toHaveCount(0);
+  }
 
   await page.getByRole('button', { name: 'Run smoke tests' }).click();
   await expect(page.getByRole('link', { name: 'All passed' })).toBeVisible({ timeout: 30_000 });
