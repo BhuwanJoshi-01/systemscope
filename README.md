@@ -23,15 +23,17 @@ You describe the architecture in one `systemscope.yaml` file. It works with any 
 
 ## Try it today
 
-The manifest format and the validator already work. Until the first npm release, run SystemScope from source (Node.js 22.19 or newer and pnpm 9):
+The manifest format, the validator and the live map work today. Until the first npm release, run SystemScope from source (Node.js 22.19 or newer and pnpm 9):
 
 ```bash
 git clone https://github.com/BhuwanJoshi-01/systemscope.git
 cd systemscope
 pnpm install
+pnpm --filter @systemscope/web build  # build the web UI once
 
-pnpm ss validate examples/demo-shop   # check the demo manifest
+pnpm ss demo                          # open the map of a made-up system to look around
 pnpm ss init ../my-project            # write a starter systemscope.yaml for your project
+pnpm ss serve ../my-project           # open your map: it updates every time you save the file
 pnpm ss validate ../my-project        # check it: every problem comes with file:line and a hint
 pnpm ss schema --out ../my-project/systemscope.schema.json   # offline editor autocomplete
 ```
@@ -46,16 +48,16 @@ A small local runner reads your manifest, calls your services and streams result
 
 ## Roadmap
 
-| milestone | what lands |
-|---|---|
-| M1 "see it" | manifest schema + validation, the map, inspector, endpoint and stack views |
-| M2 "call it" | request console from any node, secrets, safety guards, workspace trust |
-| M3 "test it" | health, smoke, contract and latency tests; the map turns green or red |
-| M4 "map my repo" | the scanner, the drift check and the agent skill |
-| M5 "edit it" | edit the map in the browser and save it back to YAML |
-| M6 "flows" | multi-step flow tests with a waterfall and replay |
-| M7 "load" | load tests and k6 export |
-| M8 "live" | OpenTelemetry live mode |
+| milestone | what lands | status |
+|---|---|---|
+| M1 "see it" | manifest schema + validation, the map, inspector, endpoint, stack and issue views, search, demo | done |
+| M2 "call it" | request console from any node, secrets, safety guards, workspace trust | next |
+| M3 "test it" | health, smoke, contract and latency tests; the map turns green or red | planned |
+| M4 "map my repo" | the scanner, the drift check and the agent skill | planned |
+| M5 "edit it" | edit the map in the browser and save it back to YAML | planned |
+| M6 "flows" | multi-step flow tests with a waterfall and replay | planned |
+| M7 "load" | load tests and k6 export | planned |
+| M8 "live" | OpenTelemetry live mode | planned |
 
 ## Contributing
 
