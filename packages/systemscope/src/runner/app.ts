@@ -1,7 +1,9 @@
 import { Hono } from 'hono';
 import { VERSION } from '../version.ts';
+import { EventHub } from './events.ts';
 import { loopbackOnly, securityHeaders } from './security.ts';
 import { createSessions, type Sessions, sameOriginWrites, sessionAuth } from './session.ts';
+import { eventStream } from './stream.ts';
 
 /** What the runner knows about the workspace it serves. */
 export interface RunnerContext {
@@ -11,11 +13,14 @@ export interface RunnerContext {
   manifestPath: string;
   /** Sessions; a fresh token is made when omitted. */
   sessions?: Sessions;
+  /** Live events for the UI; a new hub is made when omitted. */
+  hub?: EventHub;
 }
 
 /** Builds the runner's HTTP app. Kept free of I/O so tests can call it directly. */
 export function createApp(ctx: RunnerContext): Hono {
   const sessions = ctx.sessions ?? createSessions(ctx.port);
+  const hub = ctx.hub ?? new EventHub();
   const app = new Hono();
   app.use('*', securityHeaders());
   app.use('*', loopbackOnly(ctx.port));
@@ -25,6 +30,8 @@ export function createApp(ctx: RunnerContext): Hono {
   app.get('/api/health', (c) =>
     c.json({ ok: true, name: 'systemscope', version: VERSION, manifest: ctx.manifestPath }),
   );
+
+  app.get('/api/stream', (c) => eventStream(c, hub, { manifest: ctx.manifestPath }));
 
   app.notFound((c) => c.json({ error: `Not found: ${new URL(c.req.url).pathname}` }, 404));
   app.onError((error, c) => {
