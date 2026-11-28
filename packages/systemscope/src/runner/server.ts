@@ -3,6 +3,7 @@ import type { AddressInfo } from 'node:net';
 import { dirname, join } from 'node:path';
 import { getRequestListener } from '@hono/node-server';
 import { configDir, loadUserConfig } from '../config/user-config.ts';
+import { EventTail } from '../runs/tail.ts';
 import { TrustStore } from '../trust/store.ts';
 import { createApp } from './app.ts';
 import { CallService } from './calls.ts';
@@ -79,14 +80,21 @@ export async function startRunner(options: StartOptions): Promise<RunningRunner>
 
   const settingsDir = options.configDir ?? configDir();
   const settings = await loadUserConfig(settingsDir);
+  // Run results live next to the manifest; the folder ignores itself in git.
+  const dataDir = join(dirname(options.manifestPath), '.systemscope');
   const calls = new CallService({
     workspace,
     trust: new TrustStore(join(settingsDir, 'trust.json')),
     allowFiles: settings.config.allowFiles,
     hub,
-    // Run results live next to the manifest; the folder ignores itself in git.
-    dataDir: join(dirname(options.manifestPath), '.systemscope'),
+    dataDir,
   });
+  // Runs started elsewhere (a terminal, an agent, CI on this machine) appear live too.
+  const tail = new EventTail({
+    dir: join(dataDir, 'events'),
+    onEvent: (event) => hub.publish(event.type, event.data),
+  });
+  await tail.start();
   const sessions = createSessions(port, options.token);
   const app = createApp({
     port,
@@ -108,6 +116,7 @@ export async function startRunner(options: StartOptions): Promise<RunningRunner>
     configProblems: settings.problems,
     close: () =>
       new Promise<void>((resolve) => {
+        tail.stop();
         workspace.close();
         server.closeAllConnections();
         server.close(() => resolve());
