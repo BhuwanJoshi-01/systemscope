@@ -8,7 +8,7 @@ import {
   toMs,
 } from '@systemscope/spec';
 import { useSelection } from '../state/selection.ts';
-import { describeBudget, Facts, MethodBadge, Section, Tag } from '../ui/parts.tsx';
+import { describeBudget, Facts, FactsSection, MethodBadge, Section, Tag } from '../ui/parts.tsx';
 
 interface Props {
   graph: Graph;
@@ -168,21 +168,20 @@ export function NodeInspector({ graph, id, issues }: Props) {
         </Section>
       )}
 
-      <Section title="Source">
-        <Facts
-          rows={[
-            ['Code', spec.code ? <code key="code">{spec.code}</code> : undefined],
-            ['Evidence', spec.evidence ? <code key="evidence">{spec.evidence}</code> : undefined],
-            ['Confidence', spec.confidence],
-            ['Owner', spec.owner],
-            ['Environments', spec.envs?.join(', ')],
-            [
-              'Telemetry name',
-              spec.otel?.serviceName ? <code key="otel">{spec.otel.serviceName}</code> : undefined,
-            ],
-          ]}
-        />
-      </Section>
+      <FactsSection
+        title="Source"
+        rows={[
+          ['Code', spec.code ? <code key="code">{spec.code}</code> : undefined],
+          ['Evidence', spec.evidence ? <code key="evidence">{spec.evidence}</code> : undefined],
+          ['Confidence', spec.confidence],
+          ['Owner', spec.owner],
+          ['Environments', spec.envs?.join(', ')],
+          [
+            'Telemetry name',
+            spec.otel?.serviceName ? <code key="otel">{spec.otel.serviceName}</code> : undefined,
+          ],
+        ]}
+      />
     </div>
   );
 }
