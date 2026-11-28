@@ -107,3 +107,20 @@ test('highlights panel selections on the map; Esc clears them', async ({ page })
   await page.keyboard.press('f');
   await expect(map.locator('.react-flow__node-system')).toHaveCount(12);
 });
+
+test('filters the endpoints table and inspects a row', async ({ page }) => {
+  await page
+    .getByRole('navigation', { name: 'Pages' })
+    .getByRole('link', { name: 'Endpoints' })
+    .click();
+  await expect(page.getByRole('heading', { name: 'Endpoints', level: 1 })).toBeVisible();
+  await expect(page.getByRole('row')).toHaveCount(11); // header + 10
+  await page.getByLabel('Method').selectOption('POST');
+  await expect(page.getByText('3 of 10')).toBeVisible();
+  await page.getByLabel('Filter endpoints').fill('orders');
+  await page.getByRole('cell', { name: /POST\s*\/orders/ }).click();
+  await expect(page.getByRole('complementary', { name: 'Inspector' })).toContainText(
+    'api.orders.create',
+  );
+  await page.screenshot({ path: 'test-results/endpoints.png' });
+});

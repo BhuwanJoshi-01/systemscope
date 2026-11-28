@@ -5,6 +5,7 @@ import { useGraph, useWorkspace } from './api/workspace.ts';
 import { Inspector } from './inspector/Inspector.tsx';
 import { MapView } from './map/MapView.tsx';
 import { EmptyState } from './pages/EmptyState.tsx';
+import { EndpointsPage } from './pages/EndpointsPage.tsx';
 import { type PageId, useRoute } from './router.ts';
 import { Shell } from './shell/Shell.tsx';
 import { StatusPill } from './shell/StatusPill.tsx';
@@ -77,6 +78,8 @@ export function App() {
     >
       {page === 'map' && graph ? (
         <MapView graph={graph} issues={data?.manifest?.issues} />
+      ) : page === 'endpoints' && graph ? (
+        <EndpointsPage graph={graph} />
       ) : (
         <EmptyState title={placeholder.title}>{placeholder.body}</EmptyState>
       )}
