@@ -64,9 +64,70 @@ The runner is a small web server that starts when you run `systemscope serve`. I
 2. **Secrets.** Tests often need passwords or tokens. If the browser sent them, the page would have to see them. The runner keeps secrets to itself and never sends them to the page.
 3. **Not everything speaks HTTP.** A browser cannot open a connection to a database or Redis. The runner can, so it can check that they are alive.
 
+### Signing in
+
+When the runner starts, it prints a link with a one-time **token** in it. Opening that link swaps the token for a **cookie**: a small value the browser sends back with every request. The cookie works only for this runner, on this computer, and other websites cannot read or send it. That is why the printed link is "for you only".
+
+*Why not leave the runner open to anyone on this computer?* Any web page you visit could try to call `127.0.0.1`. Without the cookie, the runner answers such calls with "not signed in". It also refuses requests addressed to any name other than this computer (`127.0.0.1`, `localhost` or `[::1]`, on its own port), which blocks a trick called *DNS rebinding*.
+
+### When you save the manifest
+
+The runner watches your manifest files. When you save one, the map changes a moment later:
+
+```mermaid
+sequenceDiagram
+  participant E as Your editor
+  participant R as Runner
+  participant U as Web UI
+  E->>R: the file changes on disk
+  R->>R: wait for the saves to settle, read and check the manifest
+  R-->>U: live event "workspace.changed"
+  U->>R: fetch the new manifest
+  U->>U: redraw the map
+```
+
+If the new version has errors, the runner keeps the **last version that loaded** and sends the errors along with it. The UI keeps drawing that version and shows a banner with the first error and its `file:line:col`, so a typo never wipes your map.
+
 ## Part 3: the web UI
 
 The UI is a React app. It asks the runner for the manifest over a normal REST API. Then it keeps one connection open for **live events**, using a browser feature called Server-Sent Events: a request that stays open so the runner can keep sending small messages ("a test started", "this step took 42 ms"). The map lights up as those messages arrive.
+
+### How the map is drawn
+
+The map reads **from left to right, the way a request travels**: clients first, then the services that answer them, then the places data lives, then outside services. Groups from your manifest become **frames** around their nodes.
+
+Working out where every box goes is called **layout**. SystemScope uses [ELK](https://eclipse.dev/elk/), a layout engine built for diagrams like this, and runs it in a **Web Worker** (a background thread) so the page never freezes. Each group is laid out on its own, and then the groups are placed as boxes. This keeps big maps fast and compact: see [map performance](dev/performance.md).
+
+The **shape of a node** tells you what it is, as in classic architecture diagrams:
+
+| shape | kind |
+|---|---|
+| a card with a coloured top edge | something people use: a website or a mobile app |
+| a plain card | a service, worker, job, gateway or function |
+| a cylinder | a store: a database, cache, search index or file storage |
+| a stack of cards | a queue or stream: messages waiting their turn |
+| a dashed card | something outside your system, such as a payment provider |
+
+**Arrows** follow the data. A solid arrow is a call that waits for an answer. A dashed arrow is a message that is sent and not waited for. A tinted arrow means reading or writing data. When you zoom in, each arrow shows a short label, such as `orders, products, users`.
+
+### Finding your way around
+
+- **Click anything** (a node, an arrow, a group or an endpoint) to see its details in the **inspector** on the right: what it is built with, its expected speed, its connections and where in the code it lives.
+- **Pages** on the left: the **Map**, every **Endpoint** in one filterable table, the **Stack** (each technology, what it is for and how fast it usually is), known **Issues**, and **Settings** (environments, sign-in profiles and manifest problems).
+- **Keys**: **Ctrl+K** (⌘K on a Mac) searches everything and jumps to it, **F** fits the whole map on screen, and **Esc** clears the selection.
+- Choosing something in a panel or the search **highlights it on the map** and moves the map to it.
+
+### Big systems
+
+When you zoom far out, the details on each card get too small to read, so cards turn into **name-only chips** with larger text. Maps with more than 150 nodes open at a readable zoom in the top left corner, with a **minimap** of the whole system in the corner. Only the parts on screen are drawn, so moving around stays smooth.
+
+### The demo
+
+`systemscope demo` opens **Demo Shop**, a made-up online store, so you can look around before mapping your own system. It runs on a temporary copy, so you can edit it freely. The UI also shows the demo when there is no runner behind it (for example a copy of the website on its own), or when the address ends in `?demo=1`. A banner always says when you are looking at the demo.
+
+### Light and dark
+
+The UI is dark by default. Switch with the sun or moon button in the top bar, or choose *Light*, *Dark* or *Match my system* in Settings. The choice is remembered in your browser only.
 
 ## Words used in this guide
 
@@ -80,3 +141,6 @@ The UI is a React app. It asks the runner for the manifest over a normal REST AP
 | **Drift** | when the code and the map disagree, for example a new endpoint missing from the map |
 | **Schema** | a description of what valid data looks like: which keys exist, which are required, what type each value has |
 | **Diagnostic** | one problem found in the manifest, with a code, a message, a position and often a hint |
+| **Layout** | working out where each box and frame goes on the map |
+| **Web Worker** | a background thread in the browser, used for heavy work so the page stays responsive |
+| **Token** | a long random value that proves who you are, used once to sign the browser in |

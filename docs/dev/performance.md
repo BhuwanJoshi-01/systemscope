@@ -10,6 +10,13 @@ For a system with **500 nodes and 900 connections**:
 - the first card is on screen in about **1.5 s** from opening the page;
 - panning stays smooth: 95% of frames take no longer than **33 ms**.
 
+What we measured:
+
+| machine | first card | layout | pan frames (p95) |
+|---|---|---|---|
+| GitHub Actions runner (Ubuntu, 4 vCPU) | 584 ms | 355 ms | 17 ms |
+| a busy 4-core laptop with little free memory | 1.3 to 1.7 s | 0.8 to 1.2 s | 33 ms |
+
 ## How to measure
 
 ```sh

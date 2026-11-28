@@ -25,7 +25,9 @@ pnpm install
 | `pnpm fix` | applies Biome's safe fixes and formatting |
 | `pnpm test` | runs the Vitest suite |
 | `pnpm build` | builds every package, one at a time |
-| `pnpm --filter @systemscope/web dev` | starts the web UI in development mode |
+| `pnpm --filter @systemscope/web dev` | starts the web UI in development mode (it shows the demo until a runner answers) |
+| `pnpm e2e` | builds the UI and runs the browser tests against `systemscope demo` and a generated 500-node system |
+| `pnpm e2e perf` | only the performance test; it prints how long each step took ([map performance](docs/dev/performance.md)) |
 
 Run `pnpm fix && pnpm check && pnpm test` before you open a pull request. CI runs the same steps on Node 22 and 24.
 
@@ -37,7 +39,7 @@ Run `pnpm fix && pnpm check && pnpm test` before you open a pull request. CI run
 | `packages/systemscope` | the published package: CLI, local runner, test engine, scanner |
 | `apps/web` | the React UI served by the runner |
 | `skills/systemscope` | the agent skill that sets SystemScope up in other repositories |
-| `docs` | user and contributor documentation |
+| `docs` | user documentation; `docs/dev` holds notes for contributors ([React Flow 13](docs/dev/react-flow-13.md), [map performance](docs/dev/performance.md)) |
 | `workspaces` | **git-ignored**: put configs for your own private projects here |
 
 ## Pull requests
