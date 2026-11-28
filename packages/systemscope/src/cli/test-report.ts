@@ -1,8 +1,7 @@
-import { relative } from 'node:path';
 import type { styleText } from 'node:util';
 import { formatMs, type RunRecord, type StepRecord } from '@systemscope/spec';
 import { ExitCode } from '../exit-codes.ts';
-import { escapeData, escapeProperty, type Output, paint } from './output.ts';
+import { displayPath, escapeData, escapeProperty, type Output, paint } from './output.ts';
 
 type Style = Parameters<typeof styleText>[0];
 
@@ -238,11 +237,7 @@ export function formatGithubRuns(
     const id = run.test ?? run.label;
     const at = locate?.(id);
     const where = at
-      ? [
-          `file=${escapeProperty(relative(cwd, at.file) || at.file)}`,
-          `line=${at.line}`,
-          `col=${at.column}`,
-        ]
+      ? [`file=${escapeProperty(displayPath(cwd, at.file))}`, `line=${at.line}`, `col=${at.column}`]
       : [];
     const bad = run.steps.filter(isBad);
     const items =

@@ -1,4 +1,4 @@
-import type { Server } from 'node:http';
+import type { Server as NetServer } from 'node:net';
 import {
   createDemoApi,
   createDemoPage,
@@ -6,9 +6,17 @@ import {
   type DemoCredentials,
   listenOn,
 } from './mock-api.ts';
+import { createDemoDatabase, createDemoRedis } from './stand-ins.ts';
 
 /** Where the demo manifest's local environment expects each service. */
-export const DEMO_PORTS = { api: 4401, search: 4402, web: 4410, admin: 4411 } as const;
+export const DEMO_PORTS = {
+  api: 4401,
+  search: 4402,
+  web: 4410,
+  admin: 4411,
+  cache: 4379,
+  db: 4432,
+} as const;
 
 export interface DemoServices {
   /** Services that could not start, in plain words; the map still works without them. */
@@ -23,7 +31,25 @@ const NAMES: Record<keyof typeof DEMO_PORTS, string> = {
   search: 'the demo search service',
   web: 'the demo web shop',
   admin: 'the demo admin app',
+  cache: 'the demo Redis stand-in',
+  db: 'the demo database stand-in',
 };
+
+/** A server and how to close it without waiting on open connections. */
+interface Running {
+  server: NetServer;
+  close(): Promise<void>;
+}
+
+/** HTTP servers can drop their own connections. */
+const http = (server: import('node:http').Server): Running => ({
+  server,
+  close: () =>
+    new Promise<void>((resolve) => {
+      server.closeAllConnections();
+      server.close(() => resolve());
+    }),
+});
 
 /**
  * Starts stand-ins for Demo Shop's services on the ports its manifest lists, so calls and tests
@@ -33,20 +59,22 @@ export async function startDemoServices(
   credentials: DemoCredentials,
   ports: Record<keyof typeof DEMO_PORTS, number> = DEMO_PORTS,
 ): Promise<DemoServices> {
-  const servers: Server[] = [];
+  const servers: Running[] = [];
   const problems: string[] = [];
   const started: DemoServices['ports'] = {};
-  const make: Record<keyof typeof DEMO_PORTS, () => Server> = {
-    api: () => createDemoApi(credentials),
-    search: () => createDemoSearch(),
-    web: () => createDemoPage('Demo Shop'),
-    admin: () => createDemoPage('Demo Shop admin'),
+  const make: Record<keyof typeof DEMO_PORTS, () => Running> = {
+    api: () => http(createDemoApi(credentials)),
+    search: () => http(createDemoSearch()),
+    web: () => http(createDemoPage('Demo Shop')),
+    admin: () => http(createDemoPage('Demo Shop admin')),
+    cache: () => createDemoRedis(),
+    db: () => createDemoDatabase(),
   };
   for (const name of Object.keys(make) as (keyof typeof DEMO_PORTS)[]) {
-    const server = make[name]();
+    const running = make[name]();
     try {
-      started[name] = await listenOn(server, ports[name]);
-      servers.push(server);
+      started[name] = await listenOn(running.server, ports[name]);
+      servers.push(running);
     } catch (error) {
       const busy = (error as NodeJS.ErrnoException).code === 'EADDRINUSE';
       problems.push(
@@ -60,15 +88,7 @@ export async function startDemoServices(
     problems,
     ports: started,
     close: async () => {
-      await Promise.all(
-        servers.map(
-          (server) =>
-            new Promise<void>((resolve) => {
-              server.closeAllConnections();
-              server.close(() => resolve());
-            }),
-        ),
-      );
+      await Promise.all(servers.map((running) => running.close()));
     },
   };
 }

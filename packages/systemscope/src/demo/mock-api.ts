@@ -1,6 +1,6 @@
 import { randomBytes } from 'node:crypto';
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from 'node:http';
-import type { AddressInfo } from 'node:net';
+import type { AddressInfo, Server as NetServer } from 'node:net';
 
 /** Credentials the demo shop accepts; the demo command makes new ones for every run. */
 export interface DemoCredentials {
@@ -191,7 +191,7 @@ export function createDemoSearch(): Server {
 }
 
 /** Starts a server on 127.0.0.1; resolves to its port. */
-export function listenOn(server: Server, port: number): Promise<number> {
+export function listenOn(server: NetServer, port: number): Promise<number> {
   return new Promise((resolve, reject) => {
     server.once('error', reject);
     server.listen(port, '127.0.0.1', () => {
