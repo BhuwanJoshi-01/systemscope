@@ -123,7 +123,7 @@ When you zoom far out, the details on each card get too small to read, so cards 
 
 ### The demo
 
-`systemscope demo` opens **Demo Shop**, a made-up online store, so you can look around before mapping your own system. It runs on a temporary copy, so you can edit it freely. The UI also shows the demo when there is no runner behind it (for example a copy of the website on its own), or when the address ends in `?demo=1`. A banner always says when you are looking at the demo.
+`systemscope demo` opens **Demo Shop**, a made-up online store, so you can look around before mapping your own system. It runs on a temporary copy, so you can edit it freely. Small stand-ins answer for its API, search service, web apps, Redis and database, so calls and tests get real answers: `systemscope test` passes against them. The UI also shows the demo when there is no runner behind it (for example a copy of the website on its own), or when the address ends in `?demo=1`. A banner always says when you are looking at the demo.
 
 ### Light and dark
 
