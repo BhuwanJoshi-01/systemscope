@@ -158,6 +158,7 @@ export class TestRunner {
       status: 'running',
       env: options.env,
       label: test?.label ?? id,
+      test: id,
       startedAt: new Date(started).toISOString(),
       steps: [],
     };
