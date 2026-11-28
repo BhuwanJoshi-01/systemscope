@@ -3,14 +3,17 @@ import {
   Background,
   BackgroundVariant,
   Controls,
+  MiniMap,
   type NodeProps,
   ReactFlow,
   ReactFlowProvider,
   useReactFlow,
+  type Viewport,
 } from '@xyflow/react';
 import { memo, useEffect, useMemo, useRef } from 'react';
 import { type Selection, useSelection } from '../state/selection.ts';
 import { useTheme } from '../state/theme.ts';
+import { LARGE_MAP } from './layout.ts';
 import { NodeCard, type NodeIssues, useChipZoom } from './NodeCard.tsx';
 import { ProtocolEdge } from './ProtocolEdge.tsx';
 import { type GroupFlowNode, type MapFlowEdge, type MapFlowNode, toFlow } from './toFlow.ts';
@@ -36,6 +39,31 @@ const GroupFrame = memo(function GroupFrame({ data }: NodeProps<GroupFlowNode>) 
 // Defined once at module scope, as React Flow requires for performance.
 const nodeTypes = { system: NodeCard, frame: GroupFrame };
 const edgeTypes = { protocol: ProtocolEdge };
+
+/**
+ * Where a large map opens: readable cards at the top-level frame or node nearest the top left,
+ * where the flow starts. Fitting 500 nodes on one screen would draw them all as unreadable
+ * specks; the minimap shows the whole map and F still fits it.
+ */
+export function largeMapStart(nodes: readonly MapFlowNode[]): Viewport {
+  const zoom = 0.75;
+  let anchor = { x: 0, y: 0 };
+  let best = Number.POSITIVE_INFINITY;
+  for (const node of nodes) {
+    if (node.parentId) continue;
+    const distance = node.position.x + node.position.y;
+    if (distance < best) {
+      best = distance;
+      anchor = node.position;
+    }
+  }
+  return { x: 24 - anchor.x * zoom, y: 24 - anchor.y * zoom, zoom };
+}
+
+/** Minimap colours come from CSS classes: SVG fill attributes cannot read CSS variables. */
+export function minimapClass(node: MapFlowNode): string {
+  return node.type === 'frame' ? 'minimap-frame' : `minimap-node--${node.data.node.layer}`;
+}
 
 /** Count and worst severity of the open issues pinned to each node. */
 export function issuesByNode(issues: Record<string, Issue> = {}): Map<string, NodeIssues> {
@@ -86,6 +114,13 @@ export function applySelection(
   };
 }
 
+/**
+ * Fit using each node's declared size. React Flow otherwise counts only nodes it has drawn,
+ * and large maps draw only what is on screen, so "fit" would zoom onto the few visible nodes
+ * and could never pan to an off-screen one. No node is ever hidden, so nothing extra is fitted.
+ */
+const FIT_ALL = { includeHiddenNodes: true, padding: 0.12 } as const;
+
 const reducedMotion = () =>
   window.matchMedia?.('(prefers-reduced-motion: reduce)').matches ?? false;
 
@@ -94,6 +129,7 @@ function MapCanvas({ graph, issues }: { graph: Graph; issues?: Record<string, Is
   const selected = useSelection((s) => s.selected);
   const select = useSelection((s) => s.select);
   const theme = useTheme((s) => s.theme);
+  const large = graph.nodes.size > LARGE_MAP;
   const { fitView } = useReactFlow();
   const clickedOnMap = useRef(false);
   const pinned = useMemo(() => issuesByNode(issues), [issues]);
@@ -117,6 +153,7 @@ function MapCanvas({ graph, issues }: { graph: Graph; issues?: Record<string, Is
     const ids = edge ? [edge.flowFrom, edge.flowTo] : [highlightedId(selected)].filter(Boolean);
     if (ids.length === 0) return;
     void fitView({
+      includeHiddenNodes: true,
       nodes: ids.map((id) => ({ id: id as string })),
       duration: reducedMotion() ? 0 : 300,
       maxZoom: 1.1,
@@ -132,7 +169,7 @@ function MapCanvas({ graph, issues }: { graph: Graph; issues?: Record<string, Is
       if (event.metaKey || event.ctrlKey || event.altKey) return;
       if (event.key === 'f' || event.key === 'F') {
         event.preventDefault();
-        void fitView({ duration: reducedMotion() ? 0 : 300, padding: 0.12 });
+        void fitView({ ...FIT_ALL, duration: reducedMotion() ? 0 : 300 });
       } else if (event.key === 'Escape') {
         select(null);
       }
@@ -151,9 +188,12 @@ function MapCanvas({ graph, issues }: { graph: Graph; issues?: Record<string, Is
       nodeTypes={nodeTypes}
       edgeTypes={edgeTypes}
       forceColorMode={theme}
-      fitView
-      fitViewOptions={{ padding: 0.12 }}
-      minZoom={0.2}
+      fitView={!large}
+      fitViewOptions={FIT_ALL}
+      {...(large ? { defaultViewport: largeMapStart(shown.nodes) } : {})}
+      // Large maps draw only what is on screen, and may zoom out further to fit as a whole.
+      onlyRenderVisibleElements={large}
+      minZoom={large ? 0.05 : 0.2}
       maxZoom={2}
       nodesConnectable={false}
       onNodeClick={(_event, node) => {
@@ -171,7 +211,18 @@ function MapCanvas({ graph, issues }: { graph: Graph; issues?: Record<string, Is
       onPaneClick={() => select(null)}
     >
       <Background variant={BackgroundVariant.Dots} gap={22} size={1} color="var(--line-strong)" />
-      <Controls showInteractive={false} position="bottom-left" />
+      <Controls showInteractive={false} position="bottom-left" fitViewOptions={FIT_ALL} />
+      {large && (
+        <MiniMap<MapFlowNode>
+          pannable
+          zoomable
+          position="bottom-right"
+          nodeClassName={minimapClass}
+          bgColor="var(--panel)"
+          maskColor="color-mix(in srgb, var(--canvas) 72%, transparent)"
+          ariaLabel="Overview of the whole map"
+        />
+      )}
     </ReactFlow>
   );
 }
