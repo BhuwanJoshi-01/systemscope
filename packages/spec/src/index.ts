@@ -12,6 +12,7 @@ export * from './diagnostics.ts';
 export * from './graph.ts';
 export * from './json-pointer.ts';
 export * from './json-schema.ts';
+export * from './jsonpath.ts';
 export * from './refs.ts';
 export * from './route-match.ts';
 export * from './routes.ts';
