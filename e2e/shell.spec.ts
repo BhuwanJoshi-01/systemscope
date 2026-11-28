@@ -73,6 +73,24 @@ test('inspects a node: technology, speed, endpoints and connections', async ({ p
   await expect(inspector.getByRole('heading', { name: /Endpoints/ })).toContainText('10');
   await expect(inspector).toContainText('/orders/{id}');
   await page.screenshot({ path: 'test-results/inspector-node.png' });
-  await page.getByTestId('map').locator('.react-flow__pane').click({ position: { x: 20, y: 20 } });
+  await page
+    .getByTestId('map')
+    .locator('.react-flow__pane')
+    .click({ position: { x: 20, y: 20 } });
   await expect(inspector).toContainText('In this manifest');
+});
+
+test('inspects an endpoint and an edge', async ({ page }) => {
+  const inspector = page.getByRole('complementary', { name: 'Inspector' });
+  await page.getByTestId('map').getByText('Shop API').click();
+  await inspector.getByRole('button', { name: /GET\s*\/orders\/\{id\}/ }).click();
+  await expect(inspector).toContainText('api.orders.get');
+  await expect(inspector).toContainText('read only');
+  await expect(inspector).toContainText('A customer places an order');
+  await inspector.getByRole('button', { name: 'Shop API' }).click();
+  await inspector.getByRole('button', { name: /uses\s*Postgres/ }).click();
+  await expect(inspector.getByRole('heading', { level: 2 })).toHaveText(
+    'Shop API reads and writes Postgres',
+  );
+  await page.screenshot({ path: 'test-results/inspector-edge.png' });
 });
