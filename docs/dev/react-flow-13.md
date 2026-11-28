@@ -14,7 +14,7 @@ SystemScope's map uses `@xyflow/react` **13.0.3**, pinned to an exact version. V
   @import "@xyflow/react/dist/style.css";
   ```
 
-- **Colours follow `light-dark()`** and the stylesheet sets `color-scheme: light dark`. Our theme sets `color-scheme` on `:root`, so React Flow's defaults match the active theme.
+- **Colours follow `light-dark()`** and the stylesheet sets `color-scheme: light dark`. The old `colorMode` prop is gone: pass `forceColorMode="dark" | "light"` to pin the canvas to our theme, otherwise controls follow the system setting.
 - `ReactFlow` is both the default and a named export. `Background`, `Controls`, `MiniMap`, `Panel`, `Handle`, `BaseEdge` and `EdgeLabelRenderer` are unchanged.
 
 ## Performance rules we follow

@@ -1,7 +1,8 @@
 import type { ReactNode } from 'react';
 import { OfflineError, SessionError } from './api/client.ts';
 import { useRunnerEvents } from './api/events.ts';
-import { useWorkspace } from './api/workspace.ts';
+import { useGraph, useWorkspace } from './api/workspace.ts';
+import { MapView } from './map/MapView.tsx';
 import { EmptyState } from './pages/EmptyState.tsx';
 import { type PageId, useRoute } from './router.ts';
 import { Shell } from './shell/Shell.tsx';
@@ -36,6 +37,7 @@ export function App() {
   const page = useRoute((s) => s.page);
   const workspace = useWorkspace();
   useRunnerEvents(workspace.isSuccess);
+  const graph = useGraph(workspace.data);
 
   if (workspace.error instanceof SessionError) {
     return (
@@ -66,7 +68,11 @@ export function App() {
       inspector={<p className="text-text-3">Select a node to see its details.</p>}
       bottom={null}
     >
-      <EmptyState title={placeholder.title}>{placeholder.body}</EmptyState>
+      {page === 'map' && graph ? (
+        <MapView graph={graph} />
+      ) : (
+        <EmptyState title={placeholder.title}>{placeholder.body}</EmptyState>
+      )}
     </Shell>
   );
 }
