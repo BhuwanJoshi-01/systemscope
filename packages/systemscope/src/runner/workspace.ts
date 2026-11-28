@@ -1,22 +1,12 @@
 import { type FSWatcher, watch } from 'node:fs';
 import { basename, dirname, relative } from 'node:path';
-import { countBySeverity, type Diagnostic, type Manifest } from '@systemscope/spec';
+import {
+  countBySeverity,
+  type WorkspaceChangedEvent,
+  type WorkspacePayload,
+} from '@systemscope/spec';
 import { type LoadedManifest, loadManifest } from '../manifest/load.ts';
 import type { EventHub } from './events.ts';
-
-/** What GET /api/workspace returns. */
-export interface WorkspacePayload {
-  path: string;
-  projectRoot: string;
-  /** Files relative to the manifest folder, the root first. */
-  files: string[];
-  version: string;
-  /** The newest manifest that had no errors; kept while the file on disk is broken. */
-  manifest?: Manifest;
-  /** True when the file on disk has errors and `manifest` is the last good one. */
-  stale: boolean;
-  diagnostics: Diagnostic[];
-}
 
 export interface WorkspaceOptions {
   /** Wait this long after a change before reloading, so editors can finish writing. */
@@ -51,13 +41,14 @@ export class Workspace {
     if (result.manifest) this.lastGood = result;
     if (changed && origin !== 'initial') {
       const counts = countBySeverity(result.diagnostics);
-      this.hub.publish('workspace.changed', {
+      const event: WorkspaceChangedEvent = {
         version: result.version,
         ok: result.manifest !== undefined,
         errors: counts.error,
         warnings: counts.warning,
         origin,
-      });
+      };
+      this.hub.publish('workspace.changed', event);
     }
     this.syncWatchers(result.files);
     return result;
@@ -125,3 +116,5 @@ export class Workspace {
     this.watchers.clear();
   }
 }
+
+export type { WorkspacePayload };
