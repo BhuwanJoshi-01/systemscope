@@ -1,7 +1,8 @@
-import type { ReactNode } from 'react';
+import { type ReactNode, useEffect } from 'react';
 import { OfflineError, SessionError } from './api/client.ts';
 import { useRunnerEvents } from './api/events.ts';
 import { useGraph, useWorkspace } from './api/workspace.ts';
+import { useDemo } from './demo/demo.ts';
 import { Inspector } from './inspector/Inspector.tsx';
 import { MapView } from './map/MapView.tsx';
 import { EmptyState } from './pages/EmptyState.tsx';
@@ -11,6 +12,7 @@ import { SettingsPage } from './pages/SettingsPage.tsx';
 import { StackPage } from './pages/StackPage.tsx';
 import { CommandPalette } from './palette/CommandPalette.tsx';
 import { type PageId, useRoute } from './router.ts';
+import { DemoBanner } from './shell/DemoBanner.tsx';
 import { BrokenManifest, ProblemsBanner } from './shell/ProblemsBanner.tsx';
 import { Shell } from './shell/Shell.tsx';
 import { StatusPill } from './shell/StatusPill.tsx';
@@ -43,8 +45,15 @@ const PLACEHOLDERS: Record<PageId, { title: string; body: ReactNode }> = {
 export function App() {
   const page = useRoute((s) => s.page);
   const workspace = useWorkspace();
-  useRunnerEvents(workspace.isSuccess);
+  const demo = useDemo((s) => s.reason);
+  useRunnerEvents(workspace.isSuccess && demo === null);
   const graph = useGraph(workspace.data);
+  // With no runner behind the page (a static copy of the UI, or the dev server on its own),
+  // show the bundled demo rather than a dead end. The banner says what happened.
+  const offline = workspace.error instanceof OfflineError;
+  useEffect(() => {
+    if (offline && demo === null) useDemo.getState().start('no-runner');
+  }, [offline, demo]);
 
   if (workspace.error instanceof SessionError) {
     return (
@@ -52,14 +61,6 @@ export function App() {
         This browser is not signed in. Use the link that{' '}
         <code className="text-text">systemscope serve</code> printed; it signs you in and works only
         on this machine.
-      </EmptyState>
-    );
-  }
-  if (workspace.error instanceof OfflineError) {
-    return (
-      <EmptyState title="The SystemScope runner is not running">
-        Start it in your project with <code className="text-text">systemscope serve</code>, then
-        reload this page.
       </EmptyState>
     );
   }
@@ -82,7 +83,12 @@ export function App() {
         )
       }
       bottom={null}
-      notice={data ? <ProblemsBanner workspace={data} /> : null}
+      notice={
+        <>
+          <DemoBanner />
+          {data ? <ProblemsBanner workspace={data} /> : null}
+        </>
+      }
     >
       {data && !data.manifest ? (
         <BrokenManifest workspace={data} />
