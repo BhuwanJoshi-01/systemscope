@@ -32,6 +32,8 @@ jobs:
           cache: pnpm
       - run: pnpm install --frozen-lockfile
       - run: pnpm check
+      - name: JSON Schema is up to date
+        run: pnpm gen && git diff --exit-code schema/
       - run: pnpm test
       - run: pnpm build
 
