@@ -1,0 +1,2490 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://cdn.jsdelivr.net/gh/BhuwanJoshi-01/systemscope@main/schema/systemscope.fragment.schema.json",
+  "$ref": "#/$defs/ManifestFragment",
+  "$defs": {
+    "ManifestFragment": {
+      "type": "object",
+      "properties": {
+        "$schema": {
+          "description": "Optional URL of this file's JSON Schema.",
+          "type": "string"
+        },
+        "version": {
+          "type": "number",
+          "const": 1,
+          "description": "The manifest format version. Always 1 for now."
+        },
+        "name": {
+          "type": "string",
+          "minLength": 1,
+          "description": "The name of the system this manifest describes."
+        },
+        "description": {
+          "type": "string"
+        },
+        "project": {
+          "type": "object",
+          "properties": {
+            "root": {
+              "description": "Folder of the code this manifest describes, relative to the manifest. Defaults to the manifest's folder.",
+              "type": "string"
+            },
+            "repo": {
+              "description": "URL of the repository, for links.",
+              "type": "string"
+            }
+          },
+          "additionalProperties": false
+        },
+        "include": {
+          "description": "More manifest files (or globs) to merge in, relative to this file. Each node, flow or test may be defined in only one file.",
+          "examples": [
+            [
+              "services/*.systemscope.yaml"
+            ]
+          ],
+          "type": "array",
+          "items": {
+            "type": "string",
+            "minLength": 1
+          }
+        },
+        "vars": {
+          "description": "Plain values usable as ${vars.name} in every environment. Never put secrets here.",
+          "type": "object",
+          "propertyNames": {
+            "$ref": "#/$defs/VariableName"
+          },
+          "additionalProperties": {
+            "$ref": "#/$defs/Scalar"
+          }
+        },
+        "groups": {
+          "description": "Frames on the map, by id.",
+          "type": "object",
+          "propertyNames": {
+            "$ref": "#/$defs/Id"
+          },
+          "additionalProperties": {
+            "$ref": "#/$defs/Group"
+          }
+        },
+        "nodes": {
+          "type": "object",
+          "propertyNames": {
+            "$ref": "#/$defs/Id"
+          },
+          "additionalProperties": {
+            "$ref": "#/$defs/Node"
+          },
+          "description": "Every part of the system, by id."
+        },
+        "environments": {
+          "description": "Where the system runs, by id.",
+          "type": "object",
+          "propertyNames": {
+            "$ref": "#/$defs/Id"
+          },
+          "additionalProperties": {
+            "$ref": "#/$defs/Environment"
+          }
+        },
+        "auth": {
+          "description": "Auth profiles, by id.",
+          "type": "object",
+          "propertyNames": {
+            "$ref": "#/$defs/Id"
+          },
+          "additionalProperties": {
+            "$ref": "#/$defs/AuthProfile"
+          }
+        },
+        "flows": {
+          "description": "Journeys through the system, by id.",
+          "type": "object",
+          "propertyNames": {
+            "$ref": "#/$defs/Id"
+          },
+          "additionalProperties": {
+            "$ref": "#/$defs/Flow"
+          }
+        },
+        "tests": {
+          "description": "Checks to run, by id.",
+          "type": "object",
+          "propertyNames": {
+            "$ref": "#/$defs/Id"
+          },
+          "additionalProperties": {
+            "$ref": "#/$defs/Test"
+          }
+        },
+        "issues": {
+          "description": "Known risks pinned to nodes, by id.",
+          "type": "object",
+          "propertyNames": {
+            "$ref": "#/$defs/Id"
+          },
+          "additionalProperties": {
+            "$ref": "#/$defs/Issue"
+          }
+        },
+        "drift": {
+          "description": "Settings for `systemscope check`.",
+          "type": "object",
+          "properties": {
+            "ignore": {
+              "description": "Glob patterns of drift fingerprints or code paths to ignore.",
+              "type": "array",
+              "items": {
+                "type": "string",
+                "minLength": 1
+              }
+            },
+            "baseline": {
+              "description": "A baseline file: known drift that should not fail CI.",
+              "type": "string"
+            }
+          },
+          "additionalProperties": false
+        },
+        "redact": {
+          "type": "object",
+          "properties": {
+            "keys": {
+              "type": "array",
+              "items": {
+                "type": "string",
+                "minLength": 1
+              },
+              "description": "Extra header or JSON field names whose values are hidden in results, besides the built-in ones."
+            }
+          },
+          "required": [
+            "keys"
+          ],
+          "additionalProperties": false
+        },
+        "live": {
+          "description": "Settings for OpenTelemetry live mode.",
+          "type": "object",
+          "properties": {
+            "attributes": {
+              "description": "Extra OpenTelemetry span attributes to keep.",
+              "type": "array",
+              "items": {
+                "type": "string",
+                "minLength": 1
+              }
+            },
+            "persist": {
+              "description": "Save live spans to disk (default: memory only).",
+              "type": "boolean"
+            }
+          },
+          "additionalProperties": false
+        }
+      },
+      "additionalProperties": false,
+      "title": "SystemScope manifest fragment",
+      "description": "A file merged into a SystemScope manifest through include. Every section is optional."
+    },
+    "VariableName": {
+      "type": "string",
+      "pattern": "^[A-Za-z_][A-Za-z0-9_]*$",
+      "description": "A variable name: letters, digits and _."
+    },
+    "Scalar": {
+      "description": "A plain value: text, a number, true/false or null.",
+      "type": [
+        "string",
+        "number",
+        "boolean",
+        "null"
+      ]
+    },
+    "Id": {
+      "type": "string",
+      "pattern": "^[a-z][a-z0-9_-]{0,62}$",
+      "description": "A short id: lowercase letters, digits, \"-\" and \"_\", starting with a letter (at most 63 characters).",
+      "examples": [
+        "api",
+        "orders-db",
+        "payment_worker"
+      ]
+    },
+    "Group": {
+      "type": "object",
+      "properties": {
+        "label": {
+          "type": "string",
+          "minLength": 1,
+          "description": "Title shown on the frame."
+        },
+        "description": {
+          "type": "string"
+        },
+        "parent": {
+          "description": "A group this one is nested inside.",
+          "$ref": "#/$defs/Id"
+        },
+        "color": {
+          "description": "Tint of the frame.",
+          "type": "string",
+          "enum": [
+            "blue",
+            "green",
+            "amber",
+            "red",
+            "purple",
+            "cyan",
+            "pink",
+            "gray"
+          ]
+        }
+      },
+      "required": [
+        "label"
+      ],
+      "additionalProperties": false,
+      "description": "A frame drawn around related nodes, for example \"Clients\", \"Core services\" or \"Data\"."
+    },
+    "Node": {
+      "type": "object",
+      "properties": {
+        "kind": {
+          "$ref": "#/$defs/NodeKind"
+        },
+        "label": {
+          "description": "Display name (defaults to the id).",
+          "type": "string"
+        },
+        "description": {
+          "type": "string"
+        },
+        "group": {
+          "description": "The group (frame) this node is drawn inside.",
+          "$ref": "#/$defs/Id"
+        },
+        "tech": {
+          "description": "Technologies, most specific first: languages, frameworks, engines. Versions are read from lockfiles and probes, not written here.",
+          "examples": [
+            [
+              "typescript",
+              "express"
+            ],
+            [
+              "postgresql"
+            ],
+            [
+              "python",
+              "fastapi"
+            ]
+          ],
+          "type": "array",
+          "items": {
+            "type": "string",
+            "minLength": 1
+          }
+        },
+        "code": {
+          "description": "Folder of this node's code, relative to project.root.",
+          "type": "string"
+        },
+        "owner": {
+          "description": "Team or person responsible.",
+          "type": "string"
+        },
+        "docs": {
+          "description": "A link to documentation.",
+          "type": "string"
+        },
+        "hosts": {
+          "description": "Host names of an external service, for example api.stripe.com.",
+          "type": "array",
+          "items": {
+            "type": "string",
+            "minLength": 1
+          }
+        },
+        "otel": {
+          "description": "The OpenTelemetry service.name of this node, if it differs from the id.",
+          "type": "object",
+          "properties": {
+            "serviceName": {
+              "type": "string",
+              "minLength": 1
+            }
+          },
+          "required": [
+            "serviceName"
+          ],
+          "additionalProperties": false
+        },
+        "health": {
+          "$ref": "#/$defs/HealthCheck"
+        },
+        "limits": {
+          "$ref": "#/$defs/Limits"
+        },
+        "budget": {
+          "$ref": "#/$defs/Budget"
+        },
+        "openapi": {
+          "description": "Path or URL of an OpenAPI spec to import endpoints from. Endpoints written here win.",
+          "type": "string"
+        },
+        "endpoints": {
+          "description": "What this node answers, by id.",
+          "type": "object",
+          "propertyNames": {
+            "$ref": "#/$defs/EndpointId"
+          },
+          "additionalProperties": {
+            "$ref": "#/$defs/Endpoint"
+          }
+        },
+        "topics": {
+          "description": "Queue or stream topics.",
+          "type": "array",
+          "items": {
+            "type": "string",
+            "minLength": 1
+          }
+        },
+        "uses": {
+          "description": "Arrows from this node to the nodes it uses.",
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/Edge"
+          }
+        },
+        "envs": {
+          "description": "Environments where this node exists. In others it is shown as \"not in this environment\" and never called.",
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/Id"
+          }
+        },
+        "tags": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "minLength": 1
+          },
+          "description": "Free-form labels used for filtering and for selecting tests."
+        },
+        "evidence": {
+          "$ref": "#/$defs/Evidence"
+        },
+        "confidence": {
+          "$ref": "#/$defs/Confidence"
+        }
+      },
+      "required": [
+        "kind"
+      ],
+      "additionalProperties": false,
+      "description": "A box on the map: an app, a service, a datastore or an outside system."
+    },
+    "NodeKind": {
+      "type": "string",
+      "enum": [
+        "frontend",
+        "mobile",
+        "service",
+        "worker",
+        "job",
+        "gateway",
+        "function",
+        "database",
+        "cache",
+        "queue",
+        "stream",
+        "storage",
+        "search",
+        "email",
+        "external",
+        "other"
+      ],
+      "description": "What the box is: frontend, mobile, service, worker, job, gateway, function, database, cache, queue, stream, storage, search, email, external or other."
+    },
+    "HealthCheck": {
+      "type": "object",
+      "properties": {
+        "path": {
+          "description": "For HTTP nodes: the path to GET, for example /health.",
+          "type": "string",
+          "pattern": "^\\/\\S*$"
+        },
+        "probe": {
+          "description": "Override the probe picked from the node kind and tech.",
+          "$ref": "#/$defs/ProbeKind"
+        },
+        "expectStatus": {
+          "description": "Status codes that count as healthy (default: any 2xx).",
+          "anyOf": [
+            {
+              "type": "integer",
+              "minimum": 100,
+              "maximum": 599
+            },
+            {
+              "minItems": 1,
+              "type": "array",
+              "items": {
+                "type": "integer",
+                "minimum": 100,
+                "maximum": 599
+              }
+            }
+          ]
+        },
+        "budget": {
+          "$ref": "#/$defs/Budget"
+        },
+        "skip": {
+          "description": "Do not health-check this node (for example an external API you do not own).",
+          "type": "boolean"
+        }
+      },
+      "additionalProperties": false,
+      "description": "How SystemScope checks that the node is up."
+    },
+    "ProbeKind": {
+      "type": "string",
+      "enum": [
+        "http",
+        "tcp",
+        "redis",
+        "postgres",
+        "mysql",
+        "mongodb",
+        "websocket"
+      ],
+      "description": "How to check that a node is alive."
+    },
+    "Budget": {
+      "type": "object",
+      "properties": {
+        "p50": {
+          "description": "Expected median latency.",
+          "$ref": "#/$defs/Duration"
+        },
+        "p95": {
+          "description": "Expected 95th percentile latency.",
+          "$ref": "#/$defs/Duration"
+        },
+        "p99": {
+          "description": "Expected 99th percentile latency.",
+          "$ref": "#/$defs/Duration"
+        },
+        "errorRate": {
+          "description": "Highest acceptable share of failed calls.",
+          "$ref": "#/$defs/Percent"
+        },
+        "total": {
+          "description": "Expected total time, for flows.",
+          "$ref": "#/$defs/Duration"
+        }
+      },
+      "additionalProperties": false,
+      "description": "What \"fast enough\" means. Results within the budget are ok, up to 1.25 times the budget are a warning, and above that are over budget."
+    },
+    "Duration": {
+      "anyOf": [
+        {
+          "type": "number",
+          "minimum": 0
+        },
+        {
+          "type": "string",
+          "pattern": "^\\d+(?:\\.\\d+)?(?:ms|s|m|h)$"
+        }
+      ],
+      "description": "A duration: a number of milliseconds, or a string with a unit (ms, s, m or h) such as \"250ms\" or \"2s\".",
+      "examples": [
+        "250ms",
+        "2s",
+        1500
+      ]
+    },
+    "Percent": {
+      "anyOf": [
+        {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 1
+        },
+        {
+          "type": "string",
+          "pattern": "^\\d+(?:\\.\\d+)?%$"
+        }
+      ],
+      "description": "A share between 0 and 1, or a percentage string such as \"1%\".",
+      "examples": [
+        "1%",
+        0.01
+      ]
+    },
+    "Limits": {
+      "type": "object",
+      "properties": {
+        "requests": {
+          "type": "integer",
+          "exclusiveMinimum": 0,
+          "maximum": 9007199254740991,
+          "description": "Requests allowed per window."
+        },
+        "window": {
+          "description": "Length of the window, for example \"60s\".",
+          "$ref": "#/$defs/Duration"
+        }
+      },
+      "required": [
+        "requests",
+        "window"
+      ],
+      "additionalProperties": false,
+      "description": "A rate limit enforced by the service, for example 20 requests per 60s. Load tests warn before exceeding it."
+    },
+    "EndpointId": {
+      "type": "string",
+      "pattern": "^[a-z][a-z0-9_.-]{0,126}$",
+      "description": "An endpoint id. Like other ids, but dots are allowed so related endpoints can share a prefix.",
+      "examples": [
+        "auth.login",
+        "orders.get",
+        "health"
+      ]
+    },
+    "Endpoint": {
+      "type": "object",
+      "properties": {
+        "method": {
+          "$ref": "#/$defs/HttpMethod"
+        },
+        "path": {
+          "description": "The URL path, with parameters in braces: /orders/{id}.",
+          "examples": [
+            "/auth/login",
+            "/orders/{id}"
+          ],
+          "type": "string",
+          "pattern": "^\\/\\S*$"
+        },
+        "operation": {
+          "description": "For GraphQL: the operation name, instead of method and path.",
+          "type": "string",
+          "minLength": 1
+        },
+        "channel": {
+          "description": "For WebSocket or SSE: the channel or path, instead of method and path.",
+          "type": "string",
+          "minLength": 1
+        },
+        "summary": {
+          "description": "One line about what the endpoint does.",
+          "type": "string"
+        },
+        "description": {
+          "type": "string"
+        },
+        "auth": {
+          "description": "The auth profile this endpoint needs, or \"none\" for public endpoints.",
+          "$ref": "#/$defs/Id"
+        },
+        "safe": {
+          "description": "Mark a POST/PUT/PATCH/DELETE endpoint as safe to call repeatedly (for example a login). Safe endpoints may run in read-only environments without confirmation.",
+          "type": "boolean"
+        },
+        "mutating": {
+          "description": "Mark an endpoint as changing data even though its method looks harmless (for example a GET that sends an email).",
+          "type": "boolean"
+        },
+        "touches": {
+          "description": "Downstream nodes this endpoint uses, such as the database and cache. Shown as dim \"expected\" hops when it runs.",
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/Id"
+          }
+        },
+        "limits": {
+          "$ref": "#/$defs/Limits"
+        },
+        "budget": {
+          "$ref": "#/$defs/Budget"
+        },
+        "params": {
+          "description": "Example values for path parameters.",
+          "type": "object",
+          "propertyNames": {
+            "type": "string"
+          },
+          "additionalProperties": {
+            "$ref": "#/$defs/Scalar"
+          }
+        },
+        "query": {
+          "description": "Example query parameters.",
+          "type": "object",
+          "propertyNames": {
+            "type": "string"
+          },
+          "additionalProperties": {
+            "anyOf": [
+              {
+                "$ref": "#/$defs/Scalar"
+              },
+              {
+                "type": "array",
+                "items": {
+                  "$ref": "#/$defs/Scalar"
+                }
+              }
+            ]
+          }
+        },
+        "headers": {
+          "description": "Example request headers.",
+          "type": "object",
+          "propertyNames": {
+            "type": "string"
+          },
+          "additionalProperties": {
+            "type": "string"
+          }
+        },
+        "body": {
+          "description": "An example request body."
+        },
+        "response": {
+          "$ref": "#/$defs/EndpointResponse"
+        },
+        "handler": {
+          "description": "Where the handler code lives, as file:line.",
+          "$ref": "#/$defs/Evidence"
+        },
+        "deprecated": {
+          "type": "boolean"
+        },
+        "tags": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "minLength": 1
+          },
+          "description": "Free-form labels used for filtering and for selecting tests."
+        },
+        "evidence": {
+          "$ref": "#/$defs/Evidence"
+        },
+        "confidence": {
+          "$ref": "#/$defs/Confidence"
+        }
+      },
+      "additionalProperties": false,
+      "description": "Something a node answers: an HTTP route, a GraphQL operation or a WebSocket/SSE channel."
+    },
+    "HttpMethod": {
+      "type": "string",
+      "enum": [
+        "GET",
+        "POST",
+        "PUT",
+        "PATCH",
+        "DELETE",
+        "HEAD",
+        "OPTIONS"
+      ],
+      "description": "An HTTP method, in capitals."
+    },
+    "EndpointResponse": {
+      "type": "object",
+      "properties": {
+        "status": {
+          "description": "The usual success status, for example 200 or 201.",
+          "type": "integer",
+          "minimum": 100,
+          "maximum": 599
+        },
+        "contentType": {
+          "description": "For example application/json.",
+          "type": "string"
+        },
+        "schema": {
+          "$ref": "#/$defs/SchemaRef"
+        },
+        "example": {
+          "description": "An example response body."
+        }
+      },
+      "additionalProperties": false,
+      "description": "What a successful response looks like."
+    },
+    "SchemaRef": {
+      "anyOf": [
+        {
+          "type": "string",
+          "minLength": 1
+        },
+        {
+          "type": "object",
+          "propertyNames": {
+            "type": "string"
+          },
+          "additionalProperties": {}
+        }
+      ],
+      "description": "A JSON Schema the body must match: inline, \"openapi:<file>#/<pointer>\", or \"endpoint\" to use the endpoint's declared response schema."
+    },
+    "Evidence": {
+      "type": "string",
+      "minLength": 1,
+      "description": "Where a fact comes from: a file path with an optional line or line range (src/app.ts:42-50), a URL, or scan:<detector>.",
+      "examples": [
+        "api/src/routes/auth.ts:42",
+        "docker-compose.yml:12-20",
+        "scan:express"
+      ]
+    },
+    "Confidence": {
+      "type": "string",
+      "enum": [
+        "confirmed",
+        "inferred"
+      ],
+      "description": "\"confirmed\" when the fact was read from code, config or a spec; \"inferred\" when it is a reasoned guess that a person should check."
+    },
+    "Edge": {
+      "type": "object",
+      "properties": {
+        "to": {
+          "description": "The node this one uses.",
+          "$ref": "#/$defs/Id"
+        },
+        "protocol": {
+          "$ref": "#/$defs/Protocol"
+        },
+        "mode": {
+          "description": "Defaults to a sensible mode for the protocol (http: call, sql: readwrite, amqp: publish…).",
+          "$ref": "#/$defs/EdgeMode"
+        },
+        "name": {
+          "description": "Needed only when this node has two edges to the same target, to tell them apart.",
+          "$ref": "#/$defs/Id"
+        },
+        "label": {
+          "description": "Short text shown on the arrow.",
+          "type": "string"
+        },
+        "description": {
+          "type": "string"
+        },
+        "topic": {
+          "description": "Queue, topic, bucket or table name.",
+          "type": "string"
+        },
+        "calls": {
+          "description": "Endpoint ids on the target node that this node calls (for example the frontend's API calls).",
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/EndpointId"
+          }
+        },
+        "budget": {
+          "$ref": "#/$defs/Budget"
+        },
+        "evidence": {
+          "$ref": "#/$defs/Evidence"
+        },
+        "confidence": {
+          "$ref": "#/$defs/Confidence"
+        }
+      },
+      "required": [
+        "to",
+        "protocol"
+      ],
+      "additionalProperties": false,
+      "description": "An arrow on the map: this node uses another node."
+    },
+    "Protocol": {
+      "type": "string",
+      "enum": [
+        "http",
+        "graphql",
+        "grpc",
+        "websocket",
+        "sse",
+        "sql",
+        "redis",
+        "mongodb",
+        "amqp",
+        "kafka",
+        "nats",
+        "sqs",
+        "s3",
+        "smtp",
+        "event",
+        "file",
+        "tcp"
+      ],
+      "description": "How the two nodes talk: http, graphql, grpc, websocket, sse, sql, redis, mongodb, amqp, kafka, nats, sqs, s3, smtp, event, file or tcp."
+    },
+    "EdgeMode": {
+      "type": "string",
+      "enum": [
+        "call",
+        "publish",
+        "subscribe",
+        "read",
+        "write",
+        "readwrite"
+      ],
+      "description": "What the source does with the target: call it (request/response), publish to it, subscribe to it, read, write, or both. A subscribe edge is drawn from the queue to the consumer, so data reads left to right."
+    },
+    "Environment": {
+      "type": "object",
+      "properties": {
+        "kind": {
+          "$ref": "#/$defs/EnvironmentKind"
+        },
+        "label": {
+          "type": "string"
+        },
+        "description": {
+          "type": "string"
+        },
+        "default": {
+          "description": "Select this environment when the UI opens.",
+          "type": "boolean"
+        },
+        "urls": {
+          "description": "Base URL of each HTTP node in this environment, by node id.",
+          "examples": [
+            {
+              "web": "http://127.0.0.1:5173",
+              "api": "http://127.0.0.1:8000"
+            }
+          ],
+          "type": "object",
+          "propertyNames": {
+            "$ref": "#/$defs/Id"
+          },
+          "additionalProperties": {
+            "type": "string",
+            "minLength": 1
+          }
+        },
+        "connections": {
+          "description": "Connection URL of each datastore, by node id. Use placeholders for passwords: ${env:DATABASE_URL}.",
+          "examples": [
+            {
+              "db": "${env:DATABASE_URL}",
+              "cache": "redis://127.0.0.1:6379"
+            }
+          ],
+          "type": "object",
+          "propertyNames": {
+            "$ref": "#/$defs/Id"
+          },
+          "additionalProperties": {
+            "type": "string",
+            "minLength": 1
+          }
+        },
+        "dotenv": {
+          "description": ".env files to read ${env:…} values from, relative to the manifest.",
+          "type": "array",
+          "items": {
+            "type": "string",
+            "minLength": 1
+          }
+        },
+        "vars": {
+          "description": "Plain values usable as ${vars.name}. Never put secrets here.",
+          "type": "object",
+          "propertyNames": {
+            "$ref": "#/$defs/VariableName"
+          },
+          "additionalProperties": {
+            "$ref": "#/$defs/Scalar"
+          }
+        },
+        "auth": {
+          "description": "Auth profiles that replace the top-level ones in this environment.",
+          "type": "object",
+          "propertyNames": {
+            "$ref": "#/$defs/Id"
+          },
+          "additionalProperties": {
+            "$ref": "#/$defs/AuthProfile"
+          }
+        },
+        "hosts": {
+          "description": "Extra host names calls may go to, beyond those in urls and connections.",
+          "type": "array",
+          "items": {
+            "type": "string",
+            "minLength": 1
+          }
+        },
+        "readOnly": {
+          "description": "Only allow calls that cannot change data (GET, HEAD, OPTIONS and endpoints marked safe).",
+          "type": "boolean"
+        },
+        "locked": {
+          "description": "Block every call until someone unlocks the environment by typing its name.",
+          "type": "boolean"
+        },
+        "confirm": {
+          "$ref": "#/$defs/ConfirmMode"
+        },
+        "limits": {
+          "description": "Caps for load tests in this environment.",
+          "type": "object",
+          "properties": {
+            "rps": {
+              "type": "number",
+              "exclusiveMinimum": 0
+            },
+            "concurrency": {
+              "type": "integer",
+              "exclusiveMinimum": 0,
+              "maximum": 9007199254740991
+            },
+            "duration": {
+              "$ref": "#/$defs/Duration"
+            }
+          },
+          "additionalProperties": false
+        },
+        "allowLoad": {
+          "description": "Allow load tests here. By default only environments on this machine or a private network allow them.",
+          "type": "boolean"
+        },
+        "propagateTrace": {
+          "description": "Send a W3C traceparent header so live mode can link real spans to each test step.",
+          "type": "boolean"
+        },
+        "tls": {
+          "type": "object",
+          "properties": {
+            "insecure": {
+              "description": "Accept self-signed certificates.",
+              "type": "boolean"
+            },
+            "ca": {
+              "description": "Path to an extra CA certificate.",
+              "type": "string"
+            }
+          },
+          "additionalProperties": false
+        }
+      },
+      "additionalProperties": false,
+      "description": "Where the system runs: its URLs, connections, secrets and safety rules."
+    },
+    "EnvironmentKind": {
+      "type": "string",
+      "enum": [
+        "local",
+        "development",
+        "test",
+        "staging",
+        "production",
+        "other"
+      ],
+      "description": "What this environment is. \"production\" is locked and read-only unless you say otherwise."
+    },
+    "AuthProfile": {
+      "oneOf": [
+        {
+          "$ref": "#/$defs/BearerAuth"
+        },
+        {
+          "$ref": "#/$defs/ApiKeyAuth"
+        },
+        {
+          "$ref": "#/$defs/BasicAuth"
+        },
+        {
+          "$ref": "#/$defs/CookieAuth"
+        },
+        {
+          "$ref": "#/$defs/OAuth2Auth"
+        },
+        {
+          "$ref": "#/$defs/LoginAuth"
+        }
+      ],
+      "description": "How to authenticate calls that need it."
+    },
+    "BearerAuth": {
+      "type": "object",
+      "properties": {
+        "type": {
+          "type": "string",
+          "const": "bearer"
+        },
+        "token": {
+          "type": "string",
+          "minLength": 1,
+          "description": "The token. Use a placeholder such as ${env:NAME}; never paste the real value."
+        },
+        "description": {
+          "description": "What this profile is for.",
+          "type": "string"
+        }
+      },
+      "required": [
+        "type",
+        "token"
+      ],
+      "additionalProperties": false,
+      "description": "Sends \"Authorization: Bearer <token>\"."
+    },
+    "ApiKeyAuth": {
+      "type": "object",
+      "properties": {
+        "type": {
+          "type": "string",
+          "const": "apiKey"
+        },
+        "in": {
+          "type": "string",
+          "enum": [
+            "header",
+            "query",
+            "cookie"
+          ]
+        },
+        "name": {
+          "type": "string",
+          "minLength": 1,
+          "description": "Header, query parameter or cookie name."
+        },
+        "value": {
+          "type": "string",
+          "minLength": 1,
+          "description": "The key. Use a placeholder such as ${env:NAME}; never paste the real value."
+        },
+        "description": {
+          "description": "What this profile is for.",
+          "type": "string"
+        }
+      },
+      "required": [
+        "type",
+        "in",
+        "name",
+        "value"
+      ],
+      "additionalProperties": false,
+      "description": "Sends an API key in a header, query parameter or cookie."
+    },
+    "BasicAuth": {
+      "type": "object",
+      "properties": {
+        "type": {
+          "type": "string",
+          "const": "basic"
+        },
+        "username": {
+          "type": "string",
+          "minLength": 1
+        },
+        "password": {
+          "type": "string",
+          "minLength": 1,
+          "description": "The password. Use a placeholder such as ${env:NAME}; never paste the real value."
+        },
+        "description": {
+          "description": "What this profile is for.",
+          "type": "string"
+        }
+      },
+      "required": [
+        "type",
+        "username",
+        "password"
+      ],
+      "additionalProperties": false,
+      "description": "HTTP basic authentication."
+    },
+    "CookieAuth": {
+      "type": "object",
+      "properties": {
+        "type": {
+          "type": "string",
+          "const": "cookie"
+        },
+        "name": {
+          "type": "string",
+          "minLength": 1
+        },
+        "value": {
+          "type": "string",
+          "minLength": 1,
+          "description": "The cookie value. Use a placeholder such as ${env:NAME}; never paste the real value."
+        },
+        "description": {
+          "description": "What this profile is for.",
+          "type": "string"
+        }
+      },
+      "required": [
+        "type",
+        "name",
+        "value"
+      ],
+      "additionalProperties": false,
+      "description": "Sends a fixed cookie."
+    },
+    "OAuth2Auth": {
+      "type": "object",
+      "properties": {
+        "type": {
+          "type": "string",
+          "const": "oauth2"
+        },
+        "grant": {
+          "type": "string",
+          "const": "client_credentials"
+        },
+        "tokenUrl": {
+          "type": "string",
+          "minLength": 1
+        },
+        "clientId": {
+          "type": "string",
+          "minLength": 1
+        },
+        "clientSecret": {
+          "type": "string",
+          "minLength": 1,
+          "description": "The client secret. Use a placeholder such as ${env:NAME}; never paste the real value."
+        },
+        "scope": {
+          "type": "string"
+        },
+        "audience": {
+          "type": "string"
+        },
+        "cacheFor": {
+          "description": "Reuse the token this long (default: its expiry).",
+          "$ref": "#/$defs/Duration"
+        },
+        "description": {
+          "description": "What this profile is for.",
+          "type": "string"
+        }
+      },
+      "required": [
+        "type",
+        "tokenUrl",
+        "clientId",
+        "clientSecret"
+      ],
+      "additionalProperties": false,
+      "description": "OAuth 2 client credentials: fetches a token, then sends it as a bearer token."
+    },
+    "LoginAuth": {
+      "type": "object",
+      "properties": {
+        "type": {
+          "type": "string",
+          "const": "login"
+        },
+        "steps": {
+          "minItems": 1,
+          "maxItems": 3,
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/LoginStep"
+          },
+          "description": "One to three requests, for example sign in, then send a 2FA code. Values extracted by a step can be used by later steps as ${name}."
+        },
+        "apply": {
+          "anyOf": [
+            {
+              "type": "object",
+              "properties": {
+                "header": {
+                  "type": "string",
+                  "minLength": 1
+                },
+                "value": {
+                  "type": "string",
+                  "minLength": 1,
+                  "description": "For example \"Bearer ${token}\"."
+                }
+              },
+              "required": [
+                "header",
+                "value"
+              ],
+              "additionalProperties": false
+            },
+            {
+              "type": "object",
+              "properties": {
+                "cookieJar": {
+                  "type": "boolean",
+                  "const": true
+                }
+              },
+              "required": [
+                "cookieJar"
+              ],
+              "additionalProperties": false
+            }
+          ],
+          "description": "How the session is sent afterwards: a header built from extracted values, or the cookies the login set."
+        },
+        "cacheFor": {
+          "description": "Reuse the session this long before logging in again.",
+          "$ref": "#/$defs/Duration"
+        },
+        "refreshOn": {
+          "description": "Log in again when a call returns one of these statuses, for example [401].",
+          "type": "array",
+          "items": {
+            "type": "integer",
+            "minimum": 100,
+            "maximum": 599
+          }
+        },
+        "description": {
+          "description": "What this profile is for.",
+          "type": "string"
+        }
+      },
+      "required": [
+        "type",
+        "steps",
+        "apply"
+      ],
+      "additionalProperties": false,
+      "description": "Logs in by calling your own endpoints, then reuses the session."
+    },
+    "LoginStep": {
+      "type": "object",
+      "properties": {
+        "call": {
+          "$ref": "#/$defs/EndpointRef"
+        },
+        "params": {
+          "type": "object",
+          "propertyNames": {
+            "type": "string"
+          },
+          "additionalProperties": {
+            "$ref": "#/$defs/Scalar"
+          }
+        },
+        "query": {
+          "type": "object",
+          "propertyNames": {
+            "type": "string"
+          },
+          "additionalProperties": {
+            "anyOf": [
+              {
+                "$ref": "#/$defs/Scalar"
+              },
+              {
+                "type": "array",
+                "items": {
+                  "$ref": "#/$defs/Scalar"
+                }
+              }
+            ]
+          }
+        },
+        "headers": {
+          "type": "object",
+          "propertyNames": {
+            "type": "string"
+          },
+          "additionalProperties": {
+            "type": "string"
+          }
+        },
+        "body": {},
+        "extract": {
+          "$ref": "#/$defs/Extract"
+        },
+        "expect": {
+          "$ref": "#/$defs/Expect"
+        },
+        "waitForFresh": {
+          "description": "For one-time codes (TOTP): wait for the next 30-second window if the current code was already used, because servers reject a code twice.",
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "call"
+      ],
+      "additionalProperties": false,
+      "description": "One request of a login flow."
+    },
+    "EndpointRef": {
+      "type": "string",
+      "pattern": "^[a-z][a-z0-9_-]{0,62}(?:\\.[a-z][a-z0-9_.-]{0,126}|:(?:GET|POST|PUT|PATCH|DELETE|HEAD|OPTIONS) \\/\\S*)$",
+      "description": "Points at an endpoint: \"node.endpointId\" (api.auth.login) or \"node:METHOD /path\" (api:GET /orders/{id}).",
+      "examples": [
+        "api.auth.login",
+        "api:GET /orders/{id}"
+      ]
+    },
+    "Extract": {
+      "type": "object",
+      "propertyNames": {
+        "$ref": "#/$defs/VariableName"
+      },
+      "additionalProperties": {
+        "$ref": "#/$defs/ExtractSource"
+      },
+      "description": "Values to save from the response, by variable name.",
+      "examples": [
+        {
+          "token": "$.access_token",
+          "orderId": "$.id"
+        }
+      ]
+    },
+    "ExtractSource": {
+      "type": "string",
+      "pattern": "^(?:\\$.*|header:[A-Za-z0-9!#$%&'*+.^_`|~-]+|cookie:[^\\s;=]+|status)$",
+      "description": "Where to read a value from: a JSON path ($.token), a response header (header:location), a cookie (cookie:session) or the status code (status).",
+      "examples": [
+        "$.access_token",
+        "header:location",
+        "cookie:session",
+        "status"
+      ]
+    },
+    "Expect": {
+      "type": "object",
+      "properties": {
+        "status": {
+          "$ref": "#/$defs/StatusMatcher"
+        },
+        "headers": {
+          "description": "Checks on response headers (names are case-insensitive).",
+          "type": "object",
+          "propertyNames": {
+            "type": "string"
+          },
+          "additionalProperties": {
+            "$ref": "#/$defs/Matcher"
+          }
+        },
+        "body": {
+          "description": "Checks on the JSON body, by path.",
+          "type": "object",
+          "propertyNames": {
+            "$ref": "#/$defs/JsonPath"
+          },
+          "additionalProperties": {
+            "$ref": "#/$defs/Matcher"
+          }
+        },
+        "latency": {
+          "$ref": "#/$defs/LatencyMatcher"
+        },
+        "schema": {
+          "$ref": "#/$defs/SchemaRef"
+        }
+      },
+      "additionalProperties": false,
+      "description": "What a successful response looks like."
+    },
+    "StatusMatcher": {
+      "anyOf": [
+        {
+          "type": "integer",
+          "minimum": 100,
+          "maximum": 599
+        },
+        {
+          "minItems": 1,
+          "type": "array",
+          "items": {
+            "type": "integer",
+            "minimum": 100,
+            "maximum": 599
+          }
+        },
+        {
+          "type": "string",
+          "pattern": "^[1-5]xx$"
+        }
+      ],
+      "description": "An exact status (201), a list ([200, 201]) or a class (\"2xx\")."
+    },
+    "Matcher": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/Scalar"
+        },
+        {
+          "$ref": "#/$defs/MatcherOps"
+        }
+      ],
+      "description": "A plain value (it must be equal), or an object of checks such as { gt: 0 }.",
+      "examples": [
+        200,
+        "paid",
+        {
+          "gt": 0
+        },
+        {
+          "type": "string",
+          "matches": "^ord_"
+        }
+      ]
+    },
+    "MatcherOps": {
+      "type": "object",
+      "properties": {
+        "eq": {
+          "description": "Equal to this value (deep equality)."
+        },
+        "ne": {
+          "description": "Not equal to this value."
+        },
+        "gt": {
+          "description": "Greater than.",
+          "type": "number"
+        },
+        "gte": {
+          "description": "Greater than or equal to.",
+          "type": "number"
+        },
+        "lt": {
+          "description": "Less than.",
+          "type": "number"
+        },
+        "lte": {
+          "description": "Less than or equal to.",
+          "type": "number"
+        },
+        "in": {
+          "description": "One of these values.",
+          "type": "array",
+          "items": {}
+        },
+        "contains": {
+          "description": "A string that contains this text, or an array that contains this value.",
+          "$ref": "#/$defs/Scalar"
+        },
+        "matches": {
+          "description": "A regular expression the text must match. Patterns with nested repetition are rejected for safety.",
+          "type": "string"
+        },
+        "exists": {
+          "description": "Whether the value must be present.",
+          "type": "boolean"
+        },
+        "type": {
+          "description": "The JSON type the value must have.",
+          "type": "string",
+          "enum": [
+            "string",
+            "number",
+            "boolean",
+            "object",
+            "array",
+            "null"
+          ]
+        },
+        "length": {
+          "description": "Exact length, or a comparison such as { gte: 1 }.",
+          "anyOf": [
+            {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 9007199254740991
+            },
+            {
+              "type": "object",
+              "properties": {
+                "gt": {
+                  "type": "number"
+                },
+                "gte": {
+                  "type": "number"
+                },
+                "lt": {
+                  "type": "number"
+                },
+                "lte": {
+                  "type": "number"
+                },
+                "eq": {
+                  "type": "number"
+                }
+              },
+              "additionalProperties": false
+            }
+          ]
+        },
+        "empty": {
+          "description": "Whether the string, array or object is empty.",
+          "type": "boolean"
+        }
+      },
+      "additionalProperties": false,
+      "description": "One or more checks a value must pass."
+    },
+    "JsonPath": {
+      "type": "string",
+      "pattern": "^\\$(?:\\.[A-Za-z_$][\\w$-]*|\\[\\d+\\]|\\[(?:\"(?:[^\"\\\\]|\\\\.)*\"|'(?:[^'\\\\]|\\\\.)*')\\])*$",
+      "description": "A path into a JSON body: \"$\" is the whole body, \".name\" picks a field, \"[0]\" picks an array item, [\"odd key\"] picks a field with any name.",
+      "examples": [
+        "$.token",
+        "$.items[0].id",
+        "$[\"content-type\"]"
+      ]
+    },
+    "LatencyMatcher": {
+      "type": "object",
+      "properties": {
+        "lt": {
+          "$ref": "#/$defs/Duration"
+        },
+        "lte": {
+          "$ref": "#/$defs/Duration"
+        },
+        "gt": {
+          "$ref": "#/$defs/Duration"
+        },
+        "gte": {
+          "$ref": "#/$defs/Duration"
+        }
+      },
+      "additionalProperties": false,
+      "description": "Limits on how long the call takes."
+    },
+    "ConfirmMode": {
+      "type": "string",
+      "enum": [
+        "none",
+        "mutating",
+        "all"
+      ],
+      "description": "Which calls ask for confirmation first: none, only calls that change data (mutating), or every call (all)."
+    },
+    "Flow": {
+      "type": "object",
+      "properties": {
+        "label": {
+          "type": "string"
+        },
+        "description": {
+          "type": "string"
+        },
+        "actor": {
+          "description": "The node where the journey starts, for example the web app.",
+          "$ref": "#/$defs/Id"
+        },
+        "budget": {
+          "description": "Use \"total\" for the whole flow.",
+          "$ref": "#/$defs/Budget"
+        },
+        "tags": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "minLength": 1
+          },
+          "description": "Free-form labels used for filtering and for selecting tests."
+        },
+        "steps": {
+          "minItems": 1,
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/FlowStep"
+          }
+        }
+      },
+      "required": [
+        "steps"
+      ],
+      "additionalProperties": false,
+      "description": "A journey through the system, step by step, for example \"a customer places an order\". Flows with at least one call can be run."
+    },
+    "FlowStep": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/CallStep"
+        },
+        {
+          "$ref": "#/$defs/HopStep"
+        },
+        {
+          "$ref": "#/$defs/WaitStep"
+        }
+      ],
+      "description": "One step of a flow: a call, a hop or a wait."
+    },
+    "CallStep": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "description": "Name the step so later steps can use its values as ${steps.<id>.<name>}.",
+          "$ref": "#/$defs/Id"
+        },
+        "call": {
+          "$ref": "#/$defs/EndpointRef"
+        },
+        "label": {
+          "type": "string"
+        },
+        "note": {
+          "type": "string"
+        },
+        "from": {
+          "description": "The node making the call (defaults to the flow actor).",
+          "$ref": "#/$defs/Id"
+        },
+        "auth": {
+          "description": "Auth profile for this call, or \"none\".",
+          "$ref": "#/$defs/Id"
+        },
+        "params": {
+          "type": "object",
+          "propertyNames": {
+            "type": "string"
+          },
+          "additionalProperties": {
+            "$ref": "#/$defs/Scalar"
+          }
+        },
+        "query": {
+          "type": "object",
+          "propertyNames": {
+            "type": "string"
+          },
+          "additionalProperties": {
+            "anyOf": [
+              {
+                "$ref": "#/$defs/Scalar"
+              },
+              {
+                "type": "array",
+                "items": {
+                  "$ref": "#/$defs/Scalar"
+                }
+              }
+            ]
+          }
+        },
+        "headers": {
+          "type": "object",
+          "propertyNames": {
+            "type": "string"
+          },
+          "additionalProperties": {
+            "type": "string"
+          }
+        },
+        "body": {},
+        "extract": {
+          "$ref": "#/$defs/Extract"
+        },
+        "expect": {
+          "$ref": "#/$defs/Expect"
+        },
+        "until": {
+          "$ref": "#/$defs/Until"
+        }
+      },
+      "required": [
+        "call"
+      ],
+      "additionalProperties": false,
+      "description": "A step SystemScope runs: one call to an endpoint."
+    },
+    "Until": {
+      "type": "object",
+      "properties": {
+        "status": {
+          "$ref": "#/$defs/StatusMatcher"
+        },
+        "body": {
+          "type": "object",
+          "propertyNames": {
+            "$ref": "#/$defs/JsonPath"
+          },
+          "additionalProperties": {
+            "$ref": "#/$defs/Matcher"
+          }
+        },
+        "timeout": {
+          "description": "Give up after this long (default 15s).",
+          "$ref": "#/$defs/Duration"
+        },
+        "interval": {
+          "description": "Time between attempts (default 500ms).",
+          "$ref": "#/$defs/Duration"
+        }
+      },
+      "additionalProperties": false,
+      "description": "Repeat the call until the response matches, for results that appear later (for example a queued job finishing)."
+    },
+    "HopStep": {
+      "type": "object",
+      "properties": {
+        "hop": {
+          "description": "A step that happens inside the system, such as \"api -> queue\". Shown on the map; confirmed by live mode.",
+          "$ref": "#/$defs/EdgeRef"
+        },
+        "label": {
+          "type": "string"
+        },
+        "note": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "hop"
+      ],
+      "additionalProperties": false,
+      "description": "A descriptive step along a declared edge."
+    },
+    "EdgeRef": {
+      "type": "string",
+      "pattern": "^[a-z][a-z0-9_-]{0,62}\\s*->\\s*[a-z][a-z0-9_-]{0,62}(?:#[a-z][a-z0-9_-]{0,62})?$",
+      "description": "Points at an edge: \"from -> to\", with \"#name\" when two edges join the same nodes.",
+      "examples": [
+        "api -> db",
+        "api -> queue#events"
+      ]
+    },
+    "WaitStep": {
+      "type": "object",
+      "properties": {
+        "wait": {
+          "description": "How long to pause before the next step.",
+          "$ref": "#/$defs/Duration"
+        },
+        "note": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "wait"
+      ],
+      "additionalProperties": false,
+      "description": "A pause between steps."
+    },
+    "Test": {
+      "oneOf": [
+        {
+          "$ref": "#/$defs/HealthTest"
+        },
+        {
+          "$ref": "#/$defs/SmokeTest"
+        },
+        {
+          "$ref": "#/$defs/ContractTest"
+        },
+        {
+          "$ref": "#/$defs/LatencyTest"
+        },
+        {
+          "$ref": "#/$defs/FlowTest"
+        },
+        {
+          "$ref": "#/$defs/LoadTest"
+        }
+      ],
+      "description": "A check SystemScope can run: health, smoke, contract, latency, flow or load."
+    },
+    "HealthTest": {
+      "type": "object",
+      "properties": {
+        "type": {
+          "type": "string",
+          "const": "health"
+        },
+        "target": {
+          "description": "Nodes to check (default: every node with a health probe).",
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Id"
+            },
+            {
+              "minItems": 1,
+              "type": "array",
+              "items": {
+                "$ref": "#/$defs/Id"
+              }
+            }
+          ]
+        },
+        "label": {
+          "type": "string"
+        },
+        "description": {
+          "type": "string"
+        },
+        "env": {
+          "description": "Environments this test may run in (default: every unlocked environment).",
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/Id"
+          }
+        },
+        "tags": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "minLength": 1
+          },
+          "description": "Free-form labels used for filtering and for selecting tests."
+        },
+        "timeout": {
+          "description": "Give up on a single call after this long.",
+          "$ref": "#/$defs/Duration"
+        },
+        "retries": {
+          "description": "Retry a failed check up to this many times.",
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 5
+        },
+        "skip": {
+          "description": "Skip this test; a string gives the reason.",
+          "anyOf": [
+            {
+              "type": "boolean"
+            },
+            {
+              "type": "string",
+              "minLength": 1
+            }
+          ]
+        }
+      },
+      "required": [
+        "type"
+      ],
+      "additionalProperties": false,
+      "description": "Checks that nodes are up."
+    },
+    "SmokeTest": {
+      "type": "object",
+      "properties": {
+        "type": {
+          "type": "string",
+          "const": "smoke"
+        },
+        "target": {
+          "description": "Nodes whose endpoints to smoke-test (default: all).",
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Id"
+            },
+            {
+              "minItems": 1,
+              "type": "array",
+              "items": {
+                "$ref": "#/$defs/Id"
+              }
+            }
+          ]
+        },
+        "calls": {
+          "description": "Endpoints to call. Without this, every GET endpoint that needs no parameters is called.",
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/EndpointRef"
+          }
+        },
+        "expect": {
+          "description": "What every call must return (default: a 2xx status).",
+          "$ref": "#/$defs/Expect"
+        },
+        "label": {
+          "type": "string"
+        },
+        "description": {
+          "type": "string"
+        },
+        "env": {
+          "description": "Environments this test may run in (default: every unlocked environment).",
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/Id"
+          }
+        },
+        "tags": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "minLength": 1
+          },
+          "description": "Free-form labels used for filtering and for selecting tests."
+        },
+        "timeout": {
+          "description": "Give up on a single call after this long.",
+          "$ref": "#/$defs/Duration"
+        },
+        "retries": {
+          "description": "Retry a failed check up to this many times.",
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 5
+        },
+        "skip": {
+          "description": "Skip this test; a string gives the reason.",
+          "anyOf": [
+            {
+              "type": "boolean"
+            },
+            {
+              "type": "string",
+              "minLength": 1
+            }
+          ]
+        }
+      },
+      "required": [
+        "type"
+      ],
+      "additionalProperties": false,
+      "description": "Calls endpoints once to prove they answer."
+    },
+    "ContractTest": {
+      "type": "object",
+      "properties": {
+        "type": {
+          "type": "string",
+          "const": "contract"
+        },
+        "target": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/EndpointRef"
+            },
+            {
+              "minItems": 1,
+              "type": "array",
+              "items": {
+                "$ref": "#/$defs/EndpointRef"
+              }
+            }
+          ]
+        },
+        "auth": {
+          "description": "Auth profile, or \"none\".",
+          "$ref": "#/$defs/Id"
+        },
+        "params": {
+          "type": "object",
+          "propertyNames": {
+            "type": "string"
+          },
+          "additionalProperties": {
+            "$ref": "#/$defs/Scalar"
+          }
+        },
+        "query": {
+          "type": "object",
+          "propertyNames": {
+            "type": "string"
+          },
+          "additionalProperties": {
+            "anyOf": [
+              {
+                "$ref": "#/$defs/Scalar"
+              },
+              {
+                "type": "array",
+                "items": {
+                  "$ref": "#/$defs/Scalar"
+                }
+              }
+            ]
+          }
+        },
+        "headers": {
+          "type": "object",
+          "propertyNames": {
+            "type": "string"
+          },
+          "additionalProperties": {
+            "type": "string"
+          }
+        },
+        "body": {},
+        "label": {
+          "type": "string"
+        },
+        "description": {
+          "type": "string"
+        },
+        "env": {
+          "description": "Environments this test may run in (default: every unlocked environment).",
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/Id"
+          }
+        },
+        "tags": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "minLength": 1
+          },
+          "description": "Free-form labels used for filtering and for selecting tests."
+        },
+        "timeout": {
+          "description": "Give up on a single call after this long.",
+          "$ref": "#/$defs/Duration"
+        },
+        "retries": {
+          "description": "Retry a failed check up to this many times.",
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 5
+        },
+        "skip": {
+          "description": "Skip this test; a string gives the reason.",
+          "anyOf": [
+            {
+              "type": "boolean"
+            },
+            {
+              "type": "string",
+              "minLength": 1
+            }
+          ]
+        }
+      },
+      "required": [
+        "type",
+        "target"
+      ],
+      "additionalProperties": false,
+      "description": "Checks that responses match the declared response schema."
+    },
+    "LatencyTest": {
+      "type": "object",
+      "properties": {
+        "type": {
+          "type": "string",
+          "const": "latency"
+        },
+        "target": {
+          "$ref": "#/$defs/EndpointRef"
+        },
+        "auth": {
+          "description": "Auth profile, or \"none\".",
+          "$ref": "#/$defs/Id"
+        },
+        "params": {
+          "type": "object",
+          "propertyNames": {
+            "type": "string"
+          },
+          "additionalProperties": {
+            "$ref": "#/$defs/Scalar"
+          }
+        },
+        "query": {
+          "type": "object",
+          "propertyNames": {
+            "type": "string"
+          },
+          "additionalProperties": {
+            "anyOf": [
+              {
+                "$ref": "#/$defs/Scalar"
+              },
+              {
+                "type": "array",
+                "items": {
+                  "$ref": "#/$defs/Scalar"
+                }
+              }
+            ]
+          }
+        },
+        "headers": {
+          "type": "object",
+          "propertyNames": {
+            "type": "string"
+          },
+          "additionalProperties": {
+            "type": "string"
+          }
+        },
+        "body": {},
+        "samples": {
+          "description": "Calls to time (default 20).",
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 10000
+        },
+        "warmup": {
+          "description": "Untimed calls first (default 2).",
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 1000
+        },
+        "concurrency": {
+          "description": "Calls in flight at once (default 1).",
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 64
+        },
+        "thresholds": {
+          "description": "Limits to pass; defaults to the endpoint budget.",
+          "$ref": "#/$defs/Budget"
+        },
+        "label": {
+          "type": "string"
+        },
+        "description": {
+          "type": "string"
+        },
+        "env": {
+          "description": "Environments this test may run in (default: every unlocked environment).",
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/Id"
+          }
+        },
+        "tags": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "minLength": 1
+          },
+          "description": "Free-form labels used for filtering and for selecting tests."
+        },
+        "timeout": {
+          "description": "Give up on a single call after this long.",
+          "$ref": "#/$defs/Duration"
+        },
+        "retries": {
+          "description": "Retry a failed check up to this many times.",
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 5
+        },
+        "skip": {
+          "description": "Skip this test; a string gives the reason.",
+          "anyOf": [
+            {
+              "type": "boolean"
+            },
+            {
+              "type": "string",
+              "minLength": 1
+            }
+          ]
+        }
+      },
+      "required": [
+        "type",
+        "target"
+      ],
+      "additionalProperties": false,
+      "description": "Times an endpoint and compares p50/p95/p99 with its budget."
+    },
+    "FlowTest": {
+      "type": "object",
+      "properties": {
+        "type": {
+          "type": "string",
+          "const": "flow"
+        },
+        "flow": {
+          "$ref": "#/$defs/Id"
+        },
+        "thresholds": {
+          "$ref": "#/$defs/Budget"
+        },
+        "label": {
+          "type": "string"
+        },
+        "description": {
+          "type": "string"
+        },
+        "env": {
+          "description": "Environments this test may run in (default: every unlocked environment).",
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/Id"
+          }
+        },
+        "tags": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "minLength": 1
+          },
+          "description": "Free-form labels used for filtering and for selecting tests."
+        },
+        "timeout": {
+          "description": "Give up on a single call after this long.",
+          "$ref": "#/$defs/Duration"
+        },
+        "retries": {
+          "description": "Retry a failed check up to this many times.",
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 5
+        },
+        "skip": {
+          "description": "Skip this test; a string gives the reason.",
+          "anyOf": [
+            {
+              "type": "boolean"
+            },
+            {
+              "type": "string",
+              "minLength": 1
+            }
+          ]
+        }
+      },
+      "required": [
+        "type",
+        "flow"
+      ],
+      "additionalProperties": false,
+      "description": "Runs a flow from start to end and checks every step."
+    },
+    "LoadTest": {
+      "type": "object",
+      "properties": {
+        "type": {
+          "type": "string",
+          "const": "load"
+        },
+        "target": {
+          "$ref": "#/$defs/EndpointRef"
+        },
+        "flow": {
+          "$ref": "#/$defs/Id"
+        },
+        "auth": {
+          "description": "Auth profile, or \"none\".",
+          "$ref": "#/$defs/Id"
+        },
+        "params": {
+          "type": "object",
+          "propertyNames": {
+            "type": "string"
+          },
+          "additionalProperties": {
+            "$ref": "#/$defs/Scalar"
+          }
+        },
+        "query": {
+          "type": "object",
+          "propertyNames": {
+            "type": "string"
+          },
+          "additionalProperties": {
+            "anyOf": [
+              {
+                "$ref": "#/$defs/Scalar"
+              },
+              {
+                "type": "array",
+                "items": {
+                  "$ref": "#/$defs/Scalar"
+                }
+              }
+            ]
+          }
+        },
+        "headers": {
+          "type": "object",
+          "propertyNames": {
+            "type": "string"
+          },
+          "additionalProperties": {
+            "type": "string"
+          }
+        },
+        "body": {},
+        "profile": {
+          "$ref": "#/$defs/LoadProfile"
+        },
+        "thresholds": {
+          "$ref": "#/$defs/Budget"
+        },
+        "label": {
+          "type": "string"
+        },
+        "description": {
+          "type": "string"
+        },
+        "env": {
+          "description": "Environments this test may run in (default: every unlocked environment).",
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/Id"
+          }
+        },
+        "tags": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "minLength": 1
+          },
+          "description": "Free-form labels used for filtering and for selecting tests."
+        },
+        "timeout": {
+          "description": "Give up on a single call after this long.",
+          "$ref": "#/$defs/Duration"
+        },
+        "retries": {
+          "description": "Retry a failed check up to this many times.",
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 5
+        },
+        "skip": {
+          "description": "Skip this test; a string gives the reason.",
+          "anyOf": [
+            {
+              "type": "boolean"
+            },
+            {
+              "type": "string",
+              "minLength": 1
+            }
+          ]
+        }
+      },
+      "required": [
+        "type",
+        "profile"
+      ],
+      "additionalProperties": false,
+      "description": "Applies load to an endpoint or a flow and checks the results."
+    },
+    "LoadProfile": {
+      "type": "object",
+      "properties": {
+        "vus": {
+          "description": "Virtual users looping at once (closed model).",
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 9007199254740991
+        },
+        "rps": {
+          "description": "Requests started per second (open model).",
+          "type": "number",
+          "exclusiveMinimum": 0
+        },
+        "duration": {
+          "$ref": "#/$defs/Duration"
+        },
+        "rampUp": {
+          "description": "Time to grow from zero to full load.",
+          "$ref": "#/$defs/Duration"
+        },
+        "maxVus": {
+          "description": "For rps: the most calls allowed in flight at once.",
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 9007199254740991
+        }
+      },
+      "required": [
+        "duration"
+      ],
+      "additionalProperties": false,
+      "description": "How much load to apply, and for how long."
+    },
+    "Issue": {
+      "type": "object",
+      "properties": {
+        "title": {
+          "type": "string",
+          "minLength": 1,
+          "description": "One line naming the risk or problem."
+        },
+        "severity": {
+          "$ref": "#/$defs/Severity"
+        },
+        "status": {
+          "description": "Defaults to open.",
+          "$ref": "#/$defs/IssueStatus"
+        },
+        "kind": {
+          "description": "A category such as security, performance, reliability or cost.",
+          "type": "string"
+        },
+        "summary": {
+          "description": "What is wrong and why it matters.",
+          "type": "string"
+        },
+        "evidence": {
+          "$ref": "#/$defs/Evidence"
+        },
+        "next": {
+          "description": "The next step to fix or reduce it.",
+          "type": "string"
+        },
+        "nodes": {
+          "minItems": 1,
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/Id"
+          },
+          "description": "Nodes this issue is pinned to on the map."
+        },
+        "endpoints": {
+          "description": "Endpoints it affects, as endpoint references (api.orders.get).",
+          "type": "array",
+          "items": {
+            "type": "string",
+            "minLength": 1
+          }
+        },
+        "verified": {
+          "description": "When it was last checked, as a date.",
+          "type": "string"
+        }
+      },
+      "required": [
+        "title",
+        "severity",
+        "nodes"
+      ],
+      "additionalProperties": false,
+      "description": "A known risk or problem, pinned to the nodes it affects so it shows on the map."
+    },
+    "Severity": {
+      "type": "string",
+      "enum": [
+        "critical",
+        "high",
+        "medium",
+        "low"
+      ]
+    },
+    "IssueStatus": {
+      "type": "string",
+      "enum": [
+        "open",
+        "mitigated",
+        "resolved"
+      ]
+    }
+  }
+}

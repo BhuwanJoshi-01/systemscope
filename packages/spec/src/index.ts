@@ -6,6 +6,7 @@
  * this package must never import Node built-ins.
  */
 
+export * from './json-schema.ts';
 export * from './schema/index.ts';
 export * from './units.ts';
 
