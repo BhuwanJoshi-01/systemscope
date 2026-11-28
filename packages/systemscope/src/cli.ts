@@ -1,6 +1,7 @@
 import { Command, CommanderError, Option } from 'commander';
 import { initCommand } from './cli/init.ts';
 import { stdoutOutput } from './cli/output.ts';
+import { schemaCommand } from './cli/schema.ts';
 import { validateCommand } from './cli/validate.ts';
 import { ExitCode } from './exit-codes.ts';
 import { VERSION } from './version.ts';
@@ -41,6 +42,15 @@ export function createProgram(setExit: (code: ExitCode) => void = () => {}): Com
     .option('--force', 'overwrite an existing systemscope.yaml')
     .action(async (dir: string | undefined, options) => {
       setExit(await initCommand(dir, options, stdoutOutput()));
+    });
+
+  program
+    .command('schema')
+    .description('print the manifest JSON Schema, or write it to a file for offline editors')
+    .option('-o, --out <file>', 'write the schema to this file instead of printing it')
+    .option('--fragment', 'the schema of included files instead of the root manifest')
+    .action(async (options) => {
+      setExit(await schemaCommand(options, stdoutOutput()));
     });
 
   return program;
