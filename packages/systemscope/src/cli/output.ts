@@ -1,4 +1,4 @@
-import { relative } from 'node:path';
+import { isAbsolute, relative, sep } from 'node:path';
 import { styleText } from 'node:util';
 import { countBySeverity, type Diagnostic, formatPath } from '@systemscope/spec';
 
@@ -46,6 +46,12 @@ export function formatText(diagnostics: readonly Diagnostic[], out: Output, cwd:
       );
   }
   return lines.length ? `${lines.join('\n')}\n` : '';
+}
+
+/** A path as people read it: relative inside the current folder, absolute outside it. */
+export function displayPath(cwd: string, file: string): string {
+  const rel = relative(cwd, file);
+  return rel && rel !== '..' && !rel.startsWith(`..${sep}`) && !isAbsolute(rel) ? rel : file;
 }
 
 /** Text for the message part of a GitHub Actions workflow command. */

@@ -1,5 +1,5 @@
 import { writeFile } from 'node:fs/promises';
-import { dirname, join, relative, resolve } from 'node:path';
+import { dirname, join, resolve } from 'node:path';
 import { hasErrors, type Manifest, type RunRecord, type TestRunRequest } from '@systemscope/spec';
 import { configDir, loadUserConfig } from '../config/user-config.ts';
 import { ExitCode } from '../exit-codes.ts';
@@ -7,7 +7,7 @@ import { loadManifest } from '../manifest/load.ts';
 import { CallService, type TrustDecider } from '../runner/calls.ts';
 import { EventHub } from '../runner/events.ts';
 import { TrustStore } from '../trust/store.ts';
-import { formatText, type Output, paint } from './output.ts';
+import { displayPath, formatText, type Output, paint } from './output.ts';
 import {
   exitCodeFor,
   formatGithubRuns,
@@ -172,7 +172,7 @@ export async function testCommand(
     out.write(`\n${formatSummary(runs, Date.now() - started, out)}`);
     if (options.junit !== undefined) {
       out.write(
-        `${paint(out, 'dim', `JUnit report: ${relative(cwd, resolve(cwd, options.junit))}`)}\n`,
+        `${paint(out, 'dim', `JUnit report: ${displayPath(cwd, resolve(cwd, options.junit))}`)}\n`,
       );
     }
     if (options.format === 'github') {

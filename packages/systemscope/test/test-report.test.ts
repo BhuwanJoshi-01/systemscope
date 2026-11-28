@@ -183,5 +183,9 @@ describe('GitHub annotations', () => {
         '::error title=gone::There is no test gone.\n',
     );
     expect(formatGithubRuns([runs[0] as RunRecord], '/repo')).toBe('');
+    const outside = () => ({ file: '/elsewhere/systemscope.yaml', line: 1, column: 1 });
+    expect(formatGithubRuns([runs[1] as RunRecord], '/repo', outside)).toContain(
+      'file=/elsewhere/systemscope.yaml,',
+    );
   });
 });
