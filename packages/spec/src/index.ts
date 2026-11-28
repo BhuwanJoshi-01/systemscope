@@ -6,6 +6,7 @@
  * this package must never import Node built-ins.
  */
 
+export * from './catalog.ts';
 export * from './diagnostics.ts';
 export * from './graph.ts';
 export * from './json-schema.ts';
