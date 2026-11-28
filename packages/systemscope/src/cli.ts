@@ -2,6 +2,7 @@ import { Command, CommanderError, Option } from 'commander';
 import { initCommand } from './cli/init.ts';
 import { stdoutOutput } from './cli/output.ts';
 import { schemaCommand } from './cli/schema.ts';
+import { serveCommand } from './cli/serve.ts';
 import { validateCommand } from './cli/validate.ts';
 import { ExitCode } from './exit-codes.ts';
 import { VERSION } from './version.ts';
@@ -42,6 +43,16 @@ export function createProgram(setExit: (code: ExitCode) => void = () => {}): Com
     .option('--force', 'overwrite an existing systemscope.yaml')
     .action(async (dir: string | undefined, options) => {
       setExit(await initCommand(dir, options, stdoutOutput()));
+    });
+
+  program
+    .command('serve')
+    .description('open the live map: runs a local server on 127.0.0.1 and the web UI')
+    .argument('[path]', 'manifest file or project folder (default: the current folder)')
+    .option('-p, --port <port>', 'port to listen on (default: 7357, or the next free one)')
+    .option('--no-open', 'do not open the browser')
+    .action(async (path: string | undefined, options) => {
+      setExit(await serveCommand(path, options, stdoutOutput()));
     });
 
   program
