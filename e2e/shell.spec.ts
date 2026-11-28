@@ -79,3 +79,18 @@ test('inspects a node: technology, speed, endpoints and connections', async ({ p
     .click({ position: { x: 20, y: 20 } });
   await expect(inspector).toContainText('In this manifest');
 });
+
+test('inspects an endpoint and an edge', async ({ page }) => {
+  const inspector = page.getByRole('complementary', { name: 'Inspector' });
+  await page.getByTestId('map').getByText('Shop API').click();
+  await inspector.getByRole('button', { name: /GET\s*\/orders\/\{id\}/ }).click();
+  await expect(inspector).toContainText('api.orders.get');
+  await expect(inspector).toContainText('read only');
+  await expect(inspector).toContainText('A customer places an order');
+  await inspector.getByRole('button', { name: 'Shop API' }).click();
+  await inspector.getByRole('button', { name: /uses\s*Postgres/ }).click();
+  await expect(inspector.getByRole('heading', { level: 2 })).toHaveText(
+    'Shop API reads and writes Postgres',
+  );
+  await page.screenshot({ path: 'test-results/inspector-edge.png' });
+});
