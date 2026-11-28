@@ -1,0 +1,50 @@
+{
+  "name": "systemscope",
+  "version": "0.0.0",
+  "description": "Map, visualize and test your software architecture: a live map of services, endpoints and data flow, with smoke, flow, latency and load tests.",
+  "license": "Apache-2.0",
+  "type": "module",
+  "homepage": "https://github.com/BhuwanJoshi-01/systemscope#readme",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/BhuwanJoshi-01/systemscope.git",
+    "directory": "packages/systemscope"
+  },
+  "bugs": "https://github.com/BhuwanJoshi-01/systemscope/issues",
+  "keywords": [
+    "architecture",
+    "visualization",
+    "api-testing",
+    "load-testing",
+    "smoke-testing",
+    "opentelemetry",
+    "developer-tools"
+  ],
+  "engines": {
+    "node": ">=22.19"
+  },
+  "bin": {
+    "systemscope": "./dist/bin.js"
+  },
+  "exports": {
+    ".": {
+      "development": "./src/index.ts",
+      "default": "./dist/index.js"
+    }
+  },
+  "files": [
+    "dist",
+    "README.md",
+    "LICENSE",
+    "NOTICE"
+  ],
+  "scripts": {
+    "typecheck": "tsc -p tsconfig.json"
+  },
+  "dependencies": {
+    "commander": "15.1.0"
+  },
+  "devDependencies": {
+    "@systemscope/spec": "workspace:*"
+  }
+}

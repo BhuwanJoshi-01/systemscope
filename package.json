@@ -15,7 +15,8 @@
     "format": "biome format --write .",
     "fix": "biome check --write .",
     "test": "vitest run --passWithNoTests",
-    "build": "pnpm -r --workspace-concurrency=1 --if-present build"
+    "build": "pnpm -r --workspace-concurrency=1 --if-present build",
+    "ss": "node --conditions=development --no-warnings=ExperimentalWarning packages/systemscope/src/bin.ts"
   },
   "devDependencies": {
     "@biomejs/biome": "2.6.9",
