@@ -154,3 +154,16 @@ test('lists issues by severity and links them to nodes', async ({ page }) => {
     page.getByRole('complementary', { name: 'Inspector' }).getByRole('heading', { level: 2 }),
   ).toHaveText('Redis');
 });
+
+test('settings explains environments and auth', async ({ page }) => {
+  await page
+    .getByRole('navigation', { name: 'Pages' })
+    .getByRole('link', { name: 'Settings' })
+    .click();
+  await expect(page.getByText('The manifest has no problems.')).toBeVisible();
+  await expect(
+    page.getByText('Locked: nothing runs until you unlock it by typing its name.'),
+  ).toBeVisible();
+  await expect(page.getByText('Signs in with api.auth.login.')).toBeVisible();
+  await page.screenshot({ path: 'test-results/settings.png' });
+});
