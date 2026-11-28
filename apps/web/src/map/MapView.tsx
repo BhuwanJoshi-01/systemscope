@@ -11,15 +11,24 @@ import {
 import { memo, useEffect, useMemo, useRef } from 'react';
 import { type Selection, useSelection } from '../state/selection.ts';
 import { useTheme } from '../state/theme.ts';
-import { NodeCard, type NodeIssues } from './NodeCard.tsx';
+import { NodeCard, type NodeIssues, useChipZoom } from './NodeCard.tsx';
 import { ProtocolEdge } from './ProtocolEdge.tsx';
 import { type GroupFlowNode, type MapFlowEdge, type MapFlowNode, toFlow } from './toFlow.ts';
 import { useLayout } from './useLayout.ts';
 
 const GroupFrame = memo(function GroupFrame({ data }: NodeProps<GroupFlowNode>) {
+  const chip = useChipZoom();
   return (
     <div className="h-full w-full rounded-xl border border-line bg-raised/40">
-      <div className="px-4 pt-2.5 text-xs font-medium text-text-2">{data.group.label}</div>
+      <div
+        className={
+          chip
+            ? 'truncate px-4 pt-1 text-[24px] font-semibold text-text-2'
+            : 'px-4 pt-2.5 text-xs font-medium text-text-2'
+        }
+      >
+        {data.group.label}
+      </div>
     </div>
   );
 });
