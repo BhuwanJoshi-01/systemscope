@@ -1,24 +1,46 @@
-import { Command, CommanderError } from 'commander';
+import { Command, CommanderError, Option } from 'commander';
+import { stdoutOutput } from './cli/output.ts';
+import { validateCommand } from './cli/validate.ts';
 import { ExitCode } from './exit-codes.ts';
 import { VERSION } from './version.ts';
 
 /** Builds the command-line program. Kept separate from bin.ts so tests can drive it. */
-export function createProgram(): Command {
+export function createProgram(setExit: (code: ExitCode) => void = () => {}): Command {
   const program = new Command('systemscope');
   program
     .description('Map, visualize and test your software architecture.')
     .version(VERSION, '-v, --version', 'print the SystemScope version')
     .helpOption('-h, --help', 'show help')
     .showSuggestionAfterError();
+
+  program
+    .command('validate')
+    .description('check a manifest and report every problem with its file and line')
+    .argument('[path]', 'manifest file or project folder (default: the current folder)')
+    .addOption(
+      new Option('--format <format>', 'output format')
+        .choices(['text', 'json', 'github'])
+        .default('text'),
+    )
+    .option('--json', 'same as --format json')
+    .option('--strict', 'exit with code 1 when there are warnings')
+    .action(async (path: string | undefined, options) => {
+      setExit(await validateCommand(path, options, stdoutOutput()));
+    });
+
   return program;
 }
 
 /** Runs the CLI and resolves to the exit code instead of exiting the process. */
 export async function run(argv: readonly string[]): Promise<ExitCode> {
-  const program = createProgram().exitOverride();
+  let code: ExitCode = ExitCode.Ok;
+  const program = createProgram((c) => {
+    code = c;
+  }).exitOverride();
+  for (const command of program.commands) command.exitOverride();
   try {
     await program.parseAsync([...argv]);
-    return ExitCode.Ok;
+    return code;
   } catch (error) {
     if (error instanceof CommanderError) {
       // --help and --version also end through exitOverride, with exit code 0.
