@@ -236,3 +236,37 @@ test('switches between dark and light and remembers the choice', async ({ page }
   await page.getByRole('radio', { name: 'Dark' }).check();
   await expect(html).toHaveAttribute('data-theme', 'dark');
 });
+
+test('jumps anywhere with the command palette', async ({ page }) => {
+  const palette = page.getByRole('dialog', { name: 'Command palette' });
+  const inspector = page.getByRole('complementary', { name: 'Inspector' });
+  await page
+    .getByRole('navigation', { name: 'Pages' })
+    .getByRole('link', { name: 'Stack' })
+    .click();
+  await page.keyboard.press('Control+k');
+  await expect(palette).toBeVisible();
+  await page.keyboard.type('post ord');
+  await expect(palette.getByRole('option').first()).toContainText('POST /orders');
+  await page.screenshot({ path: 'test-results/palette.png' });
+  await page.keyboard.press('Enter');
+  await expect(palette).toBeHidden();
+  await expect(page).toHaveURL(/\/$/);
+  await expect(inspector).toContainText('api.orders.create');
+  await expect(page.getByTestId('map').locator('.react-flow__node.selected')).toContainText(
+    'Shop API',
+  );
+
+  await page.getByRole('button', { name: 'Search' }).click();
+  await expect(palette).toBeVisible();
+  await page.keyboard.type('issues');
+  await page.keyboard.press('Enter');
+  await expect(page).toHaveURL(/\/issues$/);
+  await expect(palette).toBeHidden();
+
+  await page.keyboard.press('Control+k');
+  await page.keyboard.type('zzzz');
+  await expect(palette).toContainText('Nothing matches “zzzz”.');
+  await page.keyboard.press('Escape');
+  await expect(palette).toBeHidden();
+});

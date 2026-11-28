@@ -1,5 +1,6 @@
-import { Moon, Play, Sun } from 'lucide-react';
+import { Moon, Play, Search, Sun } from 'lucide-react';
 import type { ReactNode } from 'react';
+import { PALETTE_SHORTCUT, usePalette } from '../state/palette.ts';
 import { useTheme } from '../state/theme.ts';
 
 interface TopBarProps {
@@ -18,6 +19,7 @@ export function TopBar({ name, detail, status }: TopBarProps) {
         <span className="truncate text-[15px] font-semibold">{name}</span>
         {detail && <code className="truncate text-xs text-text-3">{detail}</code>}
       </div>
+      <SearchButton />
       <div className="ml-auto flex items-center gap-3">
         {status}
         <button
@@ -32,6 +34,23 @@ export function TopBar({ name, detail, status }: TopBarProps) {
         <ThemeToggle />
       </div>
     </header>
+  );
+}
+
+function SearchButton() {
+  const setOpen = usePalette((s) => s.setOpen);
+  return (
+    <button
+      type="button"
+      onClick={() => setOpen(true)}
+      aria-label="Search"
+      aria-keyshortcuts="Control+K Meta+K"
+      className="ml-4 hidden h-8 w-60 items-center gap-2 rounded-md border border-line bg-bg px-2.5 text-text-3 hover:border-line-strong hover:text-text-2 md:flex"
+    >
+      <Search size={14} aria-hidden />
+      <span className="flex-1 text-left">Search</span>
+      <kbd className="font-sans text-[11px]">{PALETTE_SHORTCUT}</kbd>
+    </button>
   );
 }
 
