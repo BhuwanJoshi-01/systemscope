@@ -12,7 +12,7 @@ import { ConfirmationStore, decide, UnlockStore } from '../guards/policy.ts';
 import { HttpError, type HttpRequest, type SendOptions } from '../http/client.ts';
 import { RequestBlockedError, type SentResponse, send } from '../http/send.ts';
 import type { EventLog, RunRecord, RunStatus, RunStore, StepRecord } from '../runs/store.ts';
-import { bodyPreview, redactRun } from '../runs/store.ts';
+import { bodyPreview, redactRun, redactStep } from '../runs/store.ts';
 import { ulid } from '../runs/ulid.ts';
 import { loadEnvironmentVariables } from '../secrets/environment-vars.ts';
 import type { Redactor } from '../secrets/redact.ts';
@@ -71,6 +71,10 @@ export interface CallEngineOptions {
 
 type Sender = (request: HttpRequest) => Promise<SentResponse>;
 
+/** Why an untrusted workspace makes no calls, the same for every way of calling. */
+export const UNTRUSTED_REASON =
+  'This workspace is not trusted yet, so it makes no calls. Trust it first; SystemScope shows which hosts and files it would use.';
+
 /** Runs one call through every guard: trust, policy, secrets, hosts, redirects, redaction. */
 export class CallEngine {
   readonly #o: CallEngineOptions;
@@ -100,8 +104,7 @@ export class CallEngine {
       return {
         kind: 'blocked',
         code: 'untrusted',
-        reason:
-          'This workspace is not trusted yet, so it makes no calls. Trust it first; SystemScope shows which hosts and files it would use.',
+        reason: UNTRUSTED_REASON,
       };
     }
 
@@ -279,6 +282,14 @@ export class CallEngine {
   /** Announces a run that is starting (redacted), for runs made of several steps. */
   startRun(run: RunRecord): void {
     this.#emit('run.started', run);
+  }
+
+  /** Announces a finished step of a run made of several steps, redacted. */
+  stepFinished(runId: string, step: StepRecord): void {
+    if (!this.#o.onEvent && !this.#o.log) return;
+    const data = { runId, step: redactStep(step, this.#o.redactor) };
+    this.#o.onEvent?.('step.finished', data);
+    void this.#o.log?.append({ type: 'step.finished', at: new Date().toISOString(), data });
   }
 
   /** Stores and announces a finished run; returns the redacted copy. */
