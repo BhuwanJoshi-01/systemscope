@@ -1,3 +1,4 @@
+import { readFile, writeFile } from 'node:fs/promises';
 import { expect, test } from '@playwright/test';
 import { E2E_TOKEN } from '../playwright.config.ts';
 
@@ -281,4 +282,24 @@ test('turns nodes into name-only chips when zoomed far out', async ({ page }) =>
   await page.screenshot({ path: 'test-results/chips.png' });
   await page.keyboard.press('f');
   await expect(map.locator('.node-card--chip')).toHaveCount(0);
+});
+
+test('redraws within a second when the manifest is saved', async ({ page }) => {
+  // The demo server runs on a temporary copy, so the test can edit the real file.
+  const { path } = (await (await page.request.get('/api/workspace')).json()) as { path: string };
+  const original = await readFile(path, 'utf8');
+  const map = page.getByTestId('map');
+  await expect(map.getByText('Shop API', { exact: true })).toBeVisible();
+  try {
+    await writeFile(path, original.replace('label: Shop API', 'label: Shop API v2'));
+    await expect(map.getByText('Shop API v2', { exact: true })).toBeVisible({ timeout: 1_000 });
+    // A broken save keeps the last good map and says what is wrong.
+    await writeFile(path, original.replace('label: Shop API', 'label: [Shop API'));
+    await expect(page.getByRole('alert')).toContainText('The manifest has', { timeout: 1_000 });
+    await expect(map.getByText('Shop API v2', { exact: true })).toBeVisible();
+  } finally {
+    await writeFile(path, original);
+  }
+  await expect(page.getByRole('alert')).toHaveCount(0);
+  await expect(map.getByText('Shop API', { exact: true })).toBeVisible();
 });
