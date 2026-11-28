@@ -1,5 +1,7 @@
 import { Hono } from 'hono';
 import { VERSION } from '../version.ts';
+import { registerCallRoutes } from './call-routes.ts';
+import type { CallService } from './calls.ts';
 import { EventHub } from './events.ts';
 import { loopbackOnly, securityHeaders } from './security.ts';
 import { createSessions, type Sessions, sameOriginWrites, sessionAuth } from './session.ts';
@@ -21,6 +23,8 @@ export interface RunnerContext {
   workspace?: Workspace;
   /** Folder of the built web UI; without it, pages explain how to build the UI. */
   uiDir?: string;
+  /** Trust, calls and runs; those API routes exist only with it. */
+  calls?: CallService;
 }
 
 /** Builds the runner's HTTP app. Kept free of I/O so tests can call it directly. */
@@ -44,14 +48,18 @@ export function createApp(ctx: RunnerContext): Hono {
     return c.json(ctx.workspace.payload());
   });
 
+  if (ctx.calls) registerCallRoutes(app, ctx.calls);
+
   // Everything that is not the API is the web UI.
   const ui = staticHandler(ctx.uiDir);
   app.get('*', (c, next) => (new URL(c.req.url).pathname.startsWith('/api/') ? next() : ui(c)));
 
   app.notFound((c) => c.json({ error: `Not found: ${new URL(c.req.url).pathname}` }, 404));
-  app.onError((error, c) => {
-    console.error(error);
-    return c.json({ error: 'Internal error in the SystemScope runner.' }, 500);
-  });
+  if (!ctx.calls) {
+    app.onError((error, c) => {
+      console.error(error);
+      return c.json({ error: 'Internal error in the SystemScope runner.' }, 500);
+    });
+  }
   return app;
 }
