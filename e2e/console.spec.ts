@@ -57,3 +57,22 @@ test('unlocks a locked environment when its name is typed', async ({ page }) => 
   // The demo's production address does not exist: the call is made, and the failure explained.
   await expect(answer(page).getByRole('alert')).toContainText('could not be found');
 });
+
+test('opens an endpoint in the console from the table and the inspector', async ({ page }) => {
+  await page
+    .getByRole('navigation', { name: 'Pages' })
+    .getByRole('link', { name: 'Endpoints' })
+    .click();
+  await page.getByRole('link', { name: 'Try: api.orders.create' }).click();
+  await expect(page).toHaveURL(/\/console\?endpoint=api\.orders\.create$/);
+  await expect(page.getByRole('combobox', { name: 'Endpoint' })).toHaveValue('api.orders.create');
+
+  await page.getByRole('navigation', { name: 'Pages' }).getByRole('link', { name: 'Map' }).click();
+  await page.getByTestId('map').getByText('Shop API', { exact: true }).click();
+  await page
+    .getByRole('complementary', { name: 'Inspector' })
+    .getByRole('button', { name: /GET\s*\/health/ })
+    .click();
+  await page.getByRole('link', { name: 'Try in the Console: api.health' }).click();
+  await expect(page.getByRole('combobox', { name: 'Endpoint' })).toHaveValue('api.health');
+});
