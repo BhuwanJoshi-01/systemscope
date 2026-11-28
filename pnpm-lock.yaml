@@ -23,6 +23,16 @@ importers:
 
   packages/spec: {}
 
+  packages/systemscope:
+    dependencies:
+      commander:
+        specifier: 15.1.0
+        version: 15.1.0
+    devDependencies:
+      '@systemscope/spec':
+        specifier: workspace:*
+        version: link:../spec
+
 packages:
 
   '@biomejs/biome@2.6.9':
@@ -354,6 +364,10 @@ packages:
   chai@6.3.0:
     resolution: {integrity: sha512-XWAtwJ6OHO+tj0EKCs0Y2UamnyOxseZWltU4x2U2wh8g4AigdjwvtUjvLP2tqkA/avxHEtzxNaqGq/YGNwckKg==}
     engines: {node: '>=18'}
+
+  commander@15.1.0:
+    resolution: {integrity: sha512-cgnQ88TRrWcC7pVq46RzJVRMktu3W2RcbnoidnfBsl1bmDCBwJS/udcIZpKoCrbAYYaCqsz1yZCVIgbIaU3ddQ==}
+    engines: {node: '>=22.12.0'}
 
   detect-libc@2.1.2:
     resolution: {integrity: sha512-Btj2BOOO83o3WyH59e8MgXsxEQVcarkUOpEYrubB0urwnN10yQ364rsiByU11nZlqWYZm05i/of7io4mzihBtQ==}
@@ -798,6 +812,8 @@ snapshots:
   assertion-error@2.0.1: {}
 
   chai@6.3.0: {}
+
+  commander@15.1.0: {}
 
   detect-libc@2.1.2: {}
 
