@@ -5,6 +5,7 @@ import {
   Network,
   Route,
   Settings,
+  SquareTerminal,
   TriangleAlert,
   Workflow,
 } from 'lucide-react';
@@ -13,6 +14,7 @@ import { PAGES, type PageId, useRoute } from '../router.ts';
 const ICONS: Record<PageId, LucideIcon> = {
   map: Network,
   endpoints: Route,
+  console: SquareTerminal,
   flows: Workflow,
   tests: FlaskConical,
   stack: Layers,
