@@ -1,37 +1,128 @@
+/* React Flow 13 ships its styles in @layer xyflow. Declaring the order first
+   keeps Tailwind utilities above them. */
+@layer theme, base, xyflow, components, utilities;
+
+@import "tailwindcss";
+@import "@xyflow/react/dist/style.css";
+@import "@fontsource-variable/recursive/mono.css";
+
+/* Design tokens. Dark is the default theme; light follows the same names. */
 :root {
+  color-scheme: dark;
   --bg: #0d0f14;
+  --canvas: #101319;
+  --panel: #151922;
+  --raised: #1b2029;
+  --line: #262c38;
+  --line-strong: #343c4c;
   --text: #e8eaf0;
-  --muted: #9aa3b5;
+  --text-2: #a6aec0;
+  --text-3: #6f7891;
   --accent: #7d8dff;
-  font-family: system-ui, -apple-system, "Segoe UI", sans-serif;
-  color-scheme: dark light;
+  --accent-text: #0d0f14;
+  --ok: #3ccf8d;
+  --err: #f6757a;
+  --warn: #f2ac40;
+  --info: #5fb2ff;
+  /* Map layers: where a node sits in the request path. */
+  --layer-client: #5fb2ff;
+  --layer-edge: #c58af9;
+  --layer-compute: #7d8dff;
+  --layer-data: #34c6c6;
+  --layer-external: #8792a7;
 }
 
-@media (prefers-color-scheme: light) {
-  :root {
-    --bg: #f6f7fb;
-    --text: #151922;
-    --muted: #5b6374;
-    --accent: #4f5fe8;
+:root[data-theme="light"] {
+  color-scheme: light;
+  --bg: #eef1f6;
+  --canvas: #f6f7fb;
+  --panel: #ffffff;
+  --raised: #f2f4f9;
+  --line: #dde2ec;
+  --line-strong: #c9d0de;
+  --text: #151922;
+  --text-2: #4b5468;
+  --text-3: #7b849a;
+  --accent: #4f5fe8;
+  --accent-text: #ffffff;
+  --ok: #12a26a;
+  --err: #d63a48;
+  --warn: #b97400;
+  --info: #1f7fd6;
+  --layer-client: #1f7fd6;
+  --layer-edge: #9a55d8;
+  --layer-compute: #4f5fe8;
+  --layer-data: #0d9494;
+  --layer-external: #69728a;
+}
+
+@theme inline {
+  --color-bg: var(--bg);
+  --color-canvas: var(--canvas);
+  --color-panel: var(--panel);
+  --color-raised: var(--raised);
+  --color-line: var(--line);
+  --color-line-strong: var(--line-strong);
+  --color-text: var(--text);
+  --color-text-2: var(--text-2);
+  --color-text-3: var(--text-3);
+  --color-accent: var(--accent);
+  --color-accent-text: var(--accent-text);
+  --color-ok: var(--ok);
+  --color-err: var(--err);
+  --color-warn: var(--warn);
+  --color-info: var(--info);
+  --font-sans: "Recursive Variable", ui-sans-serif, system-ui, sans-serif;
+  --font-mono: "Recursive Variable", ui-monospace, "SFMono-Regular", monospace;
+}
+
+@layer base {
+  html,
+  body,
+  #root {
+    height: 100%;
+  }
+
+  body {
+    margin: 0;
+    background: var(--bg);
+    color: var(--text);
+    font-family: var(--font-sans);
+    font-size: 13px;
+    line-height: 1.45;
+    /* Recursive: linear sans for the interface. */
+    font-variation-settings:
+      "MONO" 0,
+      "CASL" 0;
+    -webkit-font-smoothing: antialiased;
+  }
+
+  /* The same family's monospace style, only for real code: paths, ids, file:line. */
+  code,
+  kbd,
+  .font-mono {
+    font-family: var(--font-mono);
+    font-variation-settings:
+      "MONO" 1,
+      "CASL" 0;
+  }
+
+  :focus-visible {
+    outline: 2px solid var(--accent);
+    outline-offset: 2px;
+  }
+
+  ::selection {
+    background: color-mix(in srgb, var(--accent) 35%, transparent);
   }
 }
 
-body {
-  margin: 0;
-  background: var(--bg);
-  color: var(--text);
-}
-
-.placeholder {
-  max-width: 40rem;
-  margin: 20vh auto 0;
-  padding: 0 1rem;
-}
-
-.placeholder h1 {
-  color: var(--accent);
-}
-
-.placeholder p {
-  color: var(--muted);
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
 }
