@@ -1,11 +1,16 @@
+import type { ReactNode } from 'react';
 import { EmptyState } from './pages/EmptyState.tsx';
 import { type PageId, useRoute } from './router.ts';
 import { Shell } from './shell/Shell.tsx';
 
-const PLACEHOLDERS: Record<PageId, { title: string; body: string }> = {
+const PLACEHOLDERS: Record<PageId, { title: string; body: ReactNode }> = {
   map: {
     title: 'No map yet',
-    body: 'Start SystemScope with `systemscope serve` in your project to draw its map.',
+    body: (
+      <>
+        Run <code className="text-text">systemscope serve</code> in your project to draw its map.
+      </>
+    ),
   },
   endpoints: {
     title: 'No endpoints yet',
