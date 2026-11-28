@@ -6,7 +6,7 @@ import {
   techInfo,
   techName,
 } from '@systemscope/spec';
-import { Handle, type NodeProps, Position } from '@xyflow/react';
+import { Handle, type NodeProps, Position, useViewportStore } from '@xyflow/react';
 import {
   Boxes,
   Clock,
@@ -98,8 +98,14 @@ export function logoTech(tech: readonly string[]): string | undefined {
   return [...withLogo].sort((a, b) => rank(a) - rank(b))[0];
 }
 
+/** Below this zoom the details are too small to read, so nodes show only their names, larger. */
+export const CHIP_ZOOM = 0.45;
+
+/** True while the map is zoomed out far enough for name-only chips. Re-renders only on crossing. */
+export const useChipZoom = () => useViewportStore((s) => s.transform[2] < CHIP_ZOOM);
+
 /** The tech logo when we have one, else an icon for the node kind. */
-function NodeIcon({ node }: { node: GraphNode }) {
+function NodeIcon({ node, size = 16 }: { node: GraphNode; size?: number }) {
   const tech = logoTech(node.node.tech ?? []);
   if (tech) {
     const icon = TECH_ICONS[techInfo(tech)?.icon ?? ''];
@@ -107,8 +113,8 @@ function NodeIcon({ node }: { node: GraphNode }) {
       return (
         <svg
           viewBox="0 0 24 24"
-          width={16}
-          height={16}
+          width={size}
+          height={size}
           role="img"
           aria-label={icon.title}
           fill="currentColor"
@@ -119,7 +125,7 @@ function NodeIcon({ node }: { node: GraphNode }) {
     }
   }
   const Icon = KIND_ICONS[node.kind];
-  return <Icon size={16} strokeWidth={1.75} aria-hidden />;
+  return <Icon size={size} strokeWidth={1.75} aria-hidden />;
 }
 
 const SEVERITY_COLOR: Record<Severity, string> = {
@@ -137,14 +143,44 @@ export interface NodeIssues {
 /** A node on the map: shape for its kind, its logo, name, tech and what it exposes. */
 export const NodeCard = memo(function NodeCard({ data, selected }: NodeProps<SystemFlowNode>) {
   const { node, issues } = data;
+  const chip = useChipZoom();
   const silhouette = silhouetteOf(node.kind);
+  const style = { '--layer': `var(--layer-${node.layer})` } as React.CSSProperties;
+  if (chip) {
+    return (
+      <div
+        className={`node-card node-card--${silhouette} node-card--chip`}
+        data-selected={selected ? 'true' : undefined}
+        style={style}
+      >
+        <Handle type="target" position={Position.Left} className="node-handle" />
+        <div className="flex min-h-0 flex-1 items-center gap-2.5">
+          <span className="node-card__icon">
+            <NodeIcon node={node} size={22} />
+          </span>
+          <span className="line-clamp-2 min-w-0 flex-1 break-words text-[24px] font-semibold leading-[1.05]">
+            {node.label}
+          </span>
+          {issues && (
+            <span
+              role="img"
+              aria-label={`${issues.count} known issue${issues.count === 1 ? '' : 's'}`}
+              className="h-3 w-3 shrink-0 rounded-full"
+              style={{ background: SEVERITY_COLOR[issues.worst] }}
+            />
+          )}
+        </div>
+        <Handle type="source" position={Position.Right} className="node-handle" />
+      </div>
+    );
+  }
   const tech = (node.node.tech ?? []).slice(0, 3).map(techName).join(', ');
   const endpoints = node.endpointIds.length;
   return (
     <div
       className={`node-card node-card--${silhouette}`}
       data-selected={selected ? 'true' : undefined}
-      style={{ '--layer': `var(--layer-${node.layer})` } as React.CSSProperties}
+      style={style}
     >
       <Handle type="target" position={Position.Left} className="node-handle" />
       <div className="flex items-start gap-2.5">
