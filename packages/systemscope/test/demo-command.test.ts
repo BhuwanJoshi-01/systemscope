@@ -2,8 +2,10 @@ import { mkdir, mkdtemp, readdir, readFile, rm, writeFile } from 'node:fs/promis
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterAll, describe, expect, it } from 'vitest';
-import { prepareDemo, resolveDemoManifest, tidyDemo } from '../src/cli/demo.ts';
+import { DEMO_ENV_FILE, prepareDemo, resolveDemoManifest, tidyDemo } from '../src/cli/demo.ts';
 import { createProgram } from '../src/cli.ts';
+import { demoCredentials } from '../src/demo/mock-api.ts';
+import { startDemoServices } from '../src/demo/services.ts';
 
 const scratch = await mkdtemp(join(tmpdir(), 'ss-demo-test-'));
 afterAll(() => rm(scratch, { recursive: true, force: true }));
@@ -62,6 +64,45 @@ describe('tidyDemo', () => {
     const dir = await prepareDemo(source, scratch);
     await writeFile(join(dir, 'notes.md'), 'mine');
     expect(await tidyDemo(dir, source)).toBe(false);
+  });
+});
+
+describe('demo credentials', () => {
+  it("writes the run's credentials where the manifest reads them, and tidies them away", async () => {
+    const source = resolveDemoManifest({}) ?? '';
+    const credentials = demoCredentials();
+    const dir = await prepareDemo(source, scratch, credentials);
+    const env = await readFile(join(dir, DEMO_ENV_FILE), 'utf8');
+    expect(env).toContain(`DEMO_PASSWORD=${credentials.password}`);
+    expect(env).toContain(`DEMO_ADMIN_TOKEN=${credentials.adminToken}`);
+    expect(await readFile(source, 'utf8')).toContain(`dotenv: [${DEMO_ENV_FILE}]`);
+    expect(await tidyDemo(dir, source)).toBe(true);
+  });
+});
+
+describe('startDemoServices', () => {
+  it('starts every stand-in and reports busy ports instead of failing', async () => {
+    const first = await startDemoServices(demoCredentials(), {
+      api: 0,
+      search: 0,
+      web: 0,
+      admin: 0,
+    });
+    try {
+      expect(first.problems).toEqual([]);
+      const api = first.ports.api ?? 0;
+      expect((await fetch(`http://127.0.0.1:${api}/health`)).status).toBe(200);
+      const second = await startDemoServices(demoCredentials(), {
+        api,
+        search: 0,
+        web: 0,
+        admin: 0,
+      });
+      expect(second.problems).toEqual([`Port ${api} is in use, so the demo API will not answer.`]);
+      await second.close();
+    } finally {
+      await first.close();
+    }
   });
 });
 
