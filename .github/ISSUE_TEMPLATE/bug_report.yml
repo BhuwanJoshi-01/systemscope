@@ -1,0 +1,31 @@
+name: Bug report
+description: Something in SystemScope does not work as documented.
+labels: [bug]
+body:
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened?
+      description: What did you do, what did you expect, and what happened instead?
+    validations:
+      required: true
+  - type: textarea
+    id: repro
+    attributes:
+      label: Steps to reproduce
+      description: The smallest manifest or command that shows the problem. Remove secrets and private hostnames.
+      render: shell
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: SystemScope version
+      placeholder: output of `systemscope --version`
+    validations:
+      required: true
+  - type: input
+    id: env
+    attributes:
+      label: Node version and operating system
+      placeholder: e.g. Node 24.1, Ubuntu 26.04
