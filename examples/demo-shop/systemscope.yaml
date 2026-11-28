@@ -1,0 +1,306 @@
+# yaml-language-server: $schema=../../schema/systemscope.schema.json
+#
+# Demo Shop: a small, fictional online store used to demonstrate SystemScope.
+# `systemscope demo` starts mock versions of these services on 127.0.0.1, so
+# every test below runs with no setup.
+#
+# YAML tip: inside { … }, quote any value that contains , : { } or #.
+
+version: 1
+name: Demo Shop
+description: A fictional online store with a web shop, an admin app, an API, a background worker and their data stores.
+
+groups:
+  clients: { label: Clients, color: blue }
+  core: { label: Core services, color: purple }
+  data: { label: Data, color: cyan }
+  partners: { label: External partners, color: gray }
+
+nodes:
+  web:
+    kind: frontend
+    label: Web shop
+    group: clients
+    tech: [typescript, react, vite]
+    code: web
+    health: { path: / }
+    uses:
+      - to: api
+        protocol: http
+        calls: [auth.login, products.list, products.get, cart.add, orders.create, orders.get]
+        evidence: web/src/lib/api.ts:12
+        confidence: confirmed
+
+  admin:
+    kind: frontend
+    label: Admin app
+    group: clients
+    tech: [typescript, react]
+    code: admin
+    health: { path: / }
+    uses:
+      - { to: api, protocol: http, calls: [orders.list, products.list], confidence: confirmed }
+
+  mobile:
+    kind: mobile
+    label: Mobile app
+    group: clients
+    tech: [typescript, react-native]
+    code: mobile
+    uses:
+      - { to: api, protocol: http, calls: [auth.login, products.list, orders.create], confidence: inferred }
+
+  api:
+    kind: service
+    label: Shop API
+    group: core
+    tech: [typescript, node, express]
+    code: api
+    otel: { serviceName: shop-api }
+    health: { path: /health, budget: { p95: 50ms } }
+    budget: { p95: 250ms, errorRate: 1% }
+    endpoints:
+      health:
+        method: GET
+        path: /health
+        summary: Liveness check
+        auth: none
+        budget: { p95: 20ms }
+      auth.login:
+        method: POST
+        path: /auth/login
+        summary: Sign in with email and password
+        auth: none
+        safe: true
+        touches: [db, cache]
+        limits: { requests: 20, window: 60s }
+        body: { email: shopper@example.com, password: "${env:DEMO_PASSWORD}" }
+        response: { status: 200 }
+        budget: { p95: 300ms }
+        handler: api/src/routes/auth.ts:18
+      auth.me:
+        method: GET
+        path: /auth/me
+        summary: The signed-in user
+        auth: shopper
+        touches: [cache]
+      products.list:
+        method: GET
+        path: /products
+        summary: Product catalogue, cached
+        auth: none
+        touches: [cache, db]
+        query: { page: 1 }
+        budget: { p95: 80ms }
+        response:
+          status: 200
+          schema:
+            type: object
+            required: [items]
+            properties:
+              items: { type: array }
+      products.get:
+        method: GET
+        path: /products/{id}
+        summary: One product
+        auth: none
+        touches: [cache, db]
+        params: { id: "1" }
+        budget: { p95: 60ms }
+      products.search:
+        method: GET
+        path: /products/search
+        summary: Full-text search
+        auth: none
+        touches: [search]
+        query: { q: lamp }
+      cart.add:
+        method: POST
+        path: /cart/items
+        summary: Add an item to the cart
+        auth: shopper
+        touches: [cache]
+        body: { productId: 1, qty: 1 }
+      orders.create:
+        method: POST
+        path: /orders
+        summary: Place an order from the cart
+        auth: shopper
+        touches: [db, jobs]
+        response: { status: 201 }
+        budget: { p95: 400ms }
+      orders.get:
+        method: GET
+        path: /orders/{id}
+        summary: One order and its payment status
+        auth: shopper
+        touches: [db]
+        params: { id: "1" }
+        budget: { p95: 120ms }
+      orders.list:
+        method: GET
+        path: /orders
+        summary: Every order, for the admin app
+        auth: admin
+        touches: [db]
+    uses:
+      - { to: db, protocol: sql, label: "orders, products, users", evidence: "api/src/db.ts:4", confidence: confirmed }
+      - { to: cache, protocol: redis, label: "sessions, carts, catalogue", confidence: confirmed }
+      - { to: jobs, protocol: redis, mode: publish, topic: order.created, confidence: confirmed }
+      - { to: search, protocol: http, label: product search, confidence: confirmed }
+      - { to: images, protocol: s3, mode: read, label: product images, confidence: inferred }
+
+  worker:
+    kind: worker
+    label: Order worker
+    group: core
+    tech: [typescript, node, bullmq]
+    code: worker
+    otel: { serviceName: shop-worker }
+    uses:
+      - { to: jobs, protocol: redis, mode: subscribe, topic: order.created }
+      - { to: stripe, protocol: http, label: charge card, evidence: "worker/src/pay.ts:9", confidence: confirmed }
+      - { to: db, protocol: sql, mode: write, label: mark paid }
+      - { to: mail, protocol: smtp, label: receipt }
+
+  db:
+    kind: database
+    label: Postgres
+    group: data
+    tech: [postgresql]
+    health: { probe: tcp }
+    evidence: docker-compose.yml:14
+
+  cache:
+    kind: cache
+    label: Redis
+    group: data
+    tech: [redis]
+    evidence: docker-compose.yml:22
+
+  jobs:
+    kind: queue
+    label: Order jobs
+    group: data
+    tech: [bullmq]
+    topics: [order.created]
+
+  search:
+    kind: search
+    label: Search
+    group: data
+    tech: [meilisearch]
+    health: { path: /health }
+
+  images:
+    kind: storage
+    label: Product images
+    group: data
+    tech: [s3]
+    health: { skip: true }
+
+  stripe:
+    kind: external
+    label: Stripe
+    group: partners
+    tech: [stripe]
+    hosts: [api.stripe.com]
+    docs: https://docs.stripe.com/api
+
+  mail:
+    kind: email
+    label: Email
+    group: partners
+    tech: [smtp]
+
+environments:
+  local:
+    kind: local
+    label: Local demo
+    default: true
+    urls:
+      web: http://127.0.0.1:4410
+      admin: http://127.0.0.1:4411
+      api: http://127.0.0.1:4401
+      search: http://127.0.0.1:4402
+    connections:
+      db: tcp://127.0.0.1:4432
+      cache: redis://127.0.0.1:4379
+      jobs: redis://127.0.0.1:4379
+    propagateTrace: true
+  staging:
+    kind: staging
+    readOnly: true
+    urls:
+      api: https://api.staging.demo-shop.example
+  production:
+    kind: production
+    urls:
+      api: https://api.demo-shop.example
+
+auth:
+  shopper:
+    type: login
+    description: A demo customer account.
+    steps:
+      - call: api.auth.login
+        body: { email: shopper@example.com, password: "${env:DEMO_PASSWORD}" }
+        extract: { token: $.token }
+    apply: { header: Authorization, value: "Bearer ${token}" }
+    cacheFor: 10m
+    refreshOn: [401]
+  admin:
+    type: bearer
+    description: An admin API token.
+    token: "${env:DEMO_ADMIN_TOKEN}"
+
+flows:
+  browse:
+    label: A visitor browses the catalogue
+    actor: web
+    steps:
+      - { id: list, call: api.products.list, expect: { status: 200, body: { $.items: { type: array } } }, extract: { first: "$.items[0].id" } }
+      - { hop: api -> cache, note: catalogue is cached }
+      - { call: "api:GET /products/{id}", params: { id: "${steps.list.first}" }, expect: { status: 200 } }
+
+  checkout:
+    label: A customer places an order
+    actor: web
+    budget: { total: 5s }
+    steps:
+      - { call: api.cart.add, auth: shopper, body: { productId: 1, qty: 1 }, expect: { status: 200 } }
+      - { id: order, call: api.orders.create, auth: shopper, expect: { status: 201 }, extract: { orderId: $.id } }
+      - { hop: api -> jobs, note: order.created is queued }
+      - { hop: jobs -> worker }
+      - { hop: worker -> stripe, note: the card is charged }
+      - { hop: worker -> db, note: the order is marked paid }
+      - call: api.orders.get
+        auth: shopper
+        params: { id: "${steps.order.orderId}" }
+        until: { body: { $.status: paid }, timeout: 15s }
+        expect: { status: 200, body: { $.total: { gt: 0 } } }
+
+tests:
+  everything-up: { type: health, label: Every node answers, tags: [smoke, ci] }
+  smoke: { type: smoke, target: api, tags: [smoke, ci] }
+  product-contract: { type: contract, target: api.products.list, tags: [ci] }
+  catalogue-fast: { type: latency, target: api.products.list, samples: 50, warmup: 3, thresholds: { p95: 80ms }, tags: [perf] }
+  checkout-works: { type: flow, flow: checkout, env: [local], tags: [ci] }
+  catalogue-load: { type: load, target: api.products.list, profile: { rps: 50, duration: 15s, rampUp: 3s }, thresholds: { p95: 150ms, errorRate: 1% }, env: [local], tags: [perf] }
+
+issues:
+  redis-single:
+    title: One Redis instance holds sessions, carts and the job queue
+    severity: medium
+    kind: reliability
+    summary: If Redis restarts, every shopper is signed out, carts are lost and queued orders wait.
+    next: Run Redis with persistence, or move jobs to their own instance.
+    nodes: [cache, jobs]
+  search-no-limit:
+    title: Search has no rate limit
+    severity: low
+    kind: security
+    summary: Heavy search traffic can slow the catalogue for everyone.
+    next: Add a per-IP limit to GET /products/search.
+    nodes: [api]
+    endpoints: [api.products.search]
