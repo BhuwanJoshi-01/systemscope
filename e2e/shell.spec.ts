@@ -139,3 +139,18 @@ test('summarises the stack and links tech to nodes', async ({ page }) => {
   ).toHaveText('Postgres');
   await page.screenshot({ path: 'test-results/stack.png', fullPage: true });
 });
+
+test('lists issues by severity and links them to nodes', async ({ page }) => {
+  await page
+    .getByRole('navigation', { name: 'Pages' })
+    .getByRole('link', { name: 'Issues' })
+    .click();
+  await expect(page.getByRole('heading', { name: /Medium/ })).toBeVisible();
+  await expect(
+    page.getByText('One Redis instance holds sessions, carts and the job queue'),
+  ).toBeVisible();
+  await page.getByRole('main').getByRole('button', { name: 'Redis' }).click();
+  await expect(
+    page.getByRole('complementary', { name: 'Inspector' }).getByRole('heading', { level: 2 }),
+  ).toHaveText('Redis');
+});
