@@ -48,11 +48,17 @@ export function formatText(diagnostics: readonly Diagnostic[], out: Output, cwd:
   return lines.length ? `${lines.join('\n')}\n` : '';
 }
 
+/** Text for the message part of a GitHub Actions workflow command. */
+export const escapeData = (text: string): string =>
+  text.replace(/%/g, '%25').replace(/\r/g, '%0D').replace(/\n/g, '%0A');
+
+/** Text for a property (file, title) of a GitHub Actions workflow command. */
+export const escapeProperty = (text: string): string =>
+  escapeData(text).replace(/:/g, '%3A').replace(/,/g, '%2C');
+
 /** GitHub Actions workflow commands, so problems show up as annotations on pull requests. */
 export function formatGithub(diagnostics: readonly Diagnostic[], cwd: string): string {
-  const escapeData = (text: string) =>
-    text.replace(/%/g, '%25').replace(/\r/g, '%0D').replace(/\n/g, '%0A');
-  const props = (text: string) => escapeData(text).replace(/:/g, '%3A').replace(/,/g, '%2C');
+  const props = escapeProperty;
   return diagnostics
     .map((d) => {
       const level =
