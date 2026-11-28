@@ -58,8 +58,69 @@ function fromExpress(raw: string): string[] {
   return variants.map((v) => v.join('/'));
 }
 
+/**
+ * Applies `fn` to the inside of every top-level `{…}` group in a segment,
+ * respecting nested braces such as `{id:[0-9]{3}}`.
+ */
+function mapBraces(segment: string, fn: (inner: string) => string): string {
+  let out = '';
+  let depth = 0;
+  let start = -1;
+  for (let i = 0; i < segment.length; i++) {
+    const c = segment[i];
+    if (c === '{') {
+      if (depth === 0) start = i;
+      depth += 1;
+    } else if (c === '}' && depth > 0) {
+      depth -= 1;
+      if (depth === 0) out += fn(segment.slice(start + 1, i));
+    } else if (depth === 0) {
+      out += c;
+    }
+  }
+  if (depth > 0) out += segment.slice(start);
+  return out;
+}
+
+/** The inside of one brace group in OpenAPI-style syntax, as an intermediate. */
+function openApiParam(inner: string): string {
+  const body = inner.trim();
+  if (body === '$') return ''; // Go 1.22: {$} only marks an exact match
+  const splat = /^\*{1,2}([A-Za-z_][\w]*)?$/.exec(body);
+  if (splat) return `{*${splat[1] ?? ''}}`; // {*rest} {**rest} {*}
+  const ellipsis = /^([A-Za-z_][\w]*)\.\.\.$/.exec(body);
+  if (ellipsis) return `{*${ellipsis[1]}}`; // Go 1.22 {path...}
+  const colon = body.indexOf(':');
+  if (colon !== -1) {
+    const name = body.slice(0, colon).replace(/\?$/, '');
+    return body.slice(colon + 1) === 'path' ? `{*${name}}` : `{${name}}`; // FastAPI {p:path}; constraints
+  }
+  return `{${body.replace(/\?$/, '')}}`;
+}
+
+/** OpenAPI, Spring, FastAPI, ASP.NET, axum, Go 1.22 net/http, gorilla/mux, chi, Laravel. */
+function fromOpenApi(raw: string): string[] {
+  let variants: string[][] = [[]];
+  for (const segment of raw.split('/')) {
+    const optional = /^\{([A-Za-z_][\w]*)(?::[^}]*)?\?\}$/.exec(segment);
+    if (optional) {
+      variants = variants.flatMap((v) => [v, [...v, `{${optional[1]}}`]]);
+      continue;
+    }
+    let converted = mapBraces(segment, openApiParam);
+    if (converted === '**')
+      converted = '{*}'; // Spring/Ant: any number of segments
+    else if (converted === '*') converted = '{}'; // Spring/Ant: one segment
+    variants = variants.map((v) => [...v, converted]);
+  }
+  return variants.map((v) => v.join('/'));
+}
+
 const CONVERTERS: Partial<Record<Exclude<RouteDialect, 'auto'>, Converter>> = {
   express: fromExpress,
+  rails: fromExpress,
+  openapi: fromOpenApi,
+  laravel: fromOpenApi,
 };
 
 /** Guesses the dialect from the syntax of the path. */
