@@ -10,6 +10,7 @@ import {
 } from '@xyflow/react';
 import { memo, useEffect, useMemo, useRef } from 'react';
 import { type Selection, useSelection } from '../state/selection.ts';
+import { useTheme } from '../state/theme.ts';
 import { NodeCard, type NodeIssues } from './NodeCard.tsx';
 import { ProtocolEdge } from './ProtocolEdge.tsx';
 import { type GroupFlowNode, type MapFlowEdge, type MapFlowNode, toFlow } from './toFlow.ts';
@@ -83,6 +84,7 @@ function MapCanvas({ graph, issues }: { graph: Graph; issues?: Record<string, Is
   const layout = useLayout(graph);
   const selected = useSelection((s) => s.selected);
   const select = useSelection((s) => s.select);
+  const theme = useTheme((s) => s.theme);
   const { fitView } = useReactFlow();
   const clickedOnMap = useRef(false);
   const pinned = useMemo(() => issuesByNode(issues), [issues]);
@@ -139,7 +141,7 @@ function MapCanvas({ graph, issues }: { graph: Graph; issues?: Record<string, Is
       edges={shown.edges}
       nodeTypes={nodeTypes}
       edgeTypes={edgeTypes}
-      forceColorMode={document.documentElement.dataset.theme === 'light' ? 'light' : 'dark'}
+      forceColorMode={theme}
       fitView
       fitViewOptions={{ padding: 0.12 }}
       minZoom={0.2}

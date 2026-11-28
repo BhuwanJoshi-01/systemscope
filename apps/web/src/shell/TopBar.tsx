@@ -1,5 +1,6 @@
-import { Play } from 'lucide-react';
+import { Moon, Play, Sun } from 'lucide-react';
 import type { ReactNode } from 'react';
+import { useTheme } from '../state/theme.ts';
 
 interface TopBarProps {
   name: string;
@@ -28,8 +29,26 @@ export function TopBar({ name, detail, status }: TopBarProps) {
           <Play size={14} strokeWidth={2.25} />
           Run smoke tests
         </button>
+        <ThemeToggle />
       </div>
     </header>
+  );
+}
+
+function ThemeToggle() {
+  const theme = useTheme((s) => s.theme);
+  const toggle = useTheme((s) => s.toggle);
+  const label = `Switch to the ${theme === 'dark' ? 'light' : 'dark'} theme`;
+  return (
+    <button
+      type="button"
+      onClick={toggle}
+      aria-label={label}
+      title={label}
+      className="grid h-8 w-8 place-items-center rounded-md text-text-2 hover:bg-raised hover:text-text"
+    >
+      {theme === 'dark' ? <Sun size={16} /> : <Moon size={16} />}
+    </button>
   );
 }
 
