@@ -209,10 +209,17 @@ export const environmentRule: ValidationRule = (ctx) => {
 
 export const DEFAULT_RULES: ValidationRule[] = [groupRule, nodeRule, environmentRule];
 
+let extraRules: ValidationRule[] = [];
+
+/** Lets other modules (flows, placeholders) add their rules without import cycles. */
+export function registerRules(rules: ValidationRule[]): void {
+  extraRules = [...extraRules, ...rules];
+}
+
 /** Checks everything the schema cannot: references, duplicates and consistency. */
 export function validateManifest(
   manifest: Manifest,
-  rules: ValidationRule[] = DEFAULT_RULES,
+  rules: ValidationRule[] = [...DEFAULT_RULES, ...extraRules],
 ): Diagnostic[] {
   const diagnostics: Diagnostic[] = [];
   const ctx: ValidationContext = {
