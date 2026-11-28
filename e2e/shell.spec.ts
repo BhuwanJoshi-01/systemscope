@@ -218,3 +218,21 @@ test('explains a manifest that never loaded', async ({ page }) => {
   );
   await page.screenshot({ path: 'test-results/broken.png' });
 });
+
+test('switches between dark and light and remembers the choice', async ({ page }) => {
+  const html = page.locator('html');
+  await expect(html).toHaveAttribute('data-theme', 'dark');
+  await page.getByRole('button', { name: 'Switch to the light theme' }).click();
+  await expect(html).toHaveAttribute('data-theme', 'light');
+  await expect(page.getByTestId('map').locator('.react-flow')).toHaveClass(/light/);
+  await page.screenshot({ path: 'test-results/light.png' });
+  await page.reload();
+  await expect(html).toHaveAttribute('data-theme', 'light');
+  await page
+    .getByRole('navigation', { name: 'Pages' })
+    .getByRole('link', { name: 'Settings' })
+    .click();
+  await expect(page.getByRole('radio', { name: 'Light' })).toBeChecked();
+  await page.getByRole('radio', { name: 'Dark' }).check();
+  await expect(html).toHaveAttribute('data-theme', 'dark');
+});
