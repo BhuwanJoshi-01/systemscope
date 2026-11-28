@@ -1,8 +1,10 @@
 import { describe, expect, it } from 'vitest';
 import { createApp } from '../src/runner/app.ts';
+import { createSessions } from '../src/runner/session.ts';
 
 const PORT = 7357;
-const app = createApp({ port: PORT, manifestPath: '/project/systemscope.yaml' });
+const sessions = createSessions(PORT, 'test-token');
+const app = createApp({ port: PORT, manifestPath: '/project/systemscope.yaml', sessions });
 
 describe('runner app', () => {
   it('answers health checks on loopback addresses', async () => {
@@ -31,7 +33,9 @@ describe('runner app', () => {
   });
 
   it('returns JSON for unknown API paths', async () => {
-    const res = await app.request(`http://127.0.0.1:${PORT}/api/nope`);
+    const login = await app.request(`http://127.0.0.1:${PORT}/?token=test-token`);
+    const cookie = (login.headers.get('set-cookie') ?? '').split(';')[0] ?? '';
+    const res = await app.request(`http://127.0.0.1:${PORT}/api/nope`, { headers: { cookie } });
     expect(res.status).toBe(404);
     expect(await res.json()).toEqual({ error: 'Not found: /api/nope' });
   });
