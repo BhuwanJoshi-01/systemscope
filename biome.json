@@ -48,7 +48,7 @@
   },
   "overrides": [
     {
-      "includes": ["packages/spec/src/**", "apps/web/src/**"],
+      "includes": ["packages/spec/src/**", "apps/web/src/**", "!**/*.test.ts", "!**/*.test.tsx"],
       "linter": {
         "rules": {
           "correctness": {
