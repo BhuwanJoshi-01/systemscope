@@ -13,7 +13,7 @@
     "typecheck": "pnpm -r --workspace-concurrency=1 --if-present typecheck",
     "lint": "biome lint .",
     "format": "biome format --write .",
-    "fix": "biome check --write .",
+    "fix": "biome check --write . && biome format --write .",
     "test": "vitest run --passWithNoTests",
     "build": "pnpm -r --workspace-concurrency=1 --if-present build",
     "ss": "node --conditions=development --no-warnings=ExperimentalWarning packages/systemscope/src/bin.ts"
