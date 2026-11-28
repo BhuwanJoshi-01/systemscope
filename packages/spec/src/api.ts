@@ -50,10 +50,105 @@ export interface WorkspaceChangedEvent {
   origin: 'initial' | 'external' | 'save';
 }
 
+/** One vocabulary for the state of every kind of run, everywhere. */
+export type RunStatus =
+  | 'queued'
+  | 'running'
+  | 'passed'
+  | 'failed'
+  | 'error'
+  | 'cancelled'
+  | 'skipped'
+  | 'blocked';
+
+export type RunKind = 'request' | 'probe' | 'test' | 'flow' | 'load';
+
+/** A request as it was sent, after redaction. */
+export interface StoredRequest {
+  method: string;
+  url: string;
+  headers: Record<string, string | string[]>;
+  body?: string;
+}
+
+/** An answer as it was received, after redaction. */
+export interface StoredResponse {
+  status: number;
+  statusText: string;
+  headers: Record<string, string | string[]>;
+  body?: string;
+  /** Size of the whole body in bytes; `body` keeps at most 64 KB of it. */
+  size: number;
+  bodyTruncated: boolean;
+  /** Milliseconds per phase (dns, tcp, tls, wait, download, total) and whether a connection was reused. */
+  timings: Record<string, number | boolean>;
+  redirects?: { status: number; url: string }[];
+}
+
+export interface StepRecord {
+  id: string;
+  label: string;
+  status: RunStatus;
+  request?: StoredRequest;
+  response?: StoredResponse;
+  extracted?: Record<string, unknown>;
+  error?: string;
+}
+
+/** A run: a Console request, a probe, a test, a flow or a load test. Always redacted. */
+export interface RunRecord {
+  id: string;
+  kind: RunKind;
+  status: RunStatus;
+  env: string;
+  label: string;
+  startedAt: string;
+  finishedAt?: string;
+  durationMs?: number;
+  steps: StepRecord[];
+  error?: string;
+}
+
+/** GET /api/runs: runs without their steps. */
+export type RunSummary = Omit<RunRecord, 'steps'> & { steps: number };
+
+/** Everything a workspace could reach once trusted: what the trust prompt shows. */
+export interface Reach {
+  /** Hosts calls may go to, as `host` or `host:port`, sorted. */
+  hosts: string[];
+  /** Addresses that only a placeholder reveals, such as `db (local): ${env:DATABASE_URL}`. */
+  hiddenAddresses: string[];
+  /** Files that placeholders and dotenv lists read, as written in the manifest. */
+  files: string[];
+  /** Environment variables that placeholders read. */
+  envVars: string[];
+}
+
+/** GET /api/trust */
+export interface TrustPayload {
+  trusted: boolean;
+  /** What this manifest would reach now. */
+  reach: Reach;
+}
+
+/** 428 from POST /api/requests: the person must confirm first. */
+export interface ConfirmPayload {
+  confirmId: string;
+  reason: string;
+}
+
+/** 403 from the API: the guards refused. */
+export interface BlockedPayload {
+  error: string;
+  code: string;
+}
+
 /** Every live event type and its payload. */
 export interface RunnerEventMap {
   hello: HelloEvent;
   'workspace.changed': WorkspaceChangedEvent;
+  'run.started': RunRecord;
+  'run.finished': RunRecord;
   ping: '';
 }
 
