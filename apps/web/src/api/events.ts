@@ -1,0 +1,40 @@
+import type { RunnerEventMap } from '@systemscope/spec';
+import { useQueryClient } from '@tanstack/react-query';
+import { useEffect } from 'react';
+import { create } from 'zustand';
+import { WORKSPACE_KEY } from './workspace.ts';
+
+export type ConnectionState = 'connecting' | 'live' | 'reconnecting';
+
+export const useConnection = create<{ state: ConnectionState }>(() => ({ state: 'connecting' }));
+
+type Handler<K extends keyof RunnerEventMap> = (data: RunnerEventMap[K]) => void;
+
+/**
+ * Listens to the runner's live events for as long as the app is open.
+ * EventSource reconnects by itself and sends Last-Event-ID, so the runner
+ * replays anything missed while offline.
+ */
+export function useRunnerEvents(enabled: boolean): void {
+  const queryClient = useQueryClient();
+  useEffect(() => {
+    if (!enabled) return;
+    const source = new EventSource('/api/stream', { withCredentials: true });
+    const on = <K extends keyof RunnerEventMap>(type: K, handler: Handler<K>) => {
+      source.addEventListener(type, (event) => {
+        handler(JSON.parse((event as MessageEvent<string>).data || 'null') as RunnerEventMap[K]);
+      });
+    };
+    source.onopen = () => useConnection.setState({ state: 'live' });
+    source.onerror = () => useConnection.setState({ state: 'reconnecting' });
+    on('hello', () => {
+      useConnection.setState({ state: 'live' });
+      // Anything could have changed while we were away.
+      void queryClient.invalidateQueries({ queryKey: WORKSPACE_KEY });
+    });
+    on('workspace.changed', () => {
+      void queryClient.invalidateQueries({ queryKey: WORKSPACE_KEY });
+    });
+    return () => source.close();
+  }, [enabled, queryClient]);
+}
