@@ -19,6 +19,8 @@ let redisPort = 0;
 let dbPort = 0;
 let dir = '';
 let flaky = 0;
+// Planted, built at run time so the secret scanner never sees a literal.
+const TOKEN = ['tok', 'PLANTED', '41c9'].join('-');
 let hits = 0;
 
 const port = (s: { address(): unknown }) => (s.address() as AddressInfo).port;
@@ -40,6 +42,7 @@ beforeAll(async () => {
     }
     if (path === '/orders' && req.method === 'POST') return json(201, { id: 'o1' });
     if (path === '/bad-shape') return json(200, { items: 'nope' });
+    if (path === '/echo') return json(200, { auth: req.headers.authorization ?? null });
     if (path === '/slow') return void setTimeout(() => json(200, {}), 40);
     if (path === '/count') {
       hits += 1;
@@ -124,6 +127,11 @@ function runner() {
           count: { method: 'GET', path: '/count', budget: { p95: '100ms' } },
         },
       },
+      guarded: {
+        kind: 'service',
+        health: { skip: true },
+        endpoints: { echo: { method: 'GET', path: '/echo', auth: 'token' } },
+      },
       contracts: {
         kind: 'service',
         health: { skip: true },
@@ -164,11 +172,12 @@ function runner() {
     environments: {
       local: {
         kind: 'local',
-        urls: { api: base, timed: base, contracts: base },
+        urls: { api: base, timed: base, contracts: base, guarded: base },
         connections: { cache: `redis://127.0.0.1:${redisPort}`, db: `tcp://127.0.0.1:${dbPort}` },
       },
       shared: { kind: 'staging', urls: { api: base } },
     },
+    auth: { token: { type: 'bearer', token: '${env:API_TOKEN}' } },
     tests: {
       up: { type: 'health' },
       'api-up': { type: 'health', target: 'api' },
@@ -203,6 +212,11 @@ function runner() {
       },
       'change-speed': { type: 'latency', target: 'api.create', samples: 5 },
       checkout: { type: 'flow', flow: 'checkout' },
+      'echo-check': {
+        type: 'smoke',
+        calls: ['guarded.echo'],
+        expect: { body: { '$.auth': { eq: 'nope' } } },
+      },
       'contract-ok': { type: 'contract', target: ['api.products', 'contracts.file'] },
       'contract-bad': { type: 'contract', target: 'contracts.bad' },
       'contract-type': { type: 'contract', target: 'contracts.wrongtype' },
@@ -227,10 +241,12 @@ function runner() {
     allowFiles: [],
     redactor: new Redactor(),
     ledger: new TotpLedger(),
-    processEnv: {},
+    processEnv: { API_TOKEN: TOKEN },
+    onEvent: (type, data) => events.push({ type, data }),
   });
+  const events: { type: string; data: unknown }[] = [];
   const files = { projectRoot: dir, manifestDir: dir };
-  return { tests: new TestRunner(engine, manifest, graph, files), graph, manifest };
+  return { tests: new TestRunner(engine, manifest, graph, files), graph, manifest, events };
 }
 
 /** An engine that answers at once with set times and statuses, so the numbers are exact. */
@@ -251,6 +267,7 @@ function scripted(answers: readonly { ms: number; status?: number }[]) {
       };
     },
     startRun: () => {},
+    stepFinished: () => {},
     finishRun: async (run: RunRecord) => run,
   };
   const { manifest, graph } = runner();
@@ -478,7 +495,58 @@ describe('skipped tests', () => {
   });
 });
 
+describe('streaming and secrets', () => {
+  it('streams each step as it finishes, between the run starting and finishing', async () => {
+    const { tests, events } = runner();
+    const run = await tests.run('up', { env: 'local' });
+    expect(events.map((e) => e.type)).toEqual([
+      'run.started',
+      'step.finished',
+      'step.finished',
+      'step.finished',
+      'run.finished',
+    ]);
+    expect(events[1]?.data).toMatchObject({
+      runId: run.id,
+      step: { node: 'api', status: 'passed' },
+    });
+  });
+
+  it('never lets a secret an answer echoed reach a check, a stored run or the stream', async () => {
+    const { tests, events } = runner();
+    const run = await tests.run('echo-check', { env: 'local' });
+    expect(run.status).toBe('failed');
+    expect(run.steps[0]?.checks?.[0]?.problems).toEqual([
+      'expected "nope", got "Bearer [redacted]"',
+    ]);
+    expect(JSON.stringify(run)).not.toContain(TOKEN);
+    expect(JSON.stringify(events)).not.toContain(TOKEN);
+  });
+});
+
 describe('selection and helpers', () => {
+  it('runs the tests tagged smoke as the smoke preset, or makes them up when none are', () => {
+    const { tests } = runner();
+    expect(tests.smokeSuite()).toEqual([
+      ['health', { type: 'health', label: 'Every part answers' }],
+      ['smoke', { type: 'smoke', label: 'Every plain GET answers' }],
+    ]);
+  });
+
+  it('knows which endpoints a test calls before it runs', () => {
+    const { tests, manifest } = runner();
+    const of = (id: string) => {
+      const test = manifest.tests?.[id];
+      if (!test) throw new Error(`no test ${id}`);
+      return tests.callsOf(test);
+    };
+    expect(of('smoke')).toEqual(['api.health', 'api.products', 'api.broken', 'api.flaky']);
+    expect(of('change')).toEqual(['api.create']);
+    expect(of('contract-ok')).toEqual(['api.products', 'contracts.file']);
+    expect(of('speed')).toEqual(['api.products']);
+    expect(of('up')).toEqual([]);
+  });
+
   it('selects tests by id, type and tag', () => {
     const { tests } = runner();
     expect(tests.select({ types: ['health'] }).map(([id]) => id)).toEqual(['up', 'api-up']);
@@ -493,6 +561,7 @@ describe('selection and helpers', () => {
       'api.flaky',
       'timed.slow',
       'timed.count',
+      'guarded.echo',
       'contracts.file',
       'contracts.bad',
       'contracts.missing',
