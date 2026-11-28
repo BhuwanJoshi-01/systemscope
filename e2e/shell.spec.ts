@@ -270,3 +270,15 @@ test('jumps anywhere with the command palette', async ({ page }) => {
   await page.keyboard.press('Escape');
   await expect(palette).toBeHidden();
 });
+
+test('turns nodes into name-only chips when zoomed far out', async ({ page }) => {
+  const map = page.getByTestId('map');
+  await expect(map.locator('.react-flow__node-system')).toHaveCount(12);
+  await expect(map.locator('.node-card--chip')).toHaveCount(0);
+  const zoomOut = page.getByRole('button', { name: /zoom out/i });
+  for (let i = 0; i < 4; i++) await zoomOut.click();
+  await expect(map.locator('.node-card--chip')).toHaveCount(12);
+  await page.screenshot({ path: 'test-results/chips.png' });
+  await page.keyboard.press('f');
+  await expect(map.locator('.node-card--chip')).toHaveCount(0);
+});
