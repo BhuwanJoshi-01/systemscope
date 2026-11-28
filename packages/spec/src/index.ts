@@ -10,6 +10,7 @@ export * from './api.ts';
 export * from './catalog.ts';
 export * from './diagnostics.ts';
 export * from './graph.ts';
+export * from './json-pointer.ts';
 export * from './json-schema.ts';
 export * from './refs.ts';
 export * from './route-match.ts';
