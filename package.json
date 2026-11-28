@@ -16,7 +16,8 @@
     "fix": "biome check --write . && biome format --write .",
     "test": "vitest run --passWithNoTests",
     "build": "pnpm -r --workspace-concurrency=1 --if-present build",
-    "ss": "node --conditions=development --no-warnings=ExperimentalWarning packages/systemscope/src/bin.ts"
+    "ss": "node --conditions=development --no-warnings=ExperimentalWarning packages/systemscope/src/bin.ts",
+    "gen": "node --no-warnings=ExperimentalWarning packages/spec/scripts/gen-schema.ts"
   },
   "devDependencies": {
     "@biomejs/biome": "2.6.9",
