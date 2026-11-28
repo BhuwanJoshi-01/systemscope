@@ -116,11 +116,36 @@ function fromOpenApi(raw: string): string[] {
   return variants.map((v) => v.join('/'));
 }
 
+/** Flask / Werkzeug: `<id>`, `<int:id>`, `<path:p>` (catch-all). Also Django `path()` routes. */
+function fromFlask(raw: string): string[] {
+  return [
+    raw.replace(/<(?:([A-Za-z_][\w]*):)?([A-Za-z_][\w]*)>/g, (_m, converter, name) =>
+      converter === 'path' ? `{*${name}}` : `{${name}}`,
+    ),
+  ];
+}
+
+/** Django: `path('users/<int:pk>/')` like Flask, plus `re_path(r'^users/(?P<pk>\d+)/$')` regexes. */
+function fromDjango(raw: string): string[] {
+  let path = raw;
+  if (path.startsWith('^') || path.endsWith('$') || path.includes('(?P<')) {
+    path = path
+      .replace(/^\^/, '')
+      .replace(/\$$/, '')
+      .replace(/\(\?P<([A-Za-z_]\w*)>(?:[^()]|\([^()]*\))*\)/g, (_m, name) => `{${name}}`)
+      .replace(/\((?!\?)(?:[^()]|\([^()]*\))*\)/g, '{}')
+      .replace(/\\(.)/g, '$1');
+  }
+  return fromFlask(path);
+}
+
 const CONVERTERS: Partial<Record<Exclude<RouteDialect, 'auto'>, Converter>> = {
   express: fromExpress,
   rails: fromExpress,
   openapi: fromOpenApi,
   laravel: fromOpenApi,
+  flask: fromFlask,
+  django: fromDjango,
 };
 
 /** Guesses the dialect from the syntax of the path. */
