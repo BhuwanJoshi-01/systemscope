@@ -100,6 +100,11 @@ describe('probeRedis', () => {
     expect(none.error).toBe(
       `Redis at 127.0.0.1:${locked} needs a password; put it in the connection URL.`,
     );
+    // Found against a real Redis 7: SELECT is refused with NOAUTH too, before PING is sent.
+    const noneWithDatabase = await probeRedis(`redis://127.0.0.1:${locked}/2`);
+    expect(noneWithDatabase.error).toBe(
+      `Redis at 127.0.0.1:${locked} needs a password; put it in the connection URL.`,
+    );
   });
 
   it('explains a missing database, a server that is not Redis, silence and nothing listening', async () => {
