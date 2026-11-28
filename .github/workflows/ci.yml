@@ -54,12 +54,33 @@ jobs:
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
 
+  e2e:
+    name: browser tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+      - uses: pnpm/action-setup@v6
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm exec playwright install --with-deps chromium --only-shell
+      - run: pnpm e2e
+      - uses: actions/upload-artifact@v7
+        if: failure()
+        with:
+          name: playwright-results
+          path: test-results/
+          retention-days: 7
+
   # The single required check. It fails when any job above failed or was
   # cancelled, so a skipped dependency can never count as a pass.
   ci-ok:
     name: ci-ok
     if: always()
-    needs: [check, secrets]
+    needs: [check, secrets, e2e]
     runs-on: ubuntu-latest
     timeout-minutes: 2
     steps:

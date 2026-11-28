@@ -10,17 +10,19 @@
   },
   "scripts": {
     "check": "biome ci . && pnpm typecheck",
-    "typecheck": "pnpm -r --workspace-concurrency=1 --if-present typecheck",
+    "typecheck": "pnpm -r --workspace-concurrency=1 --if-present typecheck && tsc -p tsconfig.e2e.json",
     "lint": "biome lint .",
     "format": "biome format --write .",
     "fix": "biome check --write . && biome format --write .",
     "test": "vitest run --passWithNoTests",
     "build": "pnpm -r --workspace-concurrency=1 --if-present build",
     "ss": "node --conditions=development --no-warnings=ExperimentalWarning packages/systemscope/src/bin.ts",
-    "gen": "node --no-warnings=ExperimentalWarning packages/spec/scripts/gen-schema.ts"
+    "gen": "node --no-warnings=ExperimentalWarning packages/spec/scripts/gen-schema.ts",
+    "e2e": "pnpm --filter @systemscope/web build && playwright test"
   },
   "devDependencies": {
     "@biomejs/biome": "2.6.9",
+    "@playwright/test": "1.65.1",
     "@types/node": "22.20.7",
     "typescript": "7.0.2",
     "vitest": "5.1.2"

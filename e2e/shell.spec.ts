@@ -1,0 +1,40 @@
+import { expect, test } from '@playwright/test';
+import { E2E_TOKEN } from '../playwright.config.ts';
+
+test.beforeEach(async ({ page }) => {
+  // The startup link signs the browser in and removes the token from the address bar.
+  await page.goto(`/?token=${E2E_TOKEN}`);
+  await expect(page).toHaveURL(/\/$/);
+});
+
+test('shows the shell with every page in the rail', async ({ page }) => {
+  const nav = page.getByRole('navigation', { name: 'Pages' });
+  for (const label of ['Map', 'Endpoints', 'Flows', 'Tests', 'Stack', 'Issues', 'Settings']) {
+    await expect(nav.getByRole('link', { name: label })).toBeVisible();
+  }
+  await expect(nav.getByRole('link', { name: 'Map' })).toHaveAttribute('aria-current', 'page');
+  await page.screenshot({ path: 'test-results/shell.png' });
+});
+
+test('navigates between pages and keeps the URL in sync', async ({ page }) => {
+  const nav = page.getByRole('navigation', { name: 'Pages' });
+  await nav.getByRole('link', { name: 'Endpoints' }).click();
+  await expect(page).toHaveURL(/\/endpoints$/);
+  await expect(nav.getByRole('link', { name: 'Endpoints' })).toHaveAttribute(
+    'aria-current',
+    'page',
+  );
+  await page.goBack();
+  await expect(nav.getByRole('link', { name: 'Map' })).toHaveAttribute('aria-current', 'page');
+});
+
+test('collapses and expands the inspector', async ({ page }) => {
+  const toggle = page.getByRole('button', { name: 'Collapse the inspector' });
+  await toggle.click();
+  await expect(page.getByRole('button', { name: 'Expand the inspector' })).toBeVisible();
+});
+
+test('refuses the API without a session', async ({ request }) => {
+  const res = await request.get('/api/workspace');
+  expect(res.status()).toBe(401);
+});
