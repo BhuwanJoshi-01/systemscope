@@ -31,7 +31,8 @@ export default defineConfig({
   ],
   webServer: [
     {
-      command: `${RUN_CLI} serve examples/demo-shop --no-open --port ${PORT}`,
+      // The demo command serves a fresh copy of examples/demo-shop: every browser test uses it.
+      command: `${RUN_CLI} demo --no-open --port ${PORT}`,
       url: `http://127.0.0.1:${PORT}/api/health`,
       env: { SYSTEMSCOPE_TOKEN: E2E_TOKEN },
       reuseExistingServer: !process.env.CI,
