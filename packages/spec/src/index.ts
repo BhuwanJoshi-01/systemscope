@@ -7,6 +7,7 @@
  */
 
 export * from './api.ts';
+export * from './assert.ts';
 export * from './catalog.ts';
 export * from './diagnostics.ts';
 export * from './graph.ts';
