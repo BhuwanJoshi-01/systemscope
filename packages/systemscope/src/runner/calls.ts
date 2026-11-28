@@ -1,10 +1,24 @@
+import { createHash } from 'node:crypto';
 import { realpath } from 'node:fs/promises';
 import { dirname } from 'node:path';
-import type { RunRecord, RunSummary, TrustPayload } from '@systemscope/spec';
+import {
+  environmentPolicy,
+  type RunRecord,
+  type RunSummary,
+  type TestRunRequest,
+  type TrustPayload,
+} from '@systemscope/spec';
 import { LoginSessions } from '../engine/auth-login.ts';
 import { OAuth2Tokens } from '../engine/auth-oauth2.ts';
-import { CallEngine, type CallOutcome, type CallRequest } from '../engine/call-engine.ts';
-import { ConfirmationStore, UnlockStore } from '../guards/policy.ts';
+import { CallError, planCall } from '../engine/build-request.ts';
+import {
+  CallEngine,
+  type CallOutcome,
+  type CallRequest,
+  UNTRUSTED_REASON,
+} from '../engine/call-engine.ts';
+import { TestRunner } from '../engine/tests.ts';
+import { ConfirmationStore, decide, UnlockStore } from '../guards/policy.ts';
 import type { SendOptions } from '../http/client.ts';
 import type { LoadedManifest } from '../manifest/load.ts';
 import { EventLog, ensureDataDir, RunStore } from '../runs/store.ts';
@@ -27,6 +41,14 @@ export interface CallServiceOptions {
   processEnv?: NodeJS.ProcessEnv;
   sendOptions?: SendOptions;
 }
+
+/** What asking to run tests led to. */
+export type TestRunOutcome =
+  /** The tests run one after another; `done` settles with their redacted runs. */
+  | { kind: 'started'; tests: string[]; done: Promise<RunRecord[]> }
+  | { kind: 'confirm'; confirmId: string; reason: string }
+  | { kind: 'blocked'; code: string; reason: string }
+  | { kind: 'invalid'; reason: string };
 
 /** No manifest has loaded yet, so there is nothing to call. */
 export class NoManifestError extends Error {
@@ -52,6 +74,8 @@ export class CallService {
   readonly #store: RunStore | undefined;
   readonly #log: EventLog | undefined;
   #ready: Promise<void> | undefined;
+  /** The suite of tests now running, if any: one at a time, so a second click cannot pile on. */
+  #suite: Promise<unknown> | undefined;
 
   constructor(options: CallServiceOptions) {
     this.#o = options;
@@ -97,15 +121,109 @@ export class CallService {
   }
 
   async call(request: CallRequest): Promise<CallOutcome> {
+    const { engine } = await this.#engine();
+    return engine.call(request);
+  }
+
+  /**
+   * Starts the tests a request selects, one after another, each as a stored and streamed run.
+   * Locked environments stay locked. When any test would make a call that can change data, the
+   * whole suite asks once (428), since asking call by call would stall it.
+   */
+  async runTests(request: TestRunRequest): Promise<TestRunOutcome> {
+    const { engine, loaded, trusted, files } = await this.#engine();
+    const { manifest, graph } = loaded;
+    const environment = manifest.environments?.[request.env];
+    if (!environment) return { kind: 'invalid', reason: `There is no environment ${request.env}.` };
+    if (!trusted) return { kind: 'blocked', code: 'untrusted', reason: UNTRUSTED_REASON };
+    const runner = new TestRunner(engine, manifest, graph, files);
+    const tests =
+      request.preset === 'smoke'
+        ? runner.smokeSuite()
+        : runner.select({
+            ...(request.ids ? { ids: request.ids } : {}),
+            ...(request.tags ? { tags: request.tags } : {}),
+            ...(request.types ? { types: request.types } : {}),
+          });
+    if (tests.length === 0) return { kind: 'invalid', reason: 'No tests match.' };
+    if (this.#suite) {
+      return {
+        kind: 'blocked',
+        code: 'busy',
+        reason: 'Tests are already running. Wait for them to finish.',
+      };
+    }
+
+    const changing = new Set<string>();
+    for (const [, test] of tests) {
+      for (const ref of runner.callsOf(test)) {
+        try {
+          const plan = planCall(graph, manifest, request.env, { endpoint: ref });
+          if (plan.mutating) changing.add(plan.label);
+        } catch (error) {
+          // An unknown endpoint becomes an error step when the test runs.
+          if (!(error instanceof CallError)) throw error;
+        }
+      }
+    }
+    const ids = tests.map(([id]) => id);
+    const fingerprint = createHash('sha256')
+      .update(JSON.stringify(['tests', request.env, ids, [...changing]]))
+      .digest('hex');
+    const confirmed =
+      request.confirm !== undefined && this.#confirmations.redeem(request.confirm, fingerprint);
+    const policy = environmentPolicy(environment);
+    // A read-only environment refuses calls that change data step by step; the rest still run.
+    const mutating = changing.size > 0 && !policy.readOnly;
+    const decision = decide(
+      policy,
+      request.env,
+      { kind: 'test', mutating, label: [...changing].join(', ') },
+      { unlocked: this.#unlocks.isUnlocked(request.env), confirmed },
+    );
+    if (decision.action === 'block') {
+      return { kind: 'blocked', code: decision.code, reason: decision.reason };
+    }
+    if (decision.action === 'confirm') {
+      return {
+        kind: 'confirm',
+        confirmId: this.#confirmations.ask(fingerprint),
+        reason: mutating
+          ? `These tests make calls that can change data in ${request.env}: ${[...changing].join(', ')}. Run them?`
+          : `${request.env} asks before every call. Run these tests?`,
+      };
+    }
+
+    const options = { env: request.env, ...(confirmed ? { confirmed: true } : {}) };
+    const done = (async () => {
+      const runs: RunRecord[] = [];
+      for (const [id, test] of tests) runs.push(await runner.runSpec(id, test, options));
+      return runs;
+    })();
+    const suite = done.catch((error: unknown) => {
+      console.error('SystemScope tests stopped:', error);
+    });
+    this.#suite = suite;
+    void suite.finally(() => {
+      if (this.#suite === suite) this.#suite = undefined;
+    });
+    return { kind: 'started', tests: ids, done };
+  }
+
+  /** A fresh engine for the manifest that loaded last, sharing this service's state. */
+  async #engine() {
     await this.#ensureDataDir();
     const loaded = this.#loaded();
     const trusted = await this.#o.trust.isTrusted(loaded.path, reachOf(loaded.manifest));
     this.redactor.setExtraKeys(loaded.manifest.redact?.keys ?? []);
+    const files = {
+      manifestDir: dirname(loaded.path),
+      projectRoot: await realpath(loaded.projectRoot).catch(() => loaded.projectRoot),
+    };
     const engine = new CallEngine({
       manifest: loaded.manifest,
       graph: loaded.graph,
-      manifestDir: dirname(loaded.path),
-      projectRoot: await realpath(loaded.projectRoot).catch(() => loaded.projectRoot),
+      ...files,
       trusted,
       allowFiles: this.#o.allowFiles,
       redactor: this.redactor,
@@ -120,7 +238,7 @@ export class CallService {
       ...(this.#o.sendOptions ? { sendOptions: this.#o.sendOptions } : {}),
       onEvent: (type, data) => this.#o.hub?.publish(type, data),
     });
-    return engine.call(request);
+    return { engine, loaded, trusted, files };
   }
 
   /** Unlocks an environment when `typed` is exactly its name. */
@@ -202,5 +320,29 @@ export function parseCallRequest(body: unknown): CallRequest | string {
   if (confirm !== undefined) request.confirm = confirm as string;
   if (examples !== undefined) request.examples = examples as boolean;
   if (timeoutMs !== undefined) request.timeoutMs = timeoutMs as number;
+  return request;
+}
+
+const isTextList = (value: unknown): value is string[] =>
+  Array.isArray(value) &&
+  value.length <= 500 &&
+  value.every((item) => typeof item === 'string' && item !== '');
+
+/** Checks the body of `POST /api/tests/run`. Returns the request, or what is wrong with it. */
+export function parseTestRunRequest(body: unknown): TestRunRequest | string {
+  if (!isRecord(body)) return 'Send the request as a JSON object.';
+  const { env, ids, tags, types, preset, confirm } = body;
+  if (typeof env !== 'string' || env === '') return 'Say which environment to test: "env".';
+  for (const [name, value] of Object.entries({ ids, tags, types })) {
+    if (value !== undefined && !isTextList(value)) return `"${name}" must be a list of names.`;
+  }
+  if (preset !== undefined && preset !== 'smoke') return '"preset" can only be "smoke".';
+  if (confirm !== undefined && typeof confirm !== 'string') return '"confirm" must be text.';
+  const request: TestRunRequest = { env };
+  if (ids !== undefined) request.ids = ids as string[];
+  if (tags !== undefined) request.tags = tags as string[];
+  if (types !== undefined) request.types = types as string[];
+  if (preset !== undefined) request.preset = 'smoke';
+  if (confirm !== undefined) request.confirm = confirm as string;
   return request;
 }
