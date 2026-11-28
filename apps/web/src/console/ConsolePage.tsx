@@ -7,11 +7,12 @@ import type {
   RunRecord,
 } from '@systemscope/spec';
 import { Copy, Plus, Send, X } from 'lucide-react';
-import { type FormEvent, type ReactNode, useEffect, useMemo, useRef, useState } from 'react';
+import { type FormEvent, useEffect, useMemo, useState } from 'react';
 import { sendJson } from '../api/client.ts';
 import { useRun } from '../api/runs.ts';
 import { useRoute } from '../router.ts';
 import { useEnvironment } from '../state/environment.ts';
+import { Modal } from '../ui/Modal.tsx';
 import { MethodBadge } from '../ui/parts.tsx';
 import { curlFor } from './curl.ts';
 import { callPayload, type Draft, draftFromEndpoint, EMPTY_DRAFT, type Row } from './draft.ts';
@@ -72,36 +73,6 @@ function Rows({
         </button>
       </div>
     </fieldset>
-  );
-}
-
-/** A native modal dialog that opens while `open` is true. */
-function Modal({
-  open,
-  label,
-  onClose,
-  children,
-}: {
-  open: boolean;
-  label: string;
-  onClose: () => void;
-  children: ReactNode;
-}) {
-  const ref = useRef<HTMLDialogElement>(null);
-  useEffect(() => {
-    const element = ref.current;
-    if (open && element && !element.open) element.showModal();
-    if (!open && element?.open) element.close();
-  }, [open]);
-  return (
-    <dialog
-      ref={ref}
-      aria-label={label}
-      onClose={onClose}
-      className="mx-auto mt-[18vh] w-[min(460px,calc(100vw-32px))] rounded-xl border border-line-strong bg-panel p-5 text-text shadow-2xl backdrop:bg-black/50"
-    >
-      {children}
-    </dialog>
   );
 }
 

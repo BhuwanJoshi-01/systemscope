@@ -86,7 +86,9 @@ Times one endpoint. After `warmup` untimed calls (default 2), it makes `samples`
 
 ### In the browser
 
-The Tests page and the **Run smoke** button are coming next. They will run the same suites through the runner: **Run smoke** runs the tests tagged `smoke`, and a project with no such tests still gets a useful check of every part that can be checked and every plain `GET`.
+**Run smoke tests** in the top bar runs the tests tagged `smoke` in the chosen environment. A project with no such tests still gets a useful check: every part that can be checked, and every plain `GET`. It asks first, just like the Console, when the environment is locked or a test would change data.
+
+As each check finishes, the part of the map it was about takes its colour: **green** when its latest checks passed, **red** when one failed, **amber** when one was blocked. Hover the light on a card to see what was checked and what it answered. Each environment keeps its own colours, so switching environments shows how that one did. A Tests page with every result is coming next.
 
 ### From the command line
 

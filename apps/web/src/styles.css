@@ -208,6 +208,50 @@
     background: color-mix(in srgb, var(--panel) 70%, transparent);
   }
 
+  /* Health from the latest tests: the outline takes the colour, and a light says it in words. */
+  .node-card[data-health="ok"]:not([data-selected]),
+  .node-card--cylinder[data-health="ok"]:not([data-selected])::before {
+    border-color: color-mix(in srgb, var(--ok) 70%, var(--line-strong));
+  }
+
+  .node-card[data-health="failing"]:not([data-selected]),
+  .node-card--cylinder[data-health="failing"]:not([data-selected])::before {
+    border-color: color-mix(in srgb, var(--err) 80%, var(--line-strong));
+  }
+
+  .node-card[data-health="blocked"]:not([data-selected]),
+  .node-card--cylinder[data-health="blocked"]:not([data-selected])::before {
+    border-color: color-mix(in srgb, var(--warn) 70%, var(--line-strong));
+  }
+
+  .node-health {
+    flex: none;
+    width: 8px;
+    height: 8px;
+    margin-top: 4px;
+    border-radius: 999px;
+    background: var(--text-3);
+  }
+
+  .node-health[data-health="ok"] {
+    background: var(--ok);
+  }
+
+  .node-health[data-health="failing"] {
+    background: var(--err);
+    box-shadow: 0 0 0 3px color-mix(in srgb, var(--err) 28%, transparent);
+  }
+
+  .node-health[data-health="blocked"] {
+    background: var(--warn);
+  }
+
+  .node-card--chip .node-health {
+    width: 14px;
+    height: 14px;
+    margin-top: 0;
+  }
+
   /* Zoomed far out: the name alone, large enough to read from a distance. */
   .node-card--chip .node-card__icon {
     width: 36px;

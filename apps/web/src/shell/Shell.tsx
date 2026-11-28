@@ -18,6 +18,8 @@ interface ShellProps {
   notice?: ReactNode;
   /** Workspace controls in the top bar. */
   controls?: ReactNode;
+  /** The top bar's main action. */
+  action?: ReactNode;
 }
 
 /**
@@ -36,12 +38,13 @@ export function Shell({
   bottom,
   notice,
   controls,
+  action,
 }: ShellProps) {
   const [inspectorOpen, setInspectorOpen] = useState(true);
   const [bottomOpen, setBottomOpen] = useState(false);
   return (
     <div className="grid h-full grid-rows-[auto_1fr] overflow-hidden">
-      <TopBar name={name} detail={detail} status={status} controls={controls} />
+      <TopBar name={name} detail={detail} status={status} controls={controls} action={action} />
       <div className="flex min-h-0">
         <Rail />
         <div className="flex min-w-0 flex-1 flex-col">

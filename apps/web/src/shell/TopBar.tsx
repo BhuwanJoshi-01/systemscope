@@ -1,4 +1,4 @@
-import { Moon, Play, Search, Sun } from 'lucide-react';
+import { Moon, Search, Sun } from 'lucide-react';
 import type { ReactNode } from 'react';
 import { PALETTE_SHORTCUT, usePalette } from '../state/palette.ts';
 import { useTheme } from '../state/theme.ts';
@@ -10,10 +10,12 @@ interface TopBarProps {
   status?: ReactNode;
   /** Controls for the whole workspace, such as the environment picker. */
   controls?: ReactNode;
+  /** The main action, such as running the smoke tests. */
+  action?: ReactNode;
 }
 
 /** Project name on the left; actions that affect the whole system on the right. */
-export function TopBar({ name, detail, status, controls }: TopBarProps) {
+export function TopBar({ name, detail, status, controls, action }: TopBarProps) {
   return (
     <header className="flex h-12 items-center gap-3 border-b border-line bg-panel px-4">
       <Logo />
@@ -25,15 +27,7 @@ export function TopBar({ name, detail, status, controls }: TopBarProps) {
       <div className="ml-auto flex items-center gap-3">
         {controls}
         {status}
-        <button
-          type="button"
-          disabled
-          title="Run every health and smoke test (available once tests can run)"
-          className="flex h-8 items-center gap-1.5 rounded-md bg-accent px-3 font-medium text-accent-text disabled:cursor-not-allowed disabled:opacity-40"
-        >
-          <Play size={14} strokeWidth={2.25} />
-          Run smoke tests
-        </button>
+        {action}
         <ThemeToggle />
       </div>
     </header>
