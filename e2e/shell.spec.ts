@@ -44,3 +44,11 @@ test('refuses the API without a session', async ({ request }) => {
   const res = await request.get('/api/workspace');
   expect(res.status()).toBe(401);
 });
+
+test('draws the demo map with every node and frame', async ({ page }) => {
+  const map = page.getByTestId('map');
+  await expect(map.locator('.react-flow__node-system')).toHaveCount(12);
+  await expect(map.locator('.react-flow__node-frame')).toHaveCount(4);
+  await expect(map.getByText('Shop API')).toBeVisible();
+  await page.screenshot({ path: 'test-results/map.png' });
+});
