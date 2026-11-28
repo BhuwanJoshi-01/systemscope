@@ -303,3 +303,15 @@ test('redraws within a second when the manifest is saved', async ({ page }) => {
   await expect(page.getByRole('alert')).toHaveCount(0);
   await expect(map.getByText('Shop API', { exact: true })).toBeVisible();
 });
+
+test('chooses the environment and says when it is read-only or locked', async ({ page }) => {
+  const picker = page.getByRole('combobox', { name: 'Environment' });
+  await expect(picker).toHaveValue('local');
+  await picker.selectOption('staging');
+  await expect(page.getByRole('banner')).toContainText('read-only');
+  await picker.selectOption('production');
+  await expect(page.getByRole('banner')).toContainText('locked');
+  await page.reload();
+  await expect(page.getByRole('combobox', { name: 'Environment' })).toHaveValue('production');
+  await page.getByRole('combobox', { name: 'Environment' }).selectOption('local');
+});
