@@ -1,8 +1,9 @@
 import type { Graph, GraphEdge, GraphGroup, GraphNode } from '@systemscope/spec';
 import type { Edge, Node } from '@xyflow/react';
 import { GROUP_HEADER, type MapLayout, NODE_HEIGHT, NODE_WIDTH } from './layout.ts';
+import type { NodeIssues } from './NodeCard.tsx';
 
-export type SystemNodeData = { node: GraphNode };
+export type SystemNodeData = { node: GraphNode; issues?: NodeIssues };
 export type GroupNodeData = { group: GraphGroup };
 export type FlowEdgeData = { edge: GraphEdge };
 
@@ -15,6 +16,7 @@ export type MapFlowEdge = Edge<FlowEdgeData>;
 export function toFlow(
   graph: Graph,
   layout: MapLayout,
+  issues: ReadonlyMap<string, NodeIssues> = new Map(),
 ): { nodes: MapFlowNode[]; edges: MapFlowEdge[] } {
   const nodes: MapFlowNode[] = [];
 
@@ -53,7 +55,7 @@ export function toFlow(
       position,
       width: NODE_WIDTH,
       height: NODE_HEIGHT,
-      data: { node },
+      data: { node, ...(issues.has(node.id) ? { issues: issues.get(node.id) } : {}) },
       ...(inGroup ? { parentId: `g:${node.group}`, extent: 'parent' as const } : {}),
     });
   }

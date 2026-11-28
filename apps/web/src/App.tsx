@@ -69,7 +69,7 @@ export function App() {
       bottom={null}
     >
       {page === 'map' && graph ? (
-        <MapView graph={graph} />
+        <MapView graph={graph} issues={data?.manifest?.issues} />
       ) : (
         <EmptyState title={placeholder.title}>{placeholder.body}</EmptyState>
       )}
