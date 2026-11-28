@@ -212,6 +212,45 @@
     opacity: 0;
     pointer-events: none;
   }
+
+  /* Edges: solid for request/response, dashed for async messages, tinted for data access. */
+  .protocol-edge {
+    stroke: var(--line-strong);
+    stroke-width: 1.4;
+    transition: stroke 120ms;
+  }
+
+  .protocol-edge--data {
+    stroke: color-mix(in srgb, var(--layer-data) 50%, var(--line-strong));
+  }
+
+  .protocol-edge--async {
+    stroke-dasharray: 6 5;
+  }
+
+  .react-flow__edge:hover .protocol-edge {
+    stroke: var(--text-3);
+  }
+
+  .protocol-edge[data-selected] {
+    stroke: var(--accent);
+    stroke-width: 2;
+  }
+
+  .edge-label {
+    position: absolute;
+    padding: 1px 7px;
+    border: 1px solid var(--line);
+    border-radius: 9999px;
+    background: var(--raised);
+    color: var(--text-2);
+    max-width: 170px;
+    overflow: hidden;
+    font-size: 10.5px;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    pointer-events: all;
+  }
 }
 
 @media (prefers-reduced-motion: reduce) {

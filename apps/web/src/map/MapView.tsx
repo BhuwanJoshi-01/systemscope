@@ -3,6 +3,7 @@ import { Background, BackgroundVariant, Controls, type NodeProps, ReactFlow } fr
 import { memo, useMemo } from 'react';
 import { useSelection } from '../state/selection.ts';
 import { NodeCard, type NodeIssues } from './NodeCard.tsx';
+import { ProtocolEdge } from './ProtocolEdge.tsx';
 import { type GroupFlowNode, type MapFlowNode, toFlow } from './toFlow.ts';
 import { useLayout } from './useLayout.ts';
 
@@ -16,6 +17,7 @@ const GroupFrame = memo(function GroupFrame({ data }: NodeProps<GroupFlowNode>) 
 
 // Defined once at module scope, as React Flow requires for performance.
 const nodeTypes = { system: NodeCard, frame: GroupFrame };
+const edgeTypes = { protocol: ProtocolEdge };
 
 /** The architecture map. */
 /** Count and worst severity of the open issues pinned to each node. */
@@ -53,6 +55,7 @@ export function MapView({ graph, issues }: { graph: Graph; issues?: Record<strin
         nodes={flow.nodes}
         edges={flow.edges}
         nodeTypes={nodeTypes}
+        edgeTypes={edgeTypes}
         forceColorMode={document.documentElement.dataset.theme === 'light' ? 'light' : 'dark'}
         fitView
         fitViewOptions={{ padding: 0.12 }}
@@ -66,6 +69,7 @@ export function MapView({ graph, issues }: { graph: Graph; issues?: Record<strin
               : { kind: 'node', id: node.id },
           )
         }
+        onEdgeClick={(_event, edge) => select({ kind: 'edge', id: edge.id })}
         onPaneClick={() => select(null)}
       >
         <Background variant={BackgroundVariant.Dots} gap={22} size={1} color="var(--line-strong)" />

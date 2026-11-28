@@ -1,5 +1,5 @@
 import type { Graph, GraphEdge, GraphGroup, GraphNode } from '@systemscope/spec';
-import type { Edge, Node } from '@xyflow/react';
+import { type Edge, MarkerType, type Node } from '@xyflow/react';
 import { GROUP_HEADER, type MapLayout, NODE_HEIGHT, NODE_WIDTH } from './layout.ts';
 import type { NodeIssues } from './NodeCard.tsx';
 
@@ -64,10 +64,12 @@ export function toFlow(
     .filter((e) => layout.nodes.has(e.flowFrom) && layout.nodes.has(e.flowTo))
     .map((edge) => ({
       id: edge.id,
+      type: 'protocol',
       source: edge.flowFrom,
       target: edge.flowTo,
       data: { edge },
-      ...(edge.label ? { label: edge.label } : {}),
+      // SVG markers cannot read CSS variables; this grey works on both themes.
+      markerEnd: { type: MarkerType.ArrowClosed, width: 14, height: 14, color: '#7b849a' },
     }));
 
   return { nodes, edges };
