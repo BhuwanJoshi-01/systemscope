@@ -10,6 +10,7 @@ import {
 } from '@systemscope/spec';
 import { useSelection } from '../state/selection.ts';
 import { describeBudget, Facts, FactsSection, MethodBadge, Section, Tag } from '../ui/parts.tsx';
+import { TryLink } from '../ui/TryLink.tsx';
 
 function JsonBlock({ value }: { value: unknown }) {
   return (
@@ -85,6 +86,11 @@ export function EndpointInspector({
         </div>
         {(endpoint.summary || endpoint.description) && (
           <p className="mb-0 mt-2 text-text-2">{endpoint.summary ?? endpoint.description}</p>
+        )}
+        {endpoint.method && endpoint.path && (
+          <div className="mt-2.5">
+            <TryLink endpointRef={entry.ref} label="Try in the Console" />
+          </div>
         )}
       </header>
 

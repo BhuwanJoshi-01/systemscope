@@ -10,6 +10,7 @@ import {
 import { useMemo, useState } from 'react';
 import { useSelection } from '../state/selection.ts';
 import { MethodBadge } from '../ui/parts.tsx';
+import { TryLink } from '../ui/TryLink.tsx';
 import { EmptyState } from './EmptyState.tsx';
 
 export interface EndpointFilter {
@@ -132,6 +133,9 @@ export function EndpointsPage({ graph }: { graph: Graph }) {
               <th className="px-2 py-2 font-medium">Summary</th>
               <th className="px-2 py-2 font-medium">Auth</th>
               <th className="px-4 py-2 text-right font-medium">Expected p95</th>
+              <th className="px-2 py-2">
+                <span className="sr-only">Try</span>
+              </th>
             </tr>
           </thead>
           <tbody>
@@ -173,6 +177,11 @@ export function EndpointsPage({ graph }: { graph: Graph }) {
                   <td className="px-2 py-1.5 text-text-3">{endpoint.auth ?? ''}</td>
                   <td className="px-4 py-1.5 text-right tabular-nums text-text-2">
                     {budget?.p95 !== undefined ? formatMs(toMs(budget.p95)) : ''}
+                  </td>
+                  <td className="px-2 py-1.5">
+                    {endpoint.method && endpoint.path && (
+                      <TryLink endpointRef={entry.ref} label="Try" />
+                    )}
                   </td>
                 </tr>
               );
