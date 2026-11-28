@@ -7,6 +7,7 @@ import { MapView } from './map/MapView.tsx';
 import { EmptyState } from './pages/EmptyState.tsx';
 import { EndpointsPage } from './pages/EndpointsPage.tsx';
 import { IssuesPage } from './pages/IssuesPage.tsx';
+import { SettingsPage } from './pages/SettingsPage.tsx';
 import { StackPage } from './pages/StackPage.tsx';
 import { type PageId, useRoute } from './router.ts';
 import { Shell } from './shell/Shell.tsx';
@@ -86,6 +87,8 @@ export function App() {
         <StackPage graph={graph} />
       ) : page === 'issues' && graph ? (
         <IssuesPage graph={graph} issues={data?.manifest?.issues ?? {}} />
+      ) : page === 'settings' && graph && data ? (
+        <SettingsPage graph={graph} workspace={data} />
       ) : (
         <EmptyState title={placeholder.title}>{placeholder.body}</EmptyState>
       )}
