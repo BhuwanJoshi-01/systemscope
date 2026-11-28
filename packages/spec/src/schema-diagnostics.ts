@@ -120,6 +120,10 @@ export function suggestKey(
   return best !== undefined && bestDistance <= allowed ? best : undefined;
 }
 
+function isPlainObject(value: unknown): value is Record<string, unknown> {
+  return typeof value === 'object' && value !== null && !Array.isArray(value);
+}
+
 function branchScore(issues: readonly Issue[]): number {
   let score = 0;
   for (const issue of issues) {
@@ -150,13 +154,15 @@ export function issuesToDiagnostics(
       case 'unrecognized_keys':
         for (const key of issue.keys) {
           const suggestion = suggestKey(key);
-          out.push(
-            diagnostic('SS101', [...path, key], `Unknown key "${key}".`, {
-              hint: suggestion
-                ? `Did you mean "${suggestion}"?`
-                : 'Check the spelling, or remove it.',
-            }),
-          );
+          const owner = isPlainObject(input) ? input : undefined;
+          // `label: a, b, c` inside { … } turns b and c into keys with no value.
+          const commaTrap = owner !== undefined && owner[key] === null;
+          const hint = commaTrap
+            ? `"${key}" has no value. If it was part of a longer text inside { … }, put quotes around the whole text, because commas split { … } maps.${suggestion ? ` Otherwise, did you mean "${suggestion}"?` : ''}`
+            : suggestion
+              ? `Did you mean "${suggestion}"?`
+              : 'Check the spelling, or remove it.';
+          out.push(diagnostic('SS101', [...path, key], `Unknown key "${key}".`, { hint }));
         }
         break;
       case 'invalid_type':
