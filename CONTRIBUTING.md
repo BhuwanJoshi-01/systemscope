@@ -50,6 +50,21 @@ Run `pnpm fix && pnpm check && pnpm test` before you open a pull request. CI run
 - **Merges:** `main` is protected. A pull request merges with a merge commit once the `ci-ok` check is green.
 - **Private data:** never commit real secrets, real hostnames of private systems or private project details. Use `workspaces/` for anything private; it is ignored by git.
 
+## Testing probes against real databases
+
+`packages/systemscope/test/probes-real.test.ts` signs in to real servers. It runs only when you give it addresses, so CI skips it. Start **one server at a time**, with a throwaway password, on a port of its own, then pass its URL:
+
+```bash
+PW=$(openssl rand -hex 12)
+docker run -d --rm --name ss-probe-pg -e POSTGRES_USER=shop -e POSTGRES_DB=shop \
+  -e POSTGRES_PASSWORD="$PW" -p 127.0.0.1:55432:5432 postgres:17-alpine
+SS_TEST_POSTGRES_URL="postgres://shop:$PW@127.0.0.1:55432/shop" \
+  pnpm exec vitest run packages/systemscope/test/probes-real.test.ts
+docker stop ss-probe-pg
+```
+
+The other variables are `SS_TEST_MYSQL_URL` (`mysql:8.4`), `SS_TEST_MARIADB_URL` (`mariadb:11.8`), `SS_TEST_REDIS_URL` (`redis:7-alpine redis-server --requirepass …`) and `SS_TEST_VALKEY_URL` (`valkey/valkey:9.1 valkey-server --requirepass …`).
+
 ## Low-memory machines
 
 The test runner uses at most two worker processes, and builds run one package at a time. Avoid running a browser test suite, a build and a local database at the same moment on a machine with less than 8 GB of free memory.

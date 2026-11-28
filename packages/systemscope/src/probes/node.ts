@@ -9,6 +9,7 @@ import { HostAllowlist } from '../guards/hosts.ts';
 import type { SendOptions } from '../http/client.ts';
 import { probeRedis } from './redis.ts';
 import { type ProbeOptions, type ProbeResult, probeTcp } from './socket.ts';
+import { probeMysql, probePostgres, sqlTarget } from './sql.ts';
 import { probeHttp, probeWebSocket } from './web.ts';
 
 /** What happened when one node was checked. */
@@ -115,13 +116,29 @@ export async function probeNode(
   }
   if (kind === 'redis')
     return { node: node.id, kind, result: await probeRedis(resolved, deps.options) };
+  // Databases are signed in to when the connection says how; otherwise a connection says it is up.
+  const sql = SQL_SCHEMES[kind]?.includes(parsed.protocol) ? sqlTarget(parsed, port) : undefined;
+  if (sql && kind === 'postgres') {
+    return { node: node.id, kind, result: await probePostgres(sql, deps.options) };
+  }
+  if (sql && kind === 'mysql') {
+    return { node: node.id, kind, result: await probeMysql(sql, deps.options) };
+  }
   const result = await probeTcp(host, port, deps.options);
   if (kind === 'tcp') return { node: node.id, kind, result };
-  // Deeper database checks need their drivers; until then, a connection says it is up.
+  const scheme = SQL_SCHEMES[kind]?.[0];
   return {
     node: node.id,
     kind,
     result,
-    note: `Checked with a TCP connection; a ${kind} sign-in check is not available yet.`,
+    note: scheme
+      ? `Checked with a TCP connection; a ${scheme}// connection with a user name and password gives a sign-in check.`
+      : `Checked with a TCP connection; a ${kind} sign-in check is not available yet.`,
   };
 }
+
+/** Connection schemes each database's sign-in check understands, the usual one first. */
+const SQL_SCHEMES: Partial<Record<string, readonly string[]>> = {
+  postgres: ['postgres:', 'postgresql:'],
+  mysql: ['mysql:', 'mariadb:'],
+};

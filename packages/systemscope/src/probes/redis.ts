@@ -118,21 +118,26 @@ export async function probeRedis(url: string, options: ProbeOptions = {}): Promi
           timings,
         );
     }
+    // Any command, not only PING, is refused with NOAUTH until the client signs in.
+    const needsPassword = `Redis at ${target} needs a password; put it in the connection URL.`;
     const db = parsed.pathname.replace(/^\//, '');
     if (db) {
       const select = await send('SELECT', db);
-      if (select.type === 'error')
-        return fail(`Redis at ${target} has no database ${db}.`, timings);
+      if (select.type === 'error') {
+        return fail(
+          /NOAUTH/i.test(select.value)
+            ? needsPassword
+            : `Redis at ${target} has no database ${db}.`,
+          timings,
+        );
+      }
     }
     const pingAt = performance.now();
     const ping = await send('PING');
     timings.ping = performance.now() - pingAt;
     if (ping.type === 'error') {
-      const needsAuth = /NOAUTH/i.test(ping.value);
       return fail(
-        needsAuth
-          ? `Redis at ${target} needs a password; put it in the connection URL.`
-          : `Redis at ${target} answered ${ping.value}.`,
+        /NOAUTH/i.test(ping.value) ? needsPassword : `Redis at ${target} answered ${ping.value}.`,
         timings,
       );
     }

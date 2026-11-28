@@ -77,6 +77,7 @@ function setup() {
       broken: { kind: 'service', health: { probe: 'websocket' } },
       cache: { kind: 'cache', tech: ['redis'] },
       db: { kind: 'database', tech: ['postgresql'] },
+      signed: { kind: 'database', tech: ['postgresql'] },
       pay: { kind: 'external' },
       worker: { kind: 'worker' },
       web: { kind: 'frontend' },
@@ -87,7 +88,8 @@ function setup() {
         urls: { api: base, down: base, live: base, broken: bad },
         connections: {
           cache: '${env:REDIS_URL}',
-          db: `postgres://shop:pw@127.0.0.1:${dbPort}/shop`,
+          db: `postgres://127.0.0.1:${dbPort}/shop`,
+          signed: `postgres://shop:pw@127.0.0.1:${dbPort}/shop`,
           far: 'mysql://db.elsewhere.example:3306/x',
         },
       },
@@ -142,12 +144,21 @@ describe('probeNode', () => {
     });
   });
 
-  it('connects to databases, saying the deeper check is not available yet', async () => {
+  it('connects to databases without a user, saying how to get a sign-in check', async () => {
     const { probe } = setup();
     expect(await probe('db')).toMatchObject({
       kind: 'postgres',
       result: { ok: true },
-      note: 'Checked with a TCP connection; a postgres sign-in check is not available yet.',
+      note: 'Checked with a TCP connection; a postgres:// connection with a user name and password gives a sign-in check.',
+    });
+  });
+
+  it('signs in to databases whose connection names a user', async () => {
+    const { probe } = setup();
+    // The stand-in accepts the connection but never speaks Postgres.
+    expect(await probe('signed')).toMatchObject({
+      kind: 'postgres',
+      result: { ok: false, error: `No answer from 127.0.0.1:${dbPort} within 1 s.` },
     });
   });
 
