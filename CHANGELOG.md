@@ -29,6 +29,8 @@ What changed in each SystemScope release. Versions follow [semantic versioning](
   Services their environment names. Values in an environment are never kept.
 - `init --scan` and `check` use Kubernetes workloads as they use Compose services. The addresses
   Ingresses give are offered in a comment, for the environment they belong to.
+- A Rails route with a glob (`get 'files/*path'`) is a catch-all, so `check` matches it with the
+  map's `/files/{*path}` instead of reporting both as drift.
 - `scan` reads Elixir projects (`mix.exs`, `mix.lock`) and Phoenix routes: scopes, verbs, `live`,
   `forward`, and `resources` with `only`, `except`, `singleton` and nesting. `check` compares
   Phoenix apps with the map.
