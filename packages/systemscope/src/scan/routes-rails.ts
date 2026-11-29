@@ -327,7 +327,7 @@ export class RailsRoutesDetector implements Detector {
       return;
     }
     const application = APPLICATION.exec(path);
-    if (application && /^\s*config\.api_only\s*=\s*true\b/m.test(text))
+    if (application && /^[ \t]*config\.api_only[ \t]*=[ \t]*true\b/m.test(text))
       this.#apiOnly.add(application[1] ?? '');
   }
 

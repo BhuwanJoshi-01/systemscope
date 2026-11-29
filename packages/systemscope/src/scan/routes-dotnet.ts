@@ -3,6 +3,23 @@ import { isTestPath } from './files.ts';
 import type { Language } from './languages.ts';
 import { ORPHAN } from './routes-js.ts';
 import type { Detector, ScannedFile } from './scan.ts';
+import { skipBack } from './text.ts';
+
+/** Words that may stand between an attribute and what it is on. */
+const CSHARP_MODIFIERS: ReadonlySet<string> = new Set([
+  'public',
+  'private',
+  'protected',
+  'internal',
+  'static',
+  'sealed',
+  'partial',
+  'abstract',
+  'virtual',
+  'override',
+  'async',
+  'new',
+]);
 
 /** Minimal API methods and the HTTP method each maps; `Map` answers every method. */
 const MAPS: Record<string, string> = {
@@ -234,10 +251,16 @@ export function summarizeDotnet(path: string, raw: string): DotnetFile {
     }
     return ref;
   };
+  // `var api = app.MapGroup("/api").MapGroup("/v1");`: the statement runs to its `;`. Found by
+  // looking for that `;` rather than by one pattern for the whole chain, whose nested repeats
+  // made matching time double with every `.MapGroup(` of a statement that never ends.
   for (const match of text.matchAll(
-    /\b(?:var|RouteGroupBuilder)\s+(\w+)\s*=\s*([A-Za-z_]\w*(?:\s*\.\s*MapGroup\s*\([^;]*?\))+)(?:\s*\.\s*\w+\s*\([^;]*?\))*\s*;/g,
+    /\b(?:var|RouteGroupBuilder)\s+(\w+)\s*=\s*(?=[A-Za-z_]\w*\s*\.\s*MapGroup\s*\()/g,
   )) {
-    const ref = receiverOf(match[2] ?? '', match.index);
+    const start = match.index + match[0].length;
+    const end = text.indexOf(';', start);
+    if (end < 0) break;
+    const ref = receiverOf(text.slice(start, end), match.index);
     if (ref) names.set(match[1] ?? '', ref);
   }
 
@@ -280,12 +303,7 @@ export function summarizeDotnet(path: string, raw: string): DotnetFile {
     const found: Attribute[] = [];
     let at = index;
     for (;;) {
-      const before = text
-        .slice(0, at)
-        .replace(
-          /(?:\s|\b(?:public|private|protected|internal|static|sealed|partial|abstract|virtual|override|async|new)\b)*$/,
-          '',
-        );
+      const before = text.slice(0, skipBack(text, at, CSHARP_MODIFIERS));
       if (!before.endsWith(']')) return found.reverse();
       // The matching `[`: strings such as "api/[controller]" hold brackets of their own.
       let open = -1;
@@ -337,11 +355,11 @@ export function summarizeDotnet(path: string, raw: string): DotnetFile {
       actions: [],
     };
     // Each action: a method with Http* or Route attributes.
-    for (const method of text
-      .slice(bodyStart, bodyEnd)
-      .matchAll(
-        /\b(?:public|internal)\s+(?:async\s+|virtual\s+|override\s+|static\s+|new\s+)*[\w<>?[\],.\s]+?\s+(\w+)\s*\(/g,
-      )) {
+    for (const method of text.slice(bodyStart, bodyEnd).matchAll(
+      // Bounded: a return type, or a name, longer than any real one cannot make each try
+      // scan the rest of the file.
+      /\b(?:public|internal)\s+(?:async\s+|virtual\s+|override\s+|static\s+|new\s+)*[\w<>?[\],.\s]{1,300}?\s+(\w{1,200})\s*\(/g,
+    )) {
       const at = bodyStart + method.index;
       const attributes = attributesBefore(at);
       const verbs = attributes.filter((a) => HTTP_ATTRIBUTES[a.name]);

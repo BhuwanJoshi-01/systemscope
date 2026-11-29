@@ -8,6 +8,21 @@ type Framework = 'axum' | 'actix';
 const VERBS = ['get', 'post', 'put', 'patch', 'delete', 'head', 'options', 'trace', 'connect'];
 
 /** Rust source with comments blanked out (nested block comments too), strings and lines kept. */
+/**
+ * What follows a function's last statement, as the detector has always read it: the body less a
+ * final `;` and the space around it. Worked out by hand: the pattern that did this tried every
+ * way to split a long run of spaces, so its time grew with the cube of the run.
+ */
+export function tailOf(body: string): string {
+  let end = body.length;
+  while (end > 0 && /\s/.test(body[end - 1] as string)) end -= 1;
+  if (end > 0 && body[end - 1] === ';') {
+    end -= 1;
+    while (end > 0 && /\s/.test(body[end - 1] as string)) end -= 1;
+  }
+  return body.slice(0, end).trim();
+}
+
 export function neutralizeRust(text: string): string {
   let out = '';
   let i = 0;
@@ -362,7 +377,7 @@ export function summarizeRust(path: string, raw: string): RustFile {
     if (fn.returns) continue;
     // The tail expression or `return x`: a chain in the body, or a name bound to one.
     const body = text.slice(fn.start + 1, fn.end).trimEnd();
-    const tail = /(?:^|[;{}]\s*|\breturn\s+)([\s\S]*?)\s*;?\s*$/.exec(body)?.[1]?.trim() ?? '';
+    const tail = tailOf(body);
     const chain = [...file.routers.keys()].find((k) => {
       const at = Number(k.slice(k.lastIndexOf('@') + 1));
       return (

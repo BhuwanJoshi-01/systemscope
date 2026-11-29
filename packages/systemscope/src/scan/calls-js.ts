@@ -141,7 +141,7 @@ export function urlParts(
     }
     path += text;
   }
-  if (!started || !/[A-Za-z0-9_-]/.test(path.replace(/\{[^}]*\}/g, ''))) return undefined;
+  if (!started || !/[A-Za-z0-9_-]/.test(path.replace(/\{[^{}]*\}/g, ''))) return undefined;
   const last = pieces.at(-1);
   if (last && 'expr' in last && path.endsWith('}')) whole = false;
   return { path: path.replace(/\/{2,}/g, '/'), ...(base ? { base } : {}), whole };

@@ -5,6 +5,25 @@ import { isTestPath } from './files.ts';
 import type { Language } from './languages.ts';
 import { UNREADABLE } from './routes-js.ts';
 import type { Detector, ScannedFile } from './scan.ts';
+import { skipBack } from './text.ts';
+
+/** Words that may stand between an annotation and what it annotates. */
+const JVM_MODIFIERS: ReadonlySet<string> = new Set([
+  'public',
+  'private',
+  'protected',
+  'static',
+  'final',
+  'abstract',
+  'open',
+  'data',
+  'internal',
+  'sealed',
+  'override',
+  'suspend',
+  'inline',
+  'operator',
+]);
 
 type Style = 'spring' | 'jax-rs' | 'micronaut';
 
@@ -171,7 +190,7 @@ export interface JvmFile {
 export function summarizeJvm(path: string, raw: string): JvmFile {
   const text = neutralizeJvm(raw);
   const module = /^(.*?)(?:^|\/)src\/main\/(?:java|kotlin)\//.exec(path)?.[1] ?? '';
-  const imports = [...text.matchAll(/^\s*import\s+(?:static\s+)?([\w.]+(?:\.\*)?)/gm)].map(
+  const imports = [...text.matchAll(/^[ \t]*import[ \t]+(?:static[ \t]+)?([\w.]+(?:\.\*)?)/gm)].map(
     (m) => m[1] ?? '',
   );
   const from = (pkg: string) => imports.some((i) => i.startsWith(`${pkg}.`));
@@ -205,7 +224,7 @@ export function summarizeJvm(path: string, raw: string): JvmFile {
 
   // Static imports: `import static com.x.Paths.USERS;`, Kotlin `import com.x.Paths.USERS`.
   for (const match of text.matchAll(
-    /^\s*import\s+(?:static\s+)?[\w.]*\.([A-Z]\w*)\.([A-Za-z_]\w*)\s*;?\s*$/gm,
+    /^[ \t]*import[ \t]+(?:static[ \t]+)?[\w.]*\.([A-Z]\w*)\.([A-Za-z_]\w*)[ \t]*;?[ \t]*$/gm,
   )) {
     if (match[1] && match[2] && match[2] !== '*')
       file.statics.set(match[2], `${match[1]}.${match[2]}`);
@@ -232,12 +251,7 @@ export function summarizeJvm(path: string, raw: string): JvmFile {
     const found: Annotation[] = [];
     let at = index;
     for (;;) {
-      const before = text
-        .slice(0, at)
-        .replace(
-          /(?:\s|\b(?:public|private|protected|static|final|abstract|open|data|internal|sealed|override|suspend|inline|operator)\b)*$/,
-          '',
-        );
+      const before = text.slice(0, skipBack(text, at, JVM_MODIFIERS));
       const annotation = annotations.find((a) => a.end === before.length);
       if (!annotation) return found.reverse();
       found.push(annotation);
@@ -401,8 +415,12 @@ export function settingsOf(name: string, text: string): Map<string, string> {
   const settings = new Map<string, string>();
   if (name.endsWith('.properties')) {
     for (const line of text.split('\n')) {
-      const match = /^\s*([\w.-]+)\s*[=:]\s*(.*?)\s*$/.exec(line);
-      if (match?.[1] && !line.trimStart().startsWith('#')) settings.set(match[1], match[2] ?? '');
+      // Captured to the end of the line, then trimmed: a lazy capture before `\s*$` would try
+      // every split of a long run of spaces.
+      // `.` stops at a Windows line end, so it goes first.
+      const match = /^\s*([\w.-]+)\s*[=:]\s*(.*)$/.exec(line.replace(/\r$/, ''));
+      if (match?.[1] && !line.trimStart().startsWith('#'))
+        settings.set(match[1], (match[2] ?? '').trimEnd());
     }
     return settings;
   }

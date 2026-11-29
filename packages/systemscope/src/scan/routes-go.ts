@@ -258,11 +258,22 @@ export function summarizeGo(path: string, raw: string): GoFile {
 
   // Package-level constants and variables: `const prefix = "/api"`, in blocks too.
   const constant = (line: string) => {
-    const match = /^\s*([A-Za-z_]\w*)(?:\s+[\w.*[\]]+)?\s*=\s*(.+?)\s*$/.exec(line);
-    if (match?.[1] && match[2]) file.constants.set(match[1], match[2]);
+    // To the end of the line, then trimmed: a lazy capture before `\s*$` tries every split of
+    // a long run of spaces.
+    // `.` stops at a Windows line end, so it goes first.
+    const match = /^\s*([A-Za-z_]\w*)(?:\s+[\w.*[\]]+)?\s*=\s*(.+)$/.exec(line.replace(/\r$/, ''));
+    const value = match?.[2]?.trimEnd();
+    if (match?.[1] && value) file.constants.set(match[1], value);
   };
-  for (const match of text.matchAll(/^(?:const|var)\s*\(([\s\S]*?)^\)/gm)) {
-    for (const line of (match[1] ?? '').split('\n')) constant(line);
+  // `const ( … )` blocks: each runs to the first line that starts with `)`. Found with indexOf;
+  // a lazy pattern would scan to the end of the file again for every block left open.
+  const block = /^(?:const|var)\s*\(/gm;
+  for (let match = block.exec(text); match; match = block.exec(text)) {
+    const start = match.index + match[0].length;
+    const close = text.indexOf('\n)', start);
+    if (close < 0) break;
+    for (const line of text.slice(start, close).split('\n')) constant(line);
+    block.lastIndex = close + 2;
   }
   for (const match of text.matchAll(/^(?:const|var)\s+([^(\n][^\n]*)$/gm)) constant(match[1] ?? '');
 
