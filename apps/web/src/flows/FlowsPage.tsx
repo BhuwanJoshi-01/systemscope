@@ -18,7 +18,7 @@ import { useTests } from '../state/tests.ts';
 import { MethodBadge } from '../ui/parts.tsx';
 import { timeAgo } from '../ui/time.ts';
 import { rowState, SPEEDS, useReplay } from './replay.ts';
-import { stepSpans } from './spans.ts';
+import { spanSource, stepSpans } from './spans.ts';
 import { waterfall } from './waterfall.ts';
 
 /** What a step does, as its definition says: the call it makes, the hop it describes, the wait. */
@@ -288,6 +288,7 @@ export function FlowsPage({ graph, manifest }: { graph: Graph; manifest: Manifes
                       {spans.map((each) => {
                         const spanState = rowState(each.start, each.width, replay.at);
                         const failed = each.span.status === 'error';
+                        const source = spanSource(each.span, graph);
                         return (
                           <li
                             key={each.span.spanId}
@@ -298,7 +299,16 @@ export function FlowsPage({ graph, manifest }: { graph: Graph; manifest: Manifes
                               className="min-w-0 truncate"
                               style={{ paddingLeft: `${(each.depth - 1) * 14}px` }}
                             >
-                              <span className="text-text-3">{each.span.service}</span>{' '}
+                              <span
+                                className="text-text-3"
+                                title={
+                                  source.service
+                                    ? `Sent as service.name ${source.service}`
+                                    : undefined
+                                }
+                              >
+                                {source.name}
+                              </span>{' '}
                               <span className={failed ? 'text-err' : 'text-text-2'}>
                                 {each.span.name}
                               </span>

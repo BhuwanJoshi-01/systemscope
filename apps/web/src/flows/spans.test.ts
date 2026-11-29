@@ -1,6 +1,6 @@
-import type { LiveSpan, StepRecord } from '@systemscope/spec';
+import { buildGraph, type LiveSpan, Manifest, type StepRecord } from '@systemscope/spec';
 import { describe, expect, it } from 'vitest';
-import { stepSpans } from './spans.ts';
+import { spanSource, stepSpans } from './spans.ts';
 
 const T0 = Date.parse('2026-11-29T10:00:00.000Z');
 
@@ -98,5 +98,36 @@ describe("the spans of a flow's steps", () => {
     expect(
       stepSpans({ ...run, steps: [{ id: 'x', label: 'x', status: 'passed' }] }, [], 50).rows.size,
     ).toBe(0);
+  });
+});
+
+describe("who did a span's work", () => {
+  const graph = buildGraph(
+    Manifest.parse({
+      version: 1,
+      name: 'shop',
+      nodes: {
+        api: { kind: 'service', label: 'Shop API', otel: { serviceName: 'shop-api' } },
+        cache: { kind: 'cache' },
+      },
+    }),
+  );
+  const base = span('a', 'p', 0, 1);
+
+  it("says the part's name, and keeps the service's own name when they differ", () => {
+    expect(spanSource({ ...base, node: 'api' }, graph)).toEqual({
+      name: 'Shop API',
+      service: 'shop-api',
+    });
+    expect(spanSource({ ...base, node: 'cache', service: 'cache' }, graph)).toEqual({
+      name: 'cache',
+    });
+  });
+
+  it('falls back to the service name for spans the map has no part for', () => {
+    expect(spanSource({ ...base, service: 'billing' }, graph)).toEqual({ name: 'billing' });
+    expect(spanSource({ ...base, node: 'gone', service: 'billing' }, graph)).toEqual({
+      name: 'billing',
+    });
   });
 });

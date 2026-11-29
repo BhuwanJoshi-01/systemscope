@@ -1,4 +1,15 @@
-import type { LiveSpan, StepRecord } from '@systemscope/spec';
+import type { Graph, LiveSpan, StepRecord } from '@systemscope/spec';
+
+/**
+ * Who did a span's work, in the map's words: the part's name when the map has a part for the
+ * span's service, otherwise the `service.name` it was sent with. `service` is set when the two
+ * differ, so the page can still show the name the service reports.
+ */
+export function spanSource(span: LiveSpan, graph: Graph): { name: string; service?: string } {
+  const label = span.node ? graph.nodes.get(span.node)?.label : undefined;
+  if (!label) return { name: span.service };
+  return label === span.service ? { name: label } : { name: label, service: span.service };
+}
 
 /** A span under a step, laid out on the run's timeline like the steps are. */
 export interface SpanRow {
