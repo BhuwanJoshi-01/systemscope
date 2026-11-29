@@ -54,7 +54,13 @@ export const KEPT_ATTRIBUTES: ReadonlySet<string> = new Set([
 ]);
 
 /** Longest text kept from one attribute. */
-const MAX_TEXT = 256;
+export const MAX_TEXT = 256;
+
+/** Text as live mode keeps it: secrets the runner knows hidden first, then cut to 256. */
+export function cleanText(value: string, redactor?: Redactor): string {
+  const hidden = redactor ? redactor.string(value) : value;
+  return hidden.length > MAX_TEXT ? `${hidden.slice(0, MAX_TEXT)}…` : hidden;
+}
 
 export type KeptAttributes = Record<string, string | number | boolean>;
 
@@ -67,10 +73,7 @@ export function keepAttributes(
   extra: ReadonlySet<string> = new Set(),
   redactor?: Redactor,
 ): KeptAttributes {
-  const clean = (value: string) => {
-    const hidden = redactor ? redactor.string(value) : value;
-    return hidden.length > MAX_TEXT ? `${hidden.slice(0, MAX_TEXT)}…` : hidden;
-  };
+  const clean = (value: string) => cleanText(value, redactor);
   const out = Object.create(null) as KeptAttributes;
   for (const [key, value] of Object.entries(attributes)) {
     if (!KEPT_ATTRIBUTES.has(key) && !extra.has(key)) continue;

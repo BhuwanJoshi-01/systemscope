@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { buildGraph, Manifest } from '@systemscope/spec';
 import { describe, expect, it } from 'vitest';
-import { LiveMap, traceSpanOf } from '../src/live/map.ts';
+import { forPlacing, LiveMap, PLACING_ATTRIBUTES, traceSpanOf } from '../src/live/map.ts';
 import { decodeProtobuf, type ReceivedSpan } from '../src/live/otlp.ts';
 
 const manifest = Manifest.parse({
@@ -191,5 +191,39 @@ describe('placing spans on the map', () => {
       foundBy: 'address',
     });
     expect(live.place(byId('6666666666666666'))).toEqual({ node: 'api' });
+  });
+});
+
+describe('a span cut down for placing', () => {
+  it('places every golden span just as the whole span does', () => {
+    for (const file of ['node.pb', 'python.pb', 'go.pb']) {
+      const spans = decodeProtobuf(
+        readFileSync(new URL(`./fixtures/otlp/${file}`, import.meta.url)),
+      ).spans;
+      const context = spans.map(traceSpanOf);
+      for (const each of spans) {
+        expect(live.place(forPlacing(each), context), `${file} ${each.name}`).toEqual(
+          live.place(each, context),
+        );
+      }
+    }
+  });
+
+  it('keeps only what placing reads, its text cut short', () => {
+    const huge = 'x'.repeat(1_000_000);
+    const slim = forPlacing(
+      span({
+        name: huge,
+        statusMessage: huge,
+        attributes: { 'server.address': huge, 'db.statement': huge, 'http.request.method': 'GET' },
+        resource: { 'service.name': huge, 'host.name': 'box' },
+      }),
+    );
+    expect(slim.name.length).toBe(512);
+    expect(slim.statusMessage).toBeUndefined();
+    expect(Object.keys(slim.attributes).sort()).toEqual(['http.request.method', 'server.address']);
+    expect((slim.attributes['server.address'] as string).length).toBe(512);
+    expect(Object.keys(slim.resource)).toEqual(['service.name']);
+    expect([...PLACING_ATTRIBUTES].every((key) => key.includes('.'))).toBe(true);
   });
 });
