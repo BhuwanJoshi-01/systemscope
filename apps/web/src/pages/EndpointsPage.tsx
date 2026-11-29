@@ -8,8 +8,10 @@ import {
   toMs,
 } from '@systemscope/spec';
 import { useMemo, useState } from 'react';
+import { useEndpointSpeeds } from '../api/stats.ts';
 import { useSelection } from '../state/selection.ts';
 import { MethodBadge } from '../ui/parts.tsx';
+import { SpeedBadge } from '../ui/speed.tsx';
 import { TryLink } from '../ui/TryLink.tsx';
 import { EmptyState } from './EmptyState.tsx';
 
@@ -63,6 +65,7 @@ export function EndpointsPage({ graph }: { graph: Graph }) {
     mutatingOnly: false,
   });
   const rows = useMemo(() => filterEndpoints(graph, filter), [graph, filter]);
+  const speeds = useEndpointSpeeds();
   const services = [...graph.nodes.values()].filter((n) => n.endpointIds.length > 0);
 
   if (graph.endpoints.size === 0) {
@@ -132,7 +135,8 @@ export function EndpointsPage({ graph }: { graph: Graph }) {
               <th className="px-2 py-2 font-medium">Service</th>
               <th className="px-2 py-2 font-medium">Summary</th>
               <th className="px-2 py-2 font-medium">Auth</th>
-              <th className="px-4 py-2 text-right font-medium">Expected p95</th>
+              <th className="px-2 py-2 text-right font-medium">Expected p95</th>
+              <th className="px-4 py-2 text-right font-medium">Measured</th>
               <th className="px-2 py-2">
                 <span className="sr-only">Try</span>
               </th>
@@ -175,8 +179,11 @@ export function EndpointsPage({ graph }: { graph: Graph }) {
                   <td className="px-2 py-1.5 text-text-2">{node?.label ?? entry.node}</td>
                   <td className="max-w-80 truncate px-2 py-1.5 text-text-2">{endpoint.summary}</td>
                   <td className="px-2 py-1.5 text-text-3">{endpoint.auth ?? ''}</td>
-                  <td className="px-4 py-1.5 text-right tabular-nums text-text-2">
+                  <td className="px-2 py-1.5 text-right tabular-nums text-text-2">
                     {budget?.p95 !== undefined ? formatMs(toMs(budget.p95)) : ''}
+                  </td>
+                  <td className="px-4 py-1.5 text-right">
+                    <SpeedBadge stat={speeds?.[entry.ref]} />
                   </td>
                   <td className="px-2 py-1.5">
                     {endpoint.method && endpoint.path && (
