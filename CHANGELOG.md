@@ -29,6 +29,9 @@ What changed in each SystemScope release. Versions follow [semantic versioning](
   Services their environment names. Values in an environment are never kept.
 - `init --scan` and `check` use Kubernetes workloads as they use Compose services. The addresses
   Ingresses give are offered in a comment, for the environment they belong to.
+- `scan` reads Ktor routes: `routing { }` blocks, `route(…)` prefixes, verbs with and without a
+  path, and `fun Route.…()` functions called from them in any file. `check` compares Ktor apps
+  with the map.
 - An actix route with a pattern that crosses slashes (`/static/{tail:.*}`) is a catch-all,
   `/static/{*tail}`, as the map writes one.
 - Express 5 routes read as Express 5 writes them: `/files/*splat` is a catch-all, and
