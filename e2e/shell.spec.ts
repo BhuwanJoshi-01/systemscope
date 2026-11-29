@@ -16,7 +16,16 @@ test('loads the demo workspace and goes live', async ({ page }) => {
 
 test('shows the shell with every page in the rail', async ({ page }) => {
   const nav = page.getByRole('navigation', { name: 'Pages' });
-  for (const label of ['Map', 'Endpoints', 'Flows', 'Tests', 'Stack', 'Issues', 'Settings']) {
+  for (const label of [
+    'Map',
+    'Endpoints',
+    'Flows',
+    'Tests',
+    'Load',
+    'Stack',
+    'Issues',
+    'Settings',
+  ]) {
     await expect(nav.getByRole('link', { name: label })).toBeVisible();
   }
   await expect(nav.getByRole('link', { name: 'Map' })).toHaveAttribute('aria-current', 'page');
