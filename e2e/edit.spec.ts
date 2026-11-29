@@ -130,6 +130,24 @@ test('saves a Console call as a test, and shows it in the diff first', async ({
   expect(readFileSync(manifestPath, 'utf8')).toContain(`${line}\n`);
 });
 
+test('moves a part with the arrow keys, and keeps it there', async ({ page }) => {
+  const card = page.locator('.react-flow__node[data-id="api"]');
+  const before = await card.boundingBox();
+  if (!before) throw new Error('The API card is not on screen.');
+  await page.keyboard.press('e');
+  await card.focus();
+  await page.keyboard.press('Enter');
+  await expect(card).toHaveClass(/selected/);
+  for (let press = 0; press < 8; press += 1) await page.keyboard.press('ArrowDown');
+  // Saved once the keys go quiet, as a drag is saved when it ends.
+  const layout = join(dirname(manifestPath), 'systemscope.layout.json');
+  await expect.poll(() => existsSync(layout)).toBe(true);
+  expect(Object.keys(JSON.parse(readFileSync(layout, 'utf8')).nodes)).toEqual(['api']);
+  await page.reload();
+  const moved = await card.boundingBox();
+  expect(Math.round((moved?.y ?? 0) - before.y)).toBeGreaterThan(20);
+});
+
 test('moves a part, keeps it there after a reload, and tidies up again', async ({ page }) => {
   const card = page.locator('.react-flow__node[data-id="api"]');
   const before = await card.boundingBox();
