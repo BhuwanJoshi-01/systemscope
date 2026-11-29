@@ -10,7 +10,13 @@ import { registerExportRoutes } from './export-routes.ts';
 import { registerLayoutRoutes } from './layout-routes.ts';
 import { OTLP_TRACES, registerLiveRoutes } from './live-routes.ts';
 import { loopbackOnly, securityHeaders } from './security.ts';
-import { createSessions, type Sessions, sameOriginWrites, sessionAuth } from './session.ts';
+import {
+  createSessions,
+  isApiPath,
+  type Sessions,
+  sameOriginWrites,
+  sessionAuth,
+} from './session.ts';
 import { staticHandler } from './static.ts';
 import { eventStream } from './stream.ts';
 import type { Workspace } from './workspace.ts';
@@ -68,7 +74,7 @@ export function createApp(ctx: RunnerContext): Hono {
 
   // Everything that is not the API is the web UI.
   const ui = staticHandler(ctx.uiDir);
-  app.get('*', (c, next) => (new URL(c.req.url).pathname.startsWith('/api/') ? next() : ui(c)));
+  app.get('*', (c, next) => (isApiPath(c.req.path) ? next() : ui(c)));
 
   app.notFound((c) => c.json({ error: `Not found: ${new URL(c.req.url).pathname}` }, 404));
   if (!ctx.calls) {
