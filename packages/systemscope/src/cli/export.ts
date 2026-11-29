@@ -1,6 +1,6 @@
 import { writeFile } from 'node:fs/promises';
 import { relative, resolve } from 'node:path';
-import { hasErrors } from '@systemscope/spec';
+import { hasErrors, mermaidFlowchart } from '@systemscope/spec';
 import { ExitCode } from '../exit-codes.ts';
 import { exportK6 } from '../export/k6.ts';
 import { loadManifest } from '../manifest/load.ts';
@@ -69,5 +69,48 @@ export async function exportK6Command(
     ?.replace(/^\/\/ Run it with: /, '')
     .replace('<this file>', shown);
   if (run) out.write(`  Run it with: ${run}\n`);
+  return ExitCode.Ok;
+}
+
+export interface ExportMermaidOptions {
+  manifest?: string;
+  out?: string;
+  /** False with --no-tech. */
+  tech?: boolean;
+  direction?: 'LR' | 'TB';
+  /** Wrapped in a fenced block, ready to paste into Markdown. */
+  markdown?: boolean;
+  cwd?: string;
+}
+
+/**
+ * `systemscope export mermaid`: the map as a Mermaid flowchart, which GitHub and most
+ * documentation sites draw. Nothing is called and no secret is read.
+ */
+export async function exportMermaidCommand(
+  options: ExportMermaidOptions,
+  out: Output,
+): Promise<ExitCode> {
+  const cwd = options.cwd ?? process.cwd();
+  const loaded = await loadManifest(resolve(cwd, options.manifest ?? '.'));
+  if (!loaded.manifest || !loaded.graph || hasErrors(loaded.diagnostics)) {
+    out.write(formatText(loaded.diagnostics, out, cwd));
+    out.write('Fix the problems in the manifest before exporting.\n');
+    return ExitCode.Usage;
+  }
+  const chart = mermaidFlowchart(loaded.graph, {
+    title: loaded.manifest.name,
+    tech: options.tech !== false,
+    direction: options.direction ?? 'LR',
+  });
+  const text = options.markdown ? `\`\`\`mermaid\n${chart}\`\`\`\n` : chart;
+  if (!options.out) {
+    out.write(text);
+    return ExitCode.Ok;
+  }
+  const path = resolve(cwd, options.out);
+  await writeFile(path, text);
+  const parts = loaded.graph.nodes.size === 1 ? '1 part' : `${loaded.graph.nodes.size} parts`;
+  out.write(`${paint(out, 'green', '✔')} Wrote ${relative(cwd, path) || path}: ${parts}.\n`);
   return ExitCode.Ok;
 }

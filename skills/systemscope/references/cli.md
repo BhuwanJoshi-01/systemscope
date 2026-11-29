@@ -14,6 +14,7 @@ Every command takes the manifest file or the project folder as its argument, or 
 | `trust [path] [--yes] [--revoke]` | Shows what the workspace may reach (addresses, files, environment variables) and trusts it, so calls and tests may run. Trust lives in the user's settings, never in the repository. | 0, 4 when not trusted |
 | `test [ids…] [--env] [--tag] [--type] [--smoke] [--json] [--junit file] [--format github] [--trust] [--yes] [--allow-env env]` | Runs tests against an environment, with the same guards as the map. Load tests run only when picked by id, `--type load` or a tag. | 0 passed, 1 failed, 2 bad manifest or option, 4 a guard said no |
 | `export k6 [ids…] [--env] [--out file]` | Writes load tests as a k6 script: every load test by default. Reads no secret and calls nothing; the script takes secrets as `-e NAME=…` when the user runs it. | 0, 2 for an unknown or non-load test |
+| `export mermaid [--out file] [--markdown] [--no-tech] [--direction TB]` | Writes the map as a Mermaid flowchart, which GitHub and most docs sites draw: parts in their groups, the protocol on every arrow. `--markdown` wraps it in a fenced block for a README. Calls nothing. | 0, 2 |
 | `demo [--live]` | Opens the map of a made-up shop, with stand-in services, to look around. With `--live`, shoppers use it, so the map moves with live traffic. | runs until stopped |
 | `schema [--out file]` | Prints the manifest JSON Schema, for editors without network access. | 0 |
 

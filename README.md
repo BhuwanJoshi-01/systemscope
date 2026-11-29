@@ -40,6 +40,7 @@ pnpm ss validate ../my-project        # check it: every problem comes with file:
 pnpm ss trust ../my-project           # review what it may reach, then let it make calls
 pnpm ss test -m ../my-project         # run its tests: exit 0 when all pass, 1 when one fails
 pnpm ss export k6 -m ../my-project    # its load tests as a k6 script, for bigger loads
+pnpm ss export mermaid -m ../my-project --markdown   # the map as a Mermaid chart, for a README
 pnpm ss scan ../my-project            # what the code is made of: languages, tech, routes
 pnpm ss check ../my-project           # does the map still match the code? safe in CI
 pnpm ss skill install                 # give your AI agent the skill that maps a repository
