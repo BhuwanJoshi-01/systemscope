@@ -1,5 +1,5 @@
 import { posix } from 'node:path';
-import type { ScanRuntime, ScanTech } from '@systemscope/spec';
+import type { ScanModule, ScanRuntime, ScanTech } from '@systemscope/spec';
 import type { Detector, ScannedFile } from './scan.ts';
 import {
   CARGO,
@@ -47,6 +47,42 @@ const DEPENDENCY_FILES = new Set([
   'pubspec.yaml',
 ]);
 
+/** Dependency files that make a folder a module of its own. */
+const MODULE_FILES = new Set([
+  'package.json',
+  'pyproject.toml',
+  'Pipfile',
+  'go.mod',
+  'pom.xml',
+  'build.gradle',
+  'build.gradle.kts',
+  'Gemfile',
+  'composer.json',
+  'Cargo.toml',
+  'pubspec.yaml',
+]);
+
+/** The name a dependency file gives its module, when it gives one. */
+function moduleName(file: string, text: string): string | undefined {
+  try {
+    if (file === 'package.json' || file === 'composer.json') {
+      const name = (JSON.parse(text) as { name?: unknown }).name;
+      return typeof name === 'string' && name ? name : undefined;
+    }
+  } catch {
+    return undefined;
+  }
+  const patterns: Record<string, RegExp> = {
+    'go.mod': /^module\s+(\S+)/m,
+    'pyproject.toml': /^\s*name\s*=\s*["']([^"']+)["']/m,
+    'Cargo.toml': /^\s*name\s*=\s*"([^"]+)"/m,
+    'pubspec.yaml': /^name:\s*(\S+)/m,
+    'pom.xml': /<artifactId>([^<]+)<\/artifactId>/,
+  };
+  if (file.endsWith('.csproj')) return file.replace(/\.csproj$/, '');
+  return patterns[file]?.exec(text)?.[1];
+}
+
 const isRequirements = (name: string) => /^requirements([-_.][\w-]+)?\.txt$/i.test(name);
 const isDockerfile = (name: string) =>
   /^(Dockerfile|Containerfile)(\..+)?$|\.(Dockerfile|dockerfile)$/.test(name);
@@ -60,6 +96,8 @@ export class TechDetector implements Detector {
   /** By catalog id: each package that named it, with its versions, and the files. */
   readonly #tech = new Map<string, { packages: Map<string, Set<string>>; where: Set<string> }>();
   readonly #runtimes = new Map<string, { versions: Set<string>; where: Set<string> }>();
+  /** Folders with a dependency file: their files and the name they give themselves. */
+  readonly #modules = new Map<string, { files: Set<string>; name?: string }>();
 
   wants(path: string): boolean {
     const name = posix.basename(path);
@@ -73,6 +111,9 @@ export class TechDetector implements Detector {
 
   file({ path, text }: ScannedFile): void {
     const name = posix.basename(path);
+    if (MODULE_FILES.has(name) || name.endsWith('.csproj') || isRequirements(name)) {
+      this.#module(path, name, text);
+    }
     if (name === 'package.json') this.#packageJson(path, text);
     else if (isRequirements(name) || name === 'Pipfile') this.#requirements(path, text);
     else if (name === 'pyproject.toml') this.#pyproject(path, text);
@@ -104,6 +145,25 @@ export class TechDetector implements Detector {
         where: [...t.where].sort(),
       }))
       .sort((a, b) => a.id.localeCompare(b.id));
+  }
+
+  modules(): ScanModule[] {
+    return [...this.#modules.entries()]
+      .map(([path, m]) => ({
+        path,
+        files: [...m.files].sort(),
+        ...(m.name ? { name: m.name } : {}),
+      }))
+      .sort((a, b) => a.path.localeCompare(b.path));
+  }
+
+  /** Notes a folder with a dependency file, and the name it gives itself. */
+  #module(path: string, file: string, text: string): void {
+    const folder = posix.dirname(path);
+    const entry = this.#modules.get(folder) ?? { files: new Set<string>() };
+    entry.files.add(file);
+    entry.name ??= moduleName(file, text);
+    this.#modules.set(folder, entry);
   }
 
   runtimes(): ScanRuntime[] {

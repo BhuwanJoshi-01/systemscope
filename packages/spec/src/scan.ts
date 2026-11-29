@@ -52,6 +52,16 @@ export interface ScanPackage {
   versions: string[];
 }
 
+/** A folder with its own dependency file: a service, an app, or a library of the project. */
+export interface ScanModule {
+  /** The folder, relative to the project: `api`, `apps/web`, or `.` for the root. */
+  path: string;
+  /** Its dependency files, sorted: `package.json`, `go.mod`. */
+  files: string[];
+  /** The name it gives itself, when it does: a package or module name. */
+  name?: string;
+}
+
 /** A runtime and the versions the project asks for. */
 export interface ScanRuntime {
   /** `node`, `python`, `go`, `java`, `ruby`, `php`, `dotnet`, `rust`, `bun`, `deno`, `dart`. */
@@ -93,6 +103,8 @@ export interface ScanResult {
   tech: ScanTech[];
   /** Sorted by id. */
   runtimes: ScanRuntime[];
+  /** Folders with a dependency file, sorted by path. */
+  modules: ScanModule[];
   /** Sorted by canonical path, then method. */
   routes: ScanRoute[];
 }

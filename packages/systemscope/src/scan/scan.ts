@@ -140,6 +140,7 @@ export async function scanProject(root: string, options: ScanOptions = {}): Prom
     languages,
     tech: tech.tech(),
     runtimes: tech.runtimes(),
+    modules: tech.modules(),
     routes: jsRoutes.routes(),
   };
 }
