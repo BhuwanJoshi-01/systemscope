@@ -131,6 +131,7 @@ export const ROUTE_FRAMEWORKS: ReadonlySet<string> = new Set([
   'quarkus',
   'micronaut',
   'jax-rs',
+  'rails',
   'fastapi',
   'flask',
   'django',
