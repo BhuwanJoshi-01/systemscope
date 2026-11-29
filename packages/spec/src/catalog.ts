@@ -160,6 +160,19 @@ export const TECH_CATALOG: Record<string, TechInfo> = {
   spring: t('Spring Boot', 'framework', 'The most common framework for Java backend services.', {
     icon: 'springboot',
   }),
+  quarkus: t('Quarkus', 'framework', 'A Kubernetes-native Java framework, with JAX-RS endpoints.', {
+    icon: 'quarkus',
+  }),
+  micronaut: t(
+    'Micronaut',
+    'framework',
+    'A JVM framework for microservices, with compile-time injection.',
+  ),
+  'jax-rs': t(
+    'JAX-RS',
+    'framework',
+    'The Jakarta standard for REST endpoints in Java (Jersey, RESTEasy).',
+  ),
   aspnet: t('ASP.NET Core', 'framework', "Microsoft's framework for web APIs in .NET.", {
     icon: 'dotnet',
   }),
