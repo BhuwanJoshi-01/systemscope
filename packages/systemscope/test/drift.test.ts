@@ -278,3 +278,62 @@ describe('routes mounted at a prefix the scan cannot read', () => {
     });
   });
 });
+
+describe('arrows the calls show', () => {
+  const WEB = {
+    'web/src/api.ts': [
+      "export const me = () => fetch('/users/1');",
+      "export const pay = () => fetch('https://api.stripe.com/v1/charges', { method: 'POST' });",
+    ].join('\n'),
+  };
+  const map = (uses: string) =>
+    [
+      'version: 1',
+      'name: Shop',
+      'nodes:',
+      '  web:',
+      '    kind: frontend',
+      '    code: web',
+      uses,
+      '  api:',
+      '    kind: service',
+      '    tech: [typescript, express]',
+      '    code: api',
+      '    endpoints:',
+      '      health: { method: GET, path: /health }',
+      '      users.list: { method: GET, path: /users }',
+      '      users.get: { method: GET, path: "/users/{id}" }',
+      '  payments:',
+      '    kind: external',
+      '    hosts: [api.stripe.com]',
+      '',
+    ]
+      .filter((line) => line !== '')
+      .join('\n');
+
+  it('says when a part calls another, or an outside service, with no arrow on the map', async () => {
+    const items = await drift(map(''), WEB);
+    expect(items.map((i) => [i.kind, i.severity, i.message, i.suggestion?.yaml])).toEqual([
+      [
+        'edge-missing-in-map',
+        'error',
+        'web calls api (GET /users/1), but the map has no arrow from web to api.',
+        '- { to: api, protocol: http, evidence: "web/src/api.ts:1", confidence: confirmed }',
+      ],
+      [
+        'edge-missing-in-map',
+        'error',
+        'web calls payments (POST /v1/charges), but the map has no arrow from web to payments.',
+        '- { to: payments, protocol: http, evidence: "web/src/api.ts:2", confidence: confirmed }',
+      ],
+    ]);
+  });
+
+  it('is content when the arrows are there', async () => {
+    const items = await drift(
+      map('    uses: [{ to: api, protocol: http }, { to: payments, protocol: http }]'),
+      WEB,
+    );
+    expect(items.filter((i) => i.kind === 'edge-missing-in-map')).toEqual([]);
+  });
+});

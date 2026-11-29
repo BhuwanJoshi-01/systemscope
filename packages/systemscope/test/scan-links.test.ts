@@ -52,6 +52,18 @@ describe('linking calls to routes', () => {
     ]);
   });
 
+  it('fits a written-out value to a parameter, and prefers a route that writes it out', () => {
+    const routes = [route('GET', '/users/{}'), route('GET', '/users/me', 'api/me.ts:1')];
+    expect(linkCalls(routes, [call('GET', '/users/42')]).map((l) => l.route.canonical)).toEqual([
+      '/users/{}',
+    ]);
+    expect(linkCalls(routes, [call('GET', '/users/me')]).map((l) => l.route.evidence)).toEqual([
+      'api/me.ts:1',
+    ]);
+    // A value the call does not know never fits a route's written-out segment.
+    expect(linkCalls([route('GET', '/users/me')], [call('GET', '/users/{}')])).toEqual([]);
+  });
+
   it('needs a written-out segment in the shared end, on a segment boundary', () => {
     expect(linkCalls([route('GET', '/orders/{}')], [call('GET', '/{}')])).toEqual([]);
     expect(linkCalls([route('GET', '/xusers')], [call('GET', '/users')])).toEqual([]);
