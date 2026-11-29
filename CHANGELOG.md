@@ -16,6 +16,8 @@ What changed in each SystemScope release. Versions follow [semantic versioning](
 - `systemscope export k6` carries loads of a whole flow: each run goes through the steps in order,
   saving what they extract, polling `until`, and judged on whole runs.
 - The exports show the whole path of a file they write outside the current folder.
+- MongoDB is checked by saying `hello`, not only by opening a connection: the result says what part
+  the server plays, such as the primary of a replica set, and its version. It needs no package.
 - The map's comparison with the code scans in a thread of its own, and stops after 2 minutes:
   the runner keeps answering however slow a scan is.
 
