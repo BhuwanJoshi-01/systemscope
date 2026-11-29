@@ -13,6 +13,9 @@ What changed in each SystemScope release. Versions follow [semantic versioning](
   make, and the result has each step's own calls and why runs failed. The demo has one: four
   virtual users browsing the catalogue.
 - A load in a shared environment whose calls change data asks once, and now says both.
+- `systemscope export k6` carries loads of a whole flow: each run goes through the steps in order,
+  saving what they extract, polling `until`, and judged on whole runs.
+- The exports show the whole path of a file they write outside the current folder.
 - The map's comparison with the code scans in a thread of its own, and stops after 2 minutes:
   the runner keeps answering however slow a scan is.
 

@@ -5,11 +5,16 @@ import {
   type Graph,
   limitWarning,
   type Manifest,
+  type Matcher,
   type Placeholder,
   parseTemplate,
   resolveEndpointRef,
+  runBudget,
+  type StatusMatcher,
   toMs,
   toShare,
+  UNTIL_INTERVAL_MS,
+  untilTries,
 } from '@systemscope/spec';
 import { CallError, planCall } from '../engine/build-request.ts';
 
@@ -56,6 +61,10 @@ class Writer {
   readonly notes = new Set<string>();
   readonly vars: Record<string, unknown>;
   usesEncoding = false;
+  /** A load of a whole flow was written: it needs `sleep` and the runs_failed rate. */
+  usesFlows = false;
+  /** While a flow's function is written: the variable where its steps save values. */
+  steps: string | undefined;
 
   constructor(vars: Record<string, unknown>) {
     this.vars = vars;
@@ -97,6 +106,7 @@ class Writer {
         this.notes.add(`${token.raw} has no value outside a sign-in, so it is left empty.`);
         return '""';
       case 'step':
+        if (this.steps) return `${this.steps}[${js(token.step)}][${js(token.name)}]`;
         this.notes.add(`${token.raw}: values from flow steps are not exported.`);
         return '""';
       case 'fn':
@@ -186,6 +196,54 @@ const canonical = (name: string) =>
   name
     .toLowerCase()
     .replace(/(^|-)([a-z])/g, (_whole, dash: string, c: string) => dash + c.toUpperCase());
+
+/** Where an `extract` source is read from a k6 answer, as JavaScript. */
+function readFrom(res: string, source: string): string {
+  if (source.startsWith('header:')) return `${res}.headers[${js(canonical(source.slice(7)))}]`;
+  if (source.startsWith('cookie:'))
+    return `(${res}.cookies[${js(source.slice(7))}] || [{}])[0].value`;
+  if (source === 'status') return `${res}.status`;
+  return `${res}.json(${js(jsonPath(source))})`;
+}
+
+/** A plain value from a manifest as JavaScript: strings quoted safely. */
+const literal = (value: unknown) =>
+  typeof value === 'string' ? js(value) : JSON.stringify(value ?? null);
+
+const isScalar = (value: unknown) => value === null || typeof value !== 'object';
+
+/** A status matcher as a JavaScript condition on `status`. */
+function statusCondition(matcher: StatusMatcher, status: string): string {
+  if (typeof matcher === 'number') return `${status} === ${matcher}`;
+  if (Array.isArray(matcher)) return `${JSON.stringify(matcher)}.includes(${status})`;
+  return `Math.floor(${status} / 100) === ${Number(matcher[0])}`;
+}
+
+/**
+ * A body matcher as a JavaScript condition on `value`, or undefined when k6 cannot say it as
+ * simply: plain values and eq, ne, gt, gte, lt, lte, in and exists can be, the rest cannot.
+ */
+function matcherCondition(matcher: Matcher, value: string): string | undefined {
+  if (isScalar(matcher)) return `${value} === ${literal(matcher)}`;
+  const parts: string[] = [];
+  for (const [op, operand] of Object.entries(matcher as Record<string, unknown>)) {
+    if (operand === undefined) continue;
+    if (op === 'eq' || op === 'ne') {
+      if (!isScalar(operand)) return undefined;
+      parts.push(`${value} ${op === 'eq' ? '===' : '!=='} ${literal(operand)}`);
+    } else if (op === 'gt' || op === 'gte' || op === 'lt' || op === 'lte') {
+      if (typeof operand !== 'number') return undefined;
+      const sign = { gt: '>', gte: '>=', lt: '<', lte: '<=' }[op];
+      parts.push(`${value} ${sign} ${operand}`);
+    } else if (op === 'in') {
+      if (!Array.isArray(operand) || !operand.every(isScalar)) return undefined;
+      parts.push(`[${operand.map(literal).join(', ')}].includes(${value})`);
+    } else if (op === 'exists') {
+      parts.push(`${value} ${operand ? '!==' : '==='} undefined`);
+    } else return undefined;
+  }
+  return parts.length > 0 ? parts.join(' && ') : 'true';
+}
 
 interface Request {
   method: string;
@@ -351,14 +409,7 @@ function signIn(
           `    check(${res}, { ${js(`${id} step ${index + 1} answers below 400`)}: (r) => r.status < 400 });`,
         );
         for (const [name, source] of Object.entries(step.extract ?? {})) {
-          const read = source.startsWith('header:')
-            ? `${res}.headers[${js(canonical(source.slice(7)))}]`
-            : source.startsWith('cookie:')
-              ? `(${res}.cookies[${js(source.slice(7))}] || [{}])[0].value`
-              : source === 'status'
-                ? `${res}.status`
-                : `${res}.json(${js(jsonPath(source))})`;
-          lines.push(`    ${session}.${name} = ${read};`);
+          lines.push(`    ${session}.${name} = ${readFrom(res, source)};`);
         }
         if (jar) {
           lines.push(
@@ -407,7 +458,13 @@ function scenario(test: LoadTest, exec: string): string {
  * an endpoint's budget fails only past its warning band, and without an error rate any failed
  * call fails the test.
  */
-function thresholds(id: string, budget: Budget | undefined, strict: boolean): string[] {
+function thresholds(
+  id: string,
+  budget: Budget | undefined,
+  strict: boolean,
+  /** What is timed and what fails: calls, or for a flow, whole runs. */
+  metrics = { timing: 'http_req_duration', failing: 'http_req_failed' },
+): string[] {
   const band = strict ? 1 : WARNING_BAND;
   const timing = (['p50', 'p95', 'p99'] as const).flatMap((key) => {
     const limit = budget?.[key];
@@ -418,10 +475,148 @@ function thresholds(id: string, budget: Budget | undefined, strict: boolean): st
   const errors = budget?.errorRate !== undefined ? `rate<=${toShare(budget.errorRate)}` : 'rate==0';
   return [
     ...(timing.length > 0
-      ? [`    ${js(`http_req_duration{scenario:${id}}`)}: [${timing.join(', ')}],`]
+      ? [`    ${js(`${metrics.timing}{scenario:${id}}`)}: [${timing.join(', ')}],`]
       : []),
-    `    ${js(`http_req_failed{scenario:${id}}`)}: [${js(errors)}],`,
+    `    ${js(`${metrics.failing}{scenario:${id}}`)}: [${js(errors)}],`,
   ];
+}
+
+/** What a load of a whole flow adds to the script. */
+interface FlowLoad {
+  exec: string;
+  limits: string[];
+  lines: string[];
+}
+
+/**
+ * A load of a whole flow as a k6 function: each run goes through every step in order, saving
+ * what steps extract for the steps after them, polling `until` as the runner does, and stopping
+ * at the first step that does not answer as expected. Runs are timed by k6's own
+ * `iteration_duration`, and failed runs counted in a `runs_failed` rate, so thresholds judge
+ * runs as SystemScope does.
+ */
+function flowLoad(
+  writer: Writer,
+  manifest: Manifest,
+  graph: Graph,
+  env: string,
+  id: string,
+  test: LoadTest,
+  signIns: (auth: string) => SignIn | undefined,
+): FlowLoad | undefined {
+  const name = test.flow ?? '';
+  const flow = manifest.flows?.[name];
+  if (!flow) {
+    writer.notes.add(`${id}: there is no flow ${name}.`);
+    return undefined;
+  }
+  const exec = `run_${id.replace(/[^A-Za-z0-9_]/g, '_')}`;
+  const lines = [
+    '',
+    `// ${comment(`${id}: every step of the ${name} flow, in order`)}`,
+    `export function ${exec}(session) {`,
+    '  const steps = {};',
+    '  let res;',
+  ];
+  const failed = '{ runsFailed.add(1); return; }';
+  writer.steps = 'steps';
+  try {
+    for (const [index, step] of flow.steps.entries()) {
+      // A hop happens inside the system: a run calls nothing for it.
+      if ('hop' in step) continue;
+      if ('wait' in step) {
+        lines.push(`  sleep(${toMs(step.wait) / 1000});`);
+        continue;
+      }
+      const stepId = step.id ?? `step-${index + 1}`;
+      let planned: ReturnType<typeof planCall>;
+      let call: Request;
+      try {
+        planned = planCall(graph, manifest, env, {
+          endpoint: step.call,
+          ...(step.params ? { params: step.params } : {}),
+          ...(step.query ? { query: step.query } : {}),
+          ...(step.headers ? { headers: step.headers } : {}),
+          ...(step.body !== undefined ? { body: step.body } : {}),
+          ...(step.auth ? { auth: step.auth } : {}),
+        });
+        call = request(writer, planned.parts, planned.method, `${id} step ${stepId}`, undefined);
+      } catch (error) {
+        writer.notes.add(`${id}: ${(error as Error).message}`);
+        return undefined;
+      }
+      if (planned.auth) {
+        const signed = signIns(planned.auth);
+        if (!signed) writer.notes.add(`${id}: there is no sign-in profile ${planned.auth}.`);
+        else Object.assign(call.headers, signed.headers);
+      }
+      const params = [
+        `headers: ${headerObject(call.headers)}`,
+        `tags: { name: ${js(planned.label)} }`,
+        ...(test.timeout ? [`timeout: ${toMs(test.timeout)}`] : []),
+      ];
+      const send = `http.request(${js(call.method)}, ${call.url}, ${call.body ?? 'null'}, { ${params.join(', ')} })`;
+      lines.push(`  // ${comment(`${stepId}: ${planned.label}`)}`);
+      if (step.until) {
+        const until = step.until;
+        const conditions = [
+          ...(until.status !== undefined ? [statusCondition(until.status, 'res.status')] : []),
+          ...Object.entries(until.body ?? {}).flatMap(([path, matcher]) => {
+            const condition = matcherCondition(matcher, `res.json(${js(jsonPath(path))})`);
+            if (condition === undefined) {
+              writer.notes.add(`${id}: step ${stepId} waits for ${path} in a way k6 is not told.`);
+              return [];
+            }
+            return [`(${condition})`];
+          }),
+        ];
+        const interval = until.interval ? toMs(until.interval) : UNTIL_INTERVAL_MS;
+        lines.push(
+          '  for (let tries = 1; ; tries++) {',
+          `    res = ${send};`,
+          `    if (${conditions.length > 0 ? conditions.join(' && ') : 'res.status < 400'}) break;`,
+          `    if (tries >= ${untilTries(until)}) ${failed}`,
+          `    sleep(${interval / 1000});`,
+          '  }',
+        );
+      } else {
+        lines.push(`  res = ${send};`);
+      }
+      const expected =
+        step.expect?.status !== undefined
+          ? statusCondition(step.expect.status, 'r.status')
+          : 'r.status < 400';
+      const { status: _status, ...others } = step.expect ?? {};
+      if (Object.keys(others).length > 0) {
+        writer.notes.add(
+          `${id}: step ${stepId} has its status checked in k6, not its other checks.`,
+        );
+      }
+      lines.push(
+        `  if (!check(res, { ${js(`${id}: ${stepId} answers as expected`)}: (r) => ${expected} })) ${failed}`,
+      );
+      if (step.extract) {
+        const saved = Object.entries(step.extract).map(
+          ([key, source]) => `${js(key)}: ${readFrom('res', source)}`,
+        );
+        lines.push(`  steps[${js(stepId)}] = { ${saved.join(', ')} };`);
+      }
+    }
+  } finally {
+    writer.steps = undefined;
+  }
+  lines.push('  runsFailed.add(0);', '}');
+  writer.usesFlows = true;
+  return {
+    exec,
+    limits: thresholds(
+      id,
+      runBudget(test.thresholds ?? flow.budget),
+      test.thresholds !== undefined,
+      { timing: 'iteration_duration', failing: 'runs_failed' },
+    ),
+    lines,
+  };
 }
 
 /**
@@ -451,7 +646,25 @@ export function exportK6(
       continue;
     }
     if (!test.target) {
-      writer.notes.add(`${id} loads a whole flow, which is not exported yet.`);
+      const written = test.flow
+        ? flowLoad(writer, manifest, graph, env, id, test, (auth) => {
+            const profile = environment.auth?.[auth] ?? manifest.auth?.[auth];
+            if (!profile) return undefined;
+            let signed = profiles.get(auth);
+            if (!signed) {
+              signed = signIn(writer, manifest, graph, env, auth, profile);
+              profiles.set(auth, signed);
+            }
+            return signed;
+          })
+        : undefined;
+      if (!written) {
+        if (!test.flow) writer.notes.add(`${id} has neither a target nor a flow.`);
+        continue;
+      }
+      scenarios.push(`    ${js(id)}: ${scenario(test, written.exec)},`);
+      limits.push(...written.limits);
+      functions.push(...written.lines);
       continue;
     }
     let planned: ReturnType<typeof planCall>;
@@ -526,8 +739,16 @@ export function exportK6(
     `// Run it with: k6 run${variables.map((name) => ` -e ${name}=…`).join('')} <this file>`,
     ...notes.map((note) => `// Note: ${comment(note)}`),
     `import http from "k6/http";`,
-    `import { check } from "k6";`,
+    writer.usesFlows ? `import { check, sleep } from "k6";` : `import { check } from "k6";`,
     ...(writer.usesEncoding ? [`import encoding from "k6/encoding";`] : []),
+    ...(writer.usesFlows
+      ? [
+          `import { Rate } from "k6/metrics";`,
+          '',
+          '// Runs of a flow that stopped at a step that did not answer as expected.',
+          'const runsFailed = new Rate("runs_failed");',
+        ]
+      : []),
     '',
     'export const options = {',
     '  scenarios: {',
