@@ -2,6 +2,7 @@ import { type FSWatcher, watch } from 'node:fs';
 import { basename, dirname, relative } from 'node:path';
 import {
   countBySeverity,
+  type Manifest,
   type WorkspaceChangedEvent,
   type WorkspacePayload,
 } from '@systemscope/spec';
@@ -38,7 +39,10 @@ export class Workspace {
     const result = await loadManifest(this.manifestPath);
     const changed = this.current?.version !== result.version;
     this.current = result;
-    if (result.manifest) this.lastGood = result;
+    if (result.manifest) {
+      this.lastGood = result;
+      this.remember(result.version, result.manifest);
+    }
     if (changed && origin !== 'initial') {
       const counts = countBySeverity(result.diagnostics);
       const event: WorkspaceChangedEvent = {
@@ -52,6 +56,23 @@ export class Workspace {
     }
     this.syncWatchers(result.files);
     return result;
+  }
+
+  /** Recent versions of the manifest, so an edit made against one can be compared with now. */
+  private readonly recent = new Map<string, Manifest>();
+
+  private remember(version: string, manifest: Manifest): void {
+    this.recent.delete(version);
+    this.recent.set(version, manifest);
+    for (const old of this.recent.keys()) {
+      if (this.recent.size <= 20) break;
+      this.recent.delete(old);
+    }
+  }
+
+  /** The manifest as it was at a recent version, if the runner saw it. */
+  manifestAt(version: string): Manifest | undefined {
+    return this.recent.get(version);
   }
 
   payload(): WorkspacePayload {

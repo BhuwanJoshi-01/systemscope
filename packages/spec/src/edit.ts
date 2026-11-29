@@ -1,3 +1,4 @@
+import { z } from 'zod';
 import type { ManifestPath } from './diagnostics.ts';
 
 /**
@@ -121,3 +122,30 @@ export function applyOps<T>(value: T, edits: readonly EditOp[]): T {
   for (const edit of edits) applyOne(result, edit);
   return result;
 }
+
+const EditPath = z
+  .array(z.union([z.string().min(1).max(256), z.number().int().min(0)]))
+  .min(1)
+  .max(32);
+const EditValue = z.unknown().refine((value) => value !== undefined, 'A value is needed.');
+
+/** The body of an edit request, checked before anything is planned. */
+export const EditRequestSchema = z.strictObject({
+  /** The manifest version the edits were made against. */
+  baseVersion: z.string().min(1).max(64),
+  edits: z
+    .array(
+      z.discriminatedUnion('op', [
+        z.strictObject({
+          op: z.literal('set'),
+          path: EditPath,
+          value: EditValue,
+          file: z.string().min(1).max(512).optional(),
+        }),
+        z.strictObject({ op: z.literal('append'), path: EditPath, value: EditValue }),
+        z.strictObject({ op: z.literal('remove'), path: EditPath }),
+      ]),
+    )
+    .min(1)
+    .max(500),
+});
