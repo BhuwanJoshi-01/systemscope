@@ -37,13 +37,22 @@ export class RequestBlockedError extends Error {
 
 const REDIRECTS = new Set([301, 302, 303, 307, 308]);
 
-/** Headers that carry credentials; they never follow a redirect to another origin. */
-const CREDENTIALS = new Set([
-  'authorization',
-  'proxy-authorization',
-  'cookie',
-  'x-api-key',
-  'api-key',
+/**
+ * The only headers that follow a redirect to another origin: none can carry a secret. Any other
+ * header could hold one under a name of its own: a sign-in profile may send its key as
+ * `PRIVATE-TOKEN` or `X-Auth-Token`, so a list of credential names could never be complete.
+ */
+const PLAIN = new Set([
+  'accept',
+  'accept-encoding',
+  'accept-language',
+  'cache-control',
+  'content-length',
+  'content-type',
+  'pragma',
+  'traceparent',
+  'tracestate',
+  'user-agent',
 ]);
 
 function check(allowlist: HostAllowlist, url: string, redirected: boolean): void {
@@ -104,7 +113,7 @@ export async function send(
     const headers = { ...(current.headers ?? {}) };
     for (const name of Object.keys(headers)) {
       const lower = name.toLowerCase();
-      const crossOrigin = next.origin !== origin && CREDENTIALS.has(lower);
+      const crossOrigin = next.origin !== origin && !PLAIN.has(lower);
       const bodyHeader = becomesGet && (lower === 'content-type' || lower === 'content-length');
       if (crossOrigin || bodyHeader || lower === 'host') delete headers[name];
     }

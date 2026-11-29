@@ -24,6 +24,7 @@ function echo(req: IncomingMessage, res: ServerResponse) {
         body,
         authorization: req.headers.authorization ?? null,
         cookie: req.headers.cookie ?? null,
+        names: Object.keys(req.headers).sort(),
         type: req.headers['content-type'] ?? null,
       }),
     );
@@ -143,6 +144,31 @@ describe('send', () => {
     );
     expect(error.code).toBe('too-many-redirects');
     expect(error.message).toBe(`Stopped after 3 redirects; the last one pointed at ${A}/loop.`);
+  });
+});
+
+describe('headers on a redirect to another origin', () => {
+  it('keep only those that cannot carry a secret, whatever a key is called', async () => {
+    const response = await send(
+      {
+        method: 'GET',
+        url: `${A}/cross`,
+        headers: {
+          accept: 'application/json',
+          'PRIVATE-TOKEN': 'k1',
+          'X-Auth-Token': 'k2',
+          'x-tenant': 'acme',
+          traceparent: '00-0af7651916cd43dd8448eb211c80319c-b7ad6b7169203331-01',
+        },
+      },
+      allow(),
+    );
+    const names: string[] = json(response.body).names;
+    expect(names).toContain('accept');
+    expect(names).toContain('traceparent');
+    for (const dropped of ['private-token', 'x-auth-token', 'x-tenant']) {
+      expect(names, dropped).not.toContain(dropped);
+    }
   });
 });
 
