@@ -1,0 +1,9 @@
+{
+  "name": "nuxt-shop",
+  "private": true,
+  "type": "module",
+  "dependencies": {
+    "nuxt": "^4.1.2",
+    "vue": "^3.5.22"
+  }
+}
