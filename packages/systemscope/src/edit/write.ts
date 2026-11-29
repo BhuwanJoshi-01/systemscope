@@ -1,6 +1,7 @@
 import { randomBytes } from 'node:crypto';
-import { mkdir, open, readdir, readFile, realpath, rename, rm, stat } from 'node:fs/promises';
-import { basename, dirname, join, relative } from 'node:path';
+import { open, readdir, readFile, realpath, rename, rm, stat } from 'node:fs/promises';
+import { basename, dirname, join, relative, sep } from 'node:path';
+import { ownFolders, refuseLink } from '../files/own.ts';
 import type { EditPlan } from './plan.ts';
 
 /** A file changed on disk after the edits were planned: writing now would undo someone's work. */
@@ -60,8 +61,17 @@ async function backUp(
   text: string,
   stamp: string,
 ): Promise<void> {
-  const folder = join(options.backupDir, relative(dirname(options.manifestPath), path));
-  await mkdir(folder, { recursive: true });
+  // One real folder per manifest file, below the data folder: never a link a repository put in
+  // their place, where clearing out old copies would delete its choice of files.
+  const names = relative(dirname(options.manifestPath), path)
+    .split(sep)
+    .filter((name) => name !== '' && name !== '.')
+    .map((name) => (name === '..' ? '_' : name));
+  const folder = await ownFolders(
+    dirname(options.backupDir),
+    basename(options.backupDir),
+    ...names,
+  );
   for (let n = 0; ; n++) {
     try {
       const handle = await open(join(folder, `${stamp}${n ? `-${n}` : ''}.yaml`), 'wx');
@@ -127,9 +137,18 @@ export async function writePlan(plan: EditPlan, options: WriteOptions): Promise<
   }
 }
 
-/** Writes one file safely: a flushed temporary file renamed over it, keeping its permissions. */
-export async function writeFileAtomic(path: string, text: string): Promise<void> {
-  const target = await realpath(path).catch(() => path);
+/**
+ * Writes one file safely: a flushed temporary file renamed over it, keeping its permissions.
+ * A manifest kept behind a link stays one, and the file it leads to is written. Files that are
+ * SystemScope's own (`links: 'refuse'`) are never written through a link a repository put there.
+ */
+export async function writeFileAtomic(
+  path: string,
+  text: string,
+  options: { links?: 'follow' | 'refuse' } = {},
+): Promise<void> {
+  if (options.links === 'refuse') await refuseLink(path);
+  const target = options.links === 'refuse' ? path : await realpath(path).catch(() => path);
   const mode = await stat(target).then(
     (info) => info.mode & 0o777,
     () => 0o644,
