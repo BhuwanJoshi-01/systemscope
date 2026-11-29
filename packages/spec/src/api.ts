@@ -6,7 +6,7 @@
 
 import type { CheckResult } from './assert.ts';
 import type { Diagnostic, ManifestPath } from './diagnostics.ts';
-import type { DriftItem } from './drift.ts';
+import type { Addition, DriftItem } from './drift.ts';
 import type { EditOp } from './edit.ts';
 import type { Manifest } from './schema/manifest.ts';
 import type { LatencySummary, Verdict } from './stats.ts';
@@ -419,6 +419,22 @@ export interface LiveTraceSummary {
   durationMs: number;
   spans: number;
   errors: number;
+}
+
+/** What live traffic shows that the map does not have, with the line to add. */
+export interface LiveFinding {
+  kind: 'service' | 'edge' | 'endpoint' | 'host';
+  /** The same finding again counts up instead of appearing twice. */
+  key: string;
+  /** What it is: `orders-api`, `api → stripe`, `GET /v2/items/{id}`, `api.example.com`. */
+  label: string;
+  /** The part it belongs to, for the map to select. */
+  node?: string;
+  message: string;
+  /** How many spans showed it, and when the last one came. */
+  count: number;
+  lastAt: string;
+  suggestion?: { file: string; under: string; yaml: string; add?: Addition };
 }
 
 /** GET /api/live: whether spans are arriving, and where to send them. */
