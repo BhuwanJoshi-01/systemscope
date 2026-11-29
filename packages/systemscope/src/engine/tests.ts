@@ -1,22 +1,32 @@
 import {
+  type Budget,
   type CallStep,
+  checkLoadProfile,
   defaultBudget,
   defaultProbe,
   type Expect,
   evaluateExpect,
   formatMs,
   type Graph,
+  type LatencySummary,
+  type LoadSecondSummary,
+  limitWarning,
+  loadPermission,
   type Manifest,
+  profileConcurrency,
   type RunRecord,
   type RunStatus,
   resolveEndpointRef,
   type StepRecord,
   type StoredLatency,
+  type StoredLoad,
   summarize,
   toMs,
   toShare,
   verdict,
 } from '@systemscope/spec';
+import { hostsArePrivate } from '../guards/hosts.ts';
+import { type LoadRun, startLoad } from '../load/run.ts';
 import { probeNode } from '../probes/node.ts';
 import { ulid } from '../runs/ulid.ts';
 import type { CallEngine, CallRequest } from './call-engine.ts';
@@ -49,6 +59,7 @@ export function overallStatus(steps: readonly StepRecord[]): RunStatus {
         ? 'error'
         : 'blocked';
   }
+  if (steps.some((s) => s.status === 'cancelled')) return 'cancelled';
   return steps.every((s) => s.status === 'skipped') ? 'skipped' : 'passed';
 }
 
@@ -91,6 +102,53 @@ function requestParts(test: RequestParts): RequestParts {
  * and latency times one endpoint against its budget. Each test becomes one run whose steps say
  * what passed.
  */
+/**
+ * How timings measure up: against a test's own thresholds (strict: anything past a limit fails),
+ * or else the endpoint's budget (only past its warning band fails). Errors count against an
+ * `errorRate` when one is set, and fail the test when none is.
+ */
+function judge(
+  summary: LatencySummary,
+  errors: number,
+  firstError: string | undefined,
+  budget: Budget | undefined,
+  strict: boolean,
+): { limits: StoredLatency['limits']; verdicts: StoredLatency['verdicts']; problems: string[] } {
+  const limits: StoredLatency['limits'] = {};
+  const verdicts: StoredLatency['verdicts'] = {};
+  const problems: string[] = [];
+  for (const key of ['p50', 'p95', 'p99'] as const) {
+    const value = budget?.[key];
+    if (value === undefined || summary.count === 0) continue;
+    const limit = toMs(value);
+    limits[key] = limit;
+    const result = verdict(summary[key], limit);
+    verdicts[key] = result;
+    if (strict ? result !== 'ok' : result === 'over') {
+      problems.push(
+        strict
+          ? `${key} was ${formatMs(summary[key])}; the limit is ${formatMs(limit)}.`
+          : `${key} was ${formatMs(summary[key])}, over the ${formatMs(limit)} budget.`,
+      );
+    }
+  }
+  const calls = summary.count + errors;
+  const rate = calls ? errors / calls : 0;
+  if (budget?.errorRate !== undefined) {
+    const limit = toShare(budget.errorRate);
+    limits.errorRate = limit;
+    verdicts.errorRate = rate <= limit ? 'ok' : 'over';
+    if (rate > limit) {
+      problems.push(
+        `${errors} of ${calls} calls failed (${percent(rate)}); the limit is ${percent(limit)}.`,
+      );
+    }
+  } else if (errors > 0) {
+    problems.push(`${errors} of ${calls} calls failed: ${firstError}`);
+  }
+  return { limits, verdicts, problems };
+}
+
 export class TestRunner {
   readonly #engine: CallEngine;
   readonly #manifest: Manifest;
@@ -144,6 +202,8 @@ export class TestRunner {
         return (this.#manifest.flows?.[test.flow]?.steps ?? []).flatMap((step) =>
           'call' in step ? [step.call] : [],
         );
+      case 'load':
+        return test.target ? [test.target] : [];
       default:
         return [];
     }
@@ -229,11 +289,11 @@ export class TestRunner {
       case 'flow':
         await this.#flow(test.flow, options, record, extra);
         break;
+      case 'load':
+        record(await this.#load(test, options, run.id));
+        break;
       default:
-        return finish(
-          'skipped',
-          `${test.type[0]?.toUpperCase()}${test.type.slice(1)} tests are not available yet.`,
-        );
+        return finish('skipped', 'This kind of test is not available yet.');
     }
     return finish();
   }
@@ -312,38 +372,7 @@ export class TestRunner {
       test.thresholds ??
       entry?.endpoint.budget ??
       (graphNode ? defaultBudget(graphNode.kind, graphNode.node.budget) : undefined);
-    const limits: StoredLatency['limits'] = {};
-    const verdicts: StoredLatency['verdicts'] = {};
-    const problems: string[] = [];
-    for (const key of ['p50', 'p95', 'p99'] as const) {
-      const value = budget?.[key];
-      if (value === undefined || summary.count === 0) continue;
-      const limit = toMs(value);
-      limits[key] = limit;
-      const result = verdict(summary[key], limit);
-      verdicts[key] = result;
-      if (strict ? result !== 'ok' : result === 'over') {
-        problems.push(
-          strict
-            ? `${key} was ${formatMs(summary[key])}; the limit is ${formatMs(limit)}.`
-            : `${key} was ${formatMs(summary[key])}, over the ${formatMs(limit)} budget.`,
-        );
-      }
-    }
-    const calls = summary.count + errors;
-    const rate = calls ? errors / calls : 0;
-    if (budget?.errorRate !== undefined) {
-      const limit = toShare(budget.errorRate);
-      limits.errorRate = limit;
-      verdicts.errorRate = rate <= limit ? 'ok' : 'over';
-      if (rate > limit) {
-        problems.push(
-          `${errors} of ${calls} calls failed (${percent(rate)}); the limit is ${percent(limit)}.`,
-        );
-      }
-    } else if (errors > 0) {
-      problems.push(`${errors} of ${calls} calls failed: ${firstError}`);
-    }
+    const { limits, verdicts, problems } = judge(summary, errors, firstError, budget, strict);
 
     return {
       id,
@@ -353,6 +382,162 @@ export class TestRunner {
       ...(entry ? { endpoint: entry.ref } : {}),
       latency: { ...summary, limits, verdicts, strict },
       ...(problems.length > 0 ? { error: problems.join(' ') } : {}),
+    };
+  }
+
+  /** Load tests running now, by run id, so they can be stopped. */
+  readonly #loads = new Map<string, LoadRun>();
+
+  /** Stops a load test that is running. True when there was one to stop. */
+  cancel(runId: string): boolean {
+    const run = this.#loads.get(runId);
+    run?.cancel();
+    return run !== undefined;
+  }
+
+  /**
+   * Puts an endpoint under load in a thread of its own, within what its environment allows, and
+   * judges the timings like a latency test. Each second goes out as `run.progress`, for a live
+   * chart. Nothing is called when the environment refuses: not even a sign-in.
+   */
+  async #load(
+    test: Extract<TestSpec, { type: 'load' }>,
+    options: TestRunOptions,
+    runId: string,
+  ): Promise<StepRecord> {
+    const id = 'load';
+    const target = test.target;
+    if (!target) {
+      return {
+        id,
+        label: 'Load',
+        status: 'skipped',
+        error: 'Load tests of a whole flow are not available yet.',
+      };
+    }
+    const label = `Load on ${target}`;
+    const environment = this.#manifest.environments?.[options.env];
+    if (!environment) {
+      return { id, label, status: 'error', error: `There is no environment ${options.env}.` };
+    }
+    const request: CallRequest = { env: options.env, endpoint: target, ...requestParts(test) };
+    const host = await this.#engine.targetHost(request);
+    const permission = loadPermission(
+      environment,
+      options.env,
+      host !== undefined && (await hostsArePrivate([host])),
+    );
+    if (!permission.allowed) return { id, label, status: 'blocked', error: permission.reason };
+    const profile = test.profile;
+    const problems = checkLoadProfile(profile, permission.caps);
+    if (problems.length > 0) return { id, label, status: 'blocked', error: problems.join(' ') };
+    const prepared = await this.#engine.prepare(request, {
+      ...(options.confirmed ? { confirmed: true } : {}),
+    });
+    if (!prepared.ok) return { id, label, status: prepared.status, error: prepared.reason };
+
+    const entry = resolveEndpointRef(this.#graph, target);
+    const warnings: string[] = [];
+    const tooMany = limitWarning(profile, entry?.endpoint.limits, prepared.plan.label);
+    if (tooMany) warnings.push(tooMany);
+    const seconds: LoadSecondSummary[] = [];
+    const latencies: number[] = [];
+    const totals = { sent: 0, done: 0, errors: 0, dropped: 0, saturated: 0 };
+    let firstError: string | undefined;
+    const run = startLoad(
+      {
+        url: prepared.http.url,
+        method: prepared.http.method,
+        headers: prepared.http.headers ?? {},
+        ...(prepared.http.body !== undefined ? { body: String(prepared.http.body) } : {}),
+      },
+      {
+        model:
+          profile.rps !== undefined
+            ? { rps: profile.rps, maxVus: profileConcurrency(profile, permission.caps) }
+            : { vus: profile.vus ?? 1 },
+        durationMs: toMs(profile.duration),
+        ...(profile.rampUp ? { rampUpMs: toMs(profile.rampUp) } : {}),
+        ...(test.timeout ? { timeoutMs: toMs(test.timeout) } : {}),
+      },
+      (second) => {
+        const timed = summarize(second.latencies);
+        const shown: LoadSecondSummary = {
+          second: second.second,
+          sent: second.sent,
+          done: second.done,
+          errors: second.errors,
+          dropped: second.dropped,
+          ...(timed.count > 0 ? { p50: timed.p50, p95: timed.p95, max: timed.max } : {}),
+          saturated: second.saturated,
+        };
+        seconds.push(shown);
+        for (const ms of second.latencies) latencies.push(ms);
+        totals.sent += second.sent;
+        totals.done += second.done;
+        totals.errors += second.errors;
+        totals.dropped += second.dropped;
+        if (second.saturated) totals.saturated++;
+        firstError ??= Object.keys(second.statuses)
+          .filter((status) => status !== 'cancelled' && !/^[23]/.test(status))
+          .map((status) =>
+            /^\d+$/.test(status) ? `one answered ${status}` : `one got ${status}`,
+          )[0];
+        this.#engine.progress({ runId, ...shown });
+      },
+    );
+    this.#loads.set(runId, run);
+    const outcome = await run.done;
+    this.#loads.delete(runId);
+    if (!outcome.ok) return { id, label, status: 'error', error: outcome.error };
+
+    const summary = summarize(latencies, totals.errors);
+    const graphNode = entry ? this.#graph.nodes.get(entry.node) : undefined;
+    const strict = test.thresholds !== undefined;
+    const budget =
+      test.thresholds ??
+      entry?.endpoint.budget ??
+      (graphNode ? defaultBudget(graphNode.kind, graphNode.node.budget) : undefined);
+    const judged = judge(summary, totals.errors, firstError, budget, strict);
+    if (totals.saturated > 0) {
+      warnings.push(
+        `The generator fell behind in ${totals.saturated} of ${seconds.length} seconds: for this much load, export the test to k6.`,
+      );
+    }
+    const load: StoredLoad = {
+      target,
+      ...(profile.rps !== undefined ? { rps: profile.rps } : { vus: profile.vus ?? 1 }),
+      durationMs: Math.round(outcome.durationMs),
+      sent: totals.sent,
+      done: totals.done,
+      errors: totals.errors,
+      dropped: totals.dropped,
+      throughput: totals.done / Math.max(0.001, outcome.durationMs / 1000),
+      ...(summary.count > 0
+        ? { p50: summary.p50, p95: summary.p95, p99: summary.p99, max: summary.max }
+        : {}),
+      saturatedSeconds: totals.saturated,
+      limits: judged.limits,
+      verdicts: judged.verdicts,
+      ...(warnings.length > 0 ? { warnings } : {}),
+      seconds,
+    };
+    const status = outcome.cancelled
+      ? 'cancelled'
+      : judged.problems.length === 0
+        ? 'passed'
+        : 'failed';
+    return {
+      id,
+      label,
+      ...(entry ? { node: entry.node, endpoint: entry.ref } : {}),
+      status,
+      load,
+      ...(outcome.cancelled
+        ? { error: 'Stopped before the end.' }
+        : judged.problems.length > 0
+          ? { error: judged.problems.join(' ') }
+          : {}),
     };
   }
 

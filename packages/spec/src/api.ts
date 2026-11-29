@@ -136,6 +136,8 @@ export interface StepRecord {
   /** In a flow: when the step started, from the start of the run, and how long it took. */
   offsetMs?: number;
   durationMs?: number;
+  /** A load test's result: totals, percentiles and every second. */
+  load?: StoredLoad;
   error?: string;
 }
 
@@ -289,6 +291,52 @@ export interface EditConflict {
   conflicts: ManifestPath[];
 }
 
+/** One second of a load test, as it ends: what the live chart draws. */
+export interface LoadSecondSummary {
+  second: number;
+  sent: number;
+  done: number;
+  errors: number;
+  dropped: number;
+  p50?: number;
+  p95?: number;
+  max?: number;
+  /** The generator fell behind in this second. */
+  saturated: boolean;
+}
+
+/** `run.progress`: a second of a running load test. */
+export interface LoadProgress extends LoadSecondSummary {
+  runId: string;
+}
+
+/** A load test's result. */
+export interface StoredLoad {
+  target: string;
+  /** A rate (`rps`) or virtual users (`vus`), as asked. */
+  rps?: number;
+  vus?: number;
+  durationMs: number;
+  sent: number;
+  done: number;
+  errors: number;
+  dropped: number;
+  /** Answers per second, on average over the run. */
+  throughput: number;
+  p50?: number;
+  p95?: number;
+  p99?: number;
+  max?: number;
+  /** Seconds in which the generator fell behind: past a few, the numbers say little. */
+  saturatedSeconds: number;
+  /** The limits it was held to, and how it did against each. */
+  limits?: StoredLatency['limits'];
+  verdicts?: StoredLatency['verdicts'];
+  /** Things worth knowing before trusting the numbers, such as a service's own rate limit. */
+  warnings?: string[];
+  seconds: LoadSecondSummary[];
+}
+
 export interface RunnerEventMap {
   hello: HelloEvent;
   'workspace.changed': WorkspaceChangedEvent;
@@ -297,6 +345,7 @@ export interface RunnerEventMap {
   'run.finished': RunRecord;
   /** New timings came in for this environment; fetch its stats again. */
   'stats.updated': { env: string };
+  'run.progress': LoadProgress;
   'trust.changed': TrustPayload;
   ping: '';
 }
