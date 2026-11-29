@@ -56,17 +56,22 @@ function latencyText(step: StepRecord): string | undefined {
   return `p50 ${formatMs(l.p50)}, p95 ${formatMs(l.p95)}${limit !== undefined ? `, ${word} ${formatMs(limit)}` : ''}${warned}`;
 }
 
-/** What a load step did: "675 sent, 45/s answered, p95 14ms, limit 150ms, 0 failed". */
+/**
+ * What a load step did: "675 sent, 45/s answered, p95 14ms, limit 150ms, 0 failed". A load of a
+ * flow counts whole runs, and the calls they made: "120 runs, 24/s finished, …, 240 calls".
+ */
 function loadText(step: StepRecord): string | undefined {
   const l = step.load;
   if (!l) return undefined;
   const limit = l.limits?.p95 ?? l.limits?.p50 ?? l.limits?.p99;
   const word = l.strict ? 'limit' : 'budget';
+  const flow = l.flow !== undefined;
   return [
-    `${l.sent.toLocaleString('en')} sent`,
-    `${Math.round(l.throughput).toLocaleString('en')}/s answered`,
+    flow ? `${l.sent.toLocaleString('en')} runs` : `${l.sent.toLocaleString('en')} sent`,
+    `${Math.round(l.throughput).toLocaleString('en')}/s ${flow ? 'finished' : 'answered'}`,
     l.p95 !== undefined ? `p95 ${formatMs(l.p95)}` : '',
     limit !== undefined ? `${word} ${formatMs(limit)}` : '',
+    flow && l.calls !== undefined ? `${l.calls.toLocaleString('en')} calls` : '',
     `${l.errors.toLocaleString('en')} failed`,
   ]
     .filter(Boolean)

@@ -127,6 +127,30 @@ describe('the report', () => {
     );
   });
 
+  it('counts whole runs for a load of a flow, and the calls they made', () => {
+    const load = step('Load on the browse flow', 'passed', {
+      load: {
+        flow: 'browse',
+        vus: 4,
+        durationMs: 5_000,
+        sent: 1179,
+        done: 1179,
+        errors: 0,
+        dropped: 0,
+        throughput: 235.4,
+        p50: 17,
+        p95: 23,
+        saturatedSeconds: 0,
+        strict: false,
+        seconds: [],
+        calls: 2358,
+      },
+    });
+    expect(formatRun(run('browsing', 'passed', [load]), plain)).toBe(
+      '  ✔ browsing  1,179 runs, 235/s finished, p95 23ms, 2,358 calls, 0 failed  1.23s\n',
+    );
+  });
+
   it("counts a flow's hops as described, not skipped", () => {
     const flow = run('checkout', 'passed', [
       step('POST /orders', 'passed'),
