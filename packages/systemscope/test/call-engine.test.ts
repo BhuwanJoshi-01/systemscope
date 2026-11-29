@@ -4,7 +4,7 @@ import type { AddressInfo } from 'node:net';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { buildGraph, Manifest } from '@systemscope/spec';
-import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { CallEngine, type CallEngineOptions, type CallOutcome } from '../src/engine/call-engine.ts';
 import { EventLog, ensureDataDir, RunStore } from '../src/runs/store.ts';
 import { Redactor } from '../src/secrets/redact.ts';
@@ -318,6 +318,26 @@ describe('CallEngine steps, for runs made of several calls', () => {
     expect(safe.steps.map((s) => s.status)).toEqual(['passed', 'passed']);
     expect(JSON.stringify(safe)).not.toContain(API_TOKEN);
     expect(events).toEqual(['run.started', 'run.finished']);
+  });
+
+  it('still finishes a run that cannot be stored, and says why', async () => {
+    const failing = { save: async () => Promise.reject(new Error('the runs folder is a link')) };
+    const { engine: e, events } = engine({ store: failing as unknown as RunStore });
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    const run = {
+      id: '01JDEMO0000000000000000001',
+      kind: 'test' as const,
+      status: 'passed' as const,
+      env: 'local',
+      label: 'stored nowhere',
+      startedAt: new Date().toISOString(),
+      steps: [],
+    };
+    const safe = await e.finishRun(run);
+    expect(safe.status).toBe('passed');
+    expect(events).toContain('run.finished');
+    expect(String(warn.mock.calls[0]?.[0])).toContain('the runs folder is a link');
+    warn.mockRestore();
   });
 
   it('gives probes the environment hosts and placeholder filling', async () => {

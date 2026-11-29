@@ -1,7 +1,8 @@
 import { randomBytes } from 'node:crypto';
-import { appendFile, mkdir, readdir, readFile, rename, rm, writeFile } from 'node:fs/promises';
+import { appendFile, readdir, readFile, rename, rm, stat, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import type { RunRecord, RunSummary, StepRecord } from '@systemscope/spec';
+import { APPEND_OWN, isOwnFolder, ownFolders, READ_OWN, WRITE_OWN } from '../files/own.ts';
 import type { Redactor } from '../secrets/redact.ts';
 import { ulidTime } from './ulid.ts';
 
@@ -102,24 +103,32 @@ const day = (iso: string) => iso.slice(0, 10);
  * `.gitignore` of `*`, so nothing in it is ever committed, whatever the project ignores.
  */
 export async function ensureDataDir(dir: string): Promise<void> {
-  await mkdir(dir, { recursive: true, mode: 0o700 });
-  await writeFile(join(dir, '.gitignore'), '# SystemScope run data: never commit it.\n*\n');
+  // A real folder, never a link a repository shipped in its place (see files/own.ts).
+  await ownFolders(dir);
+  await writeFile(join(dir, '.gitignore'), '# SystemScope run data: never commit it.\n*\n', {
+    flag: WRITE_OWN,
+    mode: 0o644,
+  });
 }
+
+/** Far bigger than any run, whose bodies are cut to 64 KB: a file this big is not one. */
+export const MAX_RUN_FILE_BYTES = 8 * 1024 * 1024;
 
 /** Stored runs: `runs/<day>/<id>.json`, redacted before they are written. */
 export class RunStore {
+  readonly #dataDir: string;
   readonly #dir: string;
   readonly #redactor: Redactor;
 
   constructor(dataDir: string, redactor: Redactor) {
+    this.#dataDir = dataDir;
     this.#dir = join(dataDir, 'runs');
     this.#redactor = redactor;
   }
 
   /** Writes a run, redacted, replacing any earlier version of it. Returns the file path. */
   async save(run: RunRecord): Promise<string> {
-    const folder = join(this.#dir, day(run.startedAt));
-    await mkdir(folder, { recursive: true, mode: 0o700 });
+    const folder = await ownFolders(this.#dataDir, 'runs', day(run.startedAt));
     const file = join(folder, `${run.id}.json`);
     const temp = `${file}.${randomBytes(4).toString('hex')}.tmp`;
     await writeFile(temp, `${JSON.stringify(redactRun(run, this.#redactor), null, 2)}\n`, {
@@ -129,39 +138,43 @@ export class RunStore {
     return file;
   }
 
-  async get(id: string): Promise<RunRecord | undefined> {
-    const time = ulidTime(id);
-    if (time === undefined) return undefined;
+  /** A stored run: never read through a link, and never one too big to be a run. */
+  async #read(folder: string, name: string): Promise<RunRecord | undefined> {
+    const path = join(this.#dir, folder, name);
+    const info = await stat(path).catch(() => undefined);
+    if (!info?.isFile() || info.size > MAX_RUN_FILE_BYTES) return undefined;
     try {
-      const text = await readFile(
-        join(this.#dir, new Date(time).toISOString().slice(0, 10), `${id}.json`),
-        'utf8',
-      );
-      return JSON.parse(text) as RunRecord;
+      return JSON.parse(await readFile(path, { encoding: 'utf8', flag: READ_OWN })) as RunRecord;
     } catch {
       return undefined;
     }
   }
 
+  async get(id: string): Promise<RunRecord | undefined> {
+    const time = ulidTime(id);
+    if (time === undefined || !(await isOwnFolder(this.#dir))) return undefined;
+    const folder = new Date(time).toISOString().slice(0, 10);
+    if (!(await isOwnFolder(join(this.#dir, folder)))) return undefined;
+    return this.#read(folder, `${id}.json`);
+  }
+
   /** The newest runs first, without their steps. */
   async list(limit = 50): Promise<RunSummary[]> {
-    const days = (await readdir(this.#dir).catch(() => [] as string[])).sort().reverse();
+    // Runs live only in real folders: a link a repository put here is not followed.
+    if (!(await isOwnFolder(this.#dir))) return [];
+    const days = (await readdir(this.#dir)).sort().reverse();
     const out: RunSummary[] = [];
     for (const folder of days) {
+      if (!(await isOwnFolder(join(this.#dir, folder)))) continue;
       const files = (await readdir(join(this.#dir, folder)))
         .filter((name) => name.endsWith('.json'))
         .sort()
         .reverse();
       for (const name of files) {
         if (out.length >= limit) return out;
-        try {
-          const run = JSON.parse(
-            await readFile(join(this.#dir, folder, name), 'utf8'),
-          ) as RunRecord;
-          out.push({ ...run, steps: run.steps.length });
-        } catch {
-          // A damaged file is skipped rather than hiding every other run.
-        }
+        // A damaged file is skipped rather than hiding every other run.
+        const run = await this.#read(folder, name);
+        if (run && Array.isArray(run.steps)) out.push({ ...run, steps: run.steps.length });
       }
     }
     return out;
@@ -171,7 +184,10 @@ export class RunStore {
   async prune(keepDays: number, now: Date = new Date()): Promise<number> {
     const cutoff = new Date(now.getTime() - keepDays * 86_400_000).toISOString().slice(0, 10);
     let removed = 0;
-    for (const folder of await readdir(this.#dir).catch(() => [] as string[])) {
+    // Only ever inside SystemScope's own runs folder, and only its own day folders.
+    if (!(await isOwnFolder(this.#dir))) return 0;
+    for (const folder of await readdir(this.#dir)) {
+      if (!(await isOwnFolder(join(this.#dir, folder)))) continue;
       if (/^\d{4}-\d{2}-\d{2}$/.test(folder) && folder < cutoff) {
         await rm(join(this.#dir, folder), { recursive: true, force: true });
         removed += 1;
@@ -192,21 +208,37 @@ export interface LoggedEvent {
  * runners tail these files, so runs started from the CLI or CI show up live in an open UI.
  */
 export class EventLog {
-  readonly #dir: string;
+  readonly #dataDir: string;
   readonly #redactor: Redactor;
   readonly #pid: number;
+  #warned = false;
 
   constructor(dataDir: string, redactor: Redactor, pid: number = process.pid) {
-    this.#dir = join(dataDir, 'events');
+    this.#dataDir = dataDir;
     this.#redactor = redactor;
     this.#pid = pid;
   }
 
+  /**
+   * Adds an event. Never throws: callers fire and forget, and an event that cannot be written
+   * must not stop a run. A data folder that is gone (the demo cleans up its copy as it stops) is
+   * nothing to write to; any other failure is said once.
+   */
   async append(event: LoggedEvent): Promise<void> {
-    await mkdir(this.#dir, { recursive: true, mode: 0o700 });
-    const line = JSON.stringify(this.#redactor.value(event));
-    await appendFile(join(this.#dir, `${day(event.at)}.${this.#pid}.jsonl`), `${line}\n`, {
-      mode: 0o600,
-    });
+    try {
+      const folder = await ownFolders(this.#dataDir, 'events');
+      const line = JSON.stringify(this.#redactor.value(event));
+      // Today's log has a name anyone can guess: never added to through a link.
+      await appendFile(join(folder, `${day(event.at)}.${this.#pid}.jsonl`), `${line}\n`, {
+        flag: APPEND_OWN,
+        mode: 0o600,
+      });
+    } catch (error) {
+      if ((error as NodeJS.ErrnoException).code === 'ENOENT' || this.#warned) return;
+      this.#warned = true;
+      console.warn(
+        `SystemScope cannot write its event log in ${this.#dataDir}: ${(error as Error).message} Runs still finish, but windows that did not start them will not see them live.`,
+      );
+    }
   }
 }

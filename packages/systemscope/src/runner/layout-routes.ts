@@ -3,6 +3,7 @@ import { dirname, join } from 'node:path';
 import { LayoutSchema, type MapPositions } from '@systemscope/spec';
 import type { Hono } from 'hono';
 import { writeFileAtomic } from '../edit/write.ts';
+import { NotOwnError, READ_OWN } from '../files/own.ts';
 import type { Workspace } from './workspace.ts';
 
 /** Where the map's hand-placed positions are kept, next to the manifest. */
@@ -17,7 +18,10 @@ export function registerLayoutRoutes(app: Hono, workspace: Workspace): void {
   const file = () => join(dirname(workspace.manifestPath), LAYOUT_FILE);
 
   app.get('/api/layout', async (c) => {
-    const text = await readFile(file(), 'utf8').catch(() => undefined);
+    // A link in its place is not followed: the map lays itself out instead.
+    const text = await readFile(file(), { encoding: 'utf8', flag: READ_OWN }).catch(
+      () => undefined,
+    );
     let nodes: MapPositions = {};
     try {
       const parsed = LayoutSchema.safeParse(text === undefined ? { nodes: {} } : JSON.parse(text));
@@ -44,7 +48,14 @@ export function registerLayoutRoutes(app: Hono, workspace: Workspace): void {
         .sort(([a], [b]) => a.localeCompare(b))
         .map(([id, at]) => [id, { x: Math.round(at.x), y: Math.round(at.y) }]),
     );
-    await writeFileAtomic(file(), `${JSON.stringify({ version: 1, nodes }, null, 2)}\n`);
+    try {
+      await writeFileAtomic(file(), `${JSON.stringify({ version: 1, nodes }, null, 2)}\n`, {
+        links: 'refuse',
+      });
+    } catch (error) {
+      if (error instanceof NotOwnError) return c.json({ error: error.message }, 409);
+      throw error;
+    }
     return c.json({ nodes });
   });
 }

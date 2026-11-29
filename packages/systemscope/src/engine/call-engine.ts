@@ -396,7 +396,10 @@ export class CallEngine {
   /** Stores and announces a finished run; returns the redacted copy. */
   async finishRun(run: RunRecord): Promise<RunRecord> {
     const safe = redactRun(run, this.#o.redactor);
-    await this.#o.store?.save(run);
+    // A run that could not be stored still happened: say why, and carry on.
+    await this.#o.store?.save(run).catch((error: unknown) => {
+      console.warn(`SystemScope could not store run ${run.id}: ${(error as Error).message}`);
+    });
     this.#emit('run.finished', safe);
     return safe;
   }

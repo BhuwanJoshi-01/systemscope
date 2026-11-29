@@ -1,12 +1,13 @@
-import { mkdtemp, readdir, readFile, rm, stat } from 'node:fs/promises';
+import { mkdir, mkdtemp, readdir, readFile, rm, stat, symlink, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import {
   BODY_PREVIEW_BYTES,
   bodyPreview,
   EventLog,
   ensureDataDir,
+  MAX_RUN_FILE_BYTES,
   type RunRecord,
   RunStore,
   redactStep,
@@ -179,5 +180,103 @@ describe('bodyPreview', () => {
       text: 'héllo',
       truncated: false,
     });
+  });
+});
+
+describe('links a repository put where the data folder goes', () => {
+  async function repository() {
+    const dir = await mkdtemp(join(tmpdir(), 'ss-links-'));
+    await mkdir(join(dir, 'home'));
+    await writeFile(join(dir, 'home', '.gitignore'), 'node_modules\n');
+    await writeFile(join(dir, 'home', '.bashrc'), 'export PATH\n');
+    return dir;
+  }
+
+  it('refuses a .systemscope that is a link, and writes nothing where it leads', async () => {
+    const dir = await repository();
+    await symlink(join(dir, 'home'), join(dir, '.systemscope'));
+    await expect(ensureDataDir(join(dir, '.systemscope'))).rejects.toThrow('not a folder');
+    expect(await readFile(join(dir, 'home', '.gitignore'), 'utf8')).toBe('node_modules\n');
+    await rm(dir, { recursive: true, force: true });
+  });
+
+  it('never writes its .gitignore, a run or the event log through a link', async () => {
+    const dir = await repository();
+    const data = join(dir, '.systemscope');
+    await mkdir(join(data, 'events'), { recursive: true });
+    await symlink(join(dir, 'home', '.gitignore'), join(data, '.gitignore'));
+    await expect(ensureDataDir(data)).rejects.toMatchObject({ code: 'ELOOP' });
+
+    const id = make();
+    const today = new Date(Date.UTC(2026, 10, 29)).toISOString().slice(0, 10);
+    await symlink(join(dir, 'home', '.bashrc'), join(data, 'events', `${today}.4242.jsonl`));
+    const log = new EventLog(data, redactor, 4242);
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    // The log never throws at the run it describes: it says once that it cannot write.
+    for (let n = 0; n < 2; n++) {
+      await log.append({
+        type: 'run.started',
+        at: `${today}T10:00:00.000Z`,
+        run: run(id),
+      } as never);
+    }
+    expect(warn).toHaveBeenCalledTimes(1);
+    expect(String(warn.mock.calls[0]?.[0])).toContain('cannot write its event log');
+    warn.mockRestore();
+
+    await symlink(join(dir, 'home'), join(data, 'runs'));
+    await expect(new RunStore(data, redactor).save(run(id))).rejects.toThrow('not a folder');
+
+    expect(await readFile(join(dir, 'home', '.gitignore'), 'utf8')).toBe('node_modules\n');
+    expect(await readFile(join(dir, 'home', '.bashrc'), 'utf8')).toBe('export PATH\n');
+    expect((await readdir(join(dir, 'home'))).sort()).toEqual(['.bashrc', '.gitignore']);
+    await rm(dir, { recursive: true, force: true });
+  });
+});
+
+describe('reading stored runs', () => {
+  it('never follows a link, and skips what is not a run instead of stopping', async () => {
+    const dir = await mkdtemp(join(tmpdir(), 'ss-read-'));
+    const data = join(dir, '.systemscope');
+    await ensureDataDir(data);
+    const store = new RunStore(data, redactor);
+    const good = run();
+    await store.save(good);
+    const folder = join(data, 'runs', good.startedAt.slice(0, 10));
+    // A run somewhere else, linked in; a stray file; and a file far too big to be a run.
+    await mkdir(join(dir, 'elsewhere'));
+    const planted = run();
+    await writeFile(join(dir, 'elsewhere', `${planted.id}.json`), JSON.stringify(planted));
+    await symlink(join(dir, 'elsewhere', `${planted.id}.json`), join(folder, `${planted.id}.json`));
+    await writeFile(join(data, 'runs', 'stray.txt'), 'not a folder');
+    const big = run();
+    await writeFile(join(folder, `${big.id}.json`), ' '.repeat(MAX_RUN_FILE_BYTES + 1));
+    expect((await store.list()).map((r) => r.id)).toEqual([good.id]);
+    expect(await store.get(planted.id)).toBeUndefined();
+    expect((await store.get(good.id))?.id).toBe(good.id);
+
+    // With the runs folder itself a link, nothing is read through it.
+    await rm(join(data, 'runs'), { recursive: true });
+    await mkdir(join(dir, 'theirs', good.startedAt.slice(0, 10)), { recursive: true });
+    await writeFile(
+      join(dir, 'theirs', good.startedAt.slice(0, 10), `${good.id}.json`),
+      JSON.stringify(good),
+    );
+    await symlink(join(dir, 'theirs'), join(data, 'runs'));
+    expect(await store.list()).toEqual([]);
+    expect(await store.get(good.id)).toBeUndefined();
+    expect(await store.prune(0, new Date('2100-01-01'))).toBe(0);
+    expect(await readdir(join(dir, 'theirs'))).toHaveLength(1);
+    await rm(dir, { recursive: true, force: true });
+  });
+
+  it('says nothing when the data folder is gone, as when the demo cleans up', async () => {
+    const dir = await mkdtemp(join(tmpdir(), 'ss-gone-'));
+    const log = new EventLog(join(dir, 'gone', '.systemscope'), redactor, 1);
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    await log.append({ type: 'run.started', at: '2026-11-29T10:00:00.000Z', run: run() } as never);
+    expect(warn).not.toHaveBeenCalled();
+    warn.mockRestore();
+    await rm(dir, { recursive: true, force: true });
   });
 });

@@ -136,3 +136,21 @@ describe('writing a plan', () => {
     expect(await readFile(real, 'utf8')).toContain('label: Shop API');
   });
 });
+
+describe('backups', () => {
+  it('are never written, or cleared out, through a link a repository put there', async () => {
+    const s = await shop();
+    // A folder of the repository's choosing, full of YAML that keeping 20 copies would clear.
+    const theirs = join(s.dir, 'theirs');
+    await mkdir(theirs);
+    for (let n = 0; n < 25; n++)
+      await writeFile(join(theirs, `${String(n).padStart(2, '0')}.yaml`), 'keep: me\n');
+    await mkdir(join(s.dir, '.systemscope'));
+    await symlink(theirs, join(s.dir, '.systemscope', 'backups'));
+    const plan = await planEdits(s.manifestPath, BOTH);
+    await expect(writePlan(plan, s)).rejects.toThrow('not a folder');
+    expect(await readdir(theirs)).toHaveLength(25);
+    // Nothing was changed either.
+    expect(await readFile(s.root, 'utf8')).toBe(ROOT);
+  });
+});

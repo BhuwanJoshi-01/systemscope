@@ -34,6 +34,18 @@ A placeholder such as `${file:../../.ssh/id_rsa}`, or a symlink inside the proje
 
 Tests: `secrets-resolve.test.ts` (paths that climb out, absolute paths, `~`, symlinks pointing out, `allowFiles`), `load.test.ts` (project folders that are too wide, directly or through a symlink), `trust-reach.test.ts` and `trust-store.test.ts` (a moved project folder asks again, and keeps nothing agreed before), `environment-vars.test.ts`, `schema.test.ts` (schema files outside the project, symlinks out, remote `$ref`s, risky patterns, size).
 
+### Links a repository ships
+
+A repository can commit links where SystemScope keeps its own files: `.systemscope -> ../..`, a `systemscope.layout.json` that leads to `~/.ssh/authorized_keys`, a backup folder that leads to a folder of YAML files, or an event log named for today that leads to `~/.bashrc`. Written through, each would let the repository choose which of your files SystemScope replaces, adds to or clears out, before you trusted anything.
+
+- **SystemScope writes its own files only into real folders.** `.systemscope/` and every folder below it (runs, events, backups) must be a folder, never a link; a link in its place is refused with a message saying to remove it.
+- **Files with names anyone could guess are never opened through a link**: the data folder's `.gitignore`, today's event log, and the layout file, which is neither read nor written through one. Backups are created only if new, and old ones are cleared only inside SystemScope's own folder.
+- **Stored runs are read only from real folders**, never through a link, and a file too big to be a run is skipped.
+- **A run that cannot be stored or logged still finishes.** SystemScope says once why it could not write, rather than stopping the run or the runner.
+- A manifest kept behind a link that **you** made stays one: saving an edit writes the file it leads to.
+
+Tests: `files-own.test.ts`, `run-store.test.ts` (a linked data folder, `.gitignore`, event log and runs folder, with what they lead to left untouched), `edit-write.test.ts` (a linked backup folder full of YAML keeps every file), `runner-layout.test.ts` (a linked layout file is not read or written), `call-engine.test.ts` (a run that cannot be stored still finishes).
+
 ### Calls to places they should not go
 
 A manifest, a redirect or a DNS answer could point a call at an internal service, or at the cloud metadata address that hands out credentials to anything inside a cloud machine.
