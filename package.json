@@ -22,6 +22,7 @@
     "e2e": "pnpm --filter @systemscope/web build && playwright test"
   },
   "devDependencies": {
+    "@axe-core/playwright": "4.14.0",
     "@biomejs/biome": "2.6.9",
     "@playwright/test": "1.65.1",
     "@types/node": "22.20.7",
@@ -30,8 +31,9 @@
   },
   "pnpm": {
     "overrides": {
+      "@babel/helper-string-parser": "8.1.2",
       "@babel/types": "8.1.2",
-      "@babel/helper-string-parser": "8.1.2"
+      "axe-core": "4.14.0"
     }
   }
 }
