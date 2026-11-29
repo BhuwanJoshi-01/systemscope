@@ -365,3 +365,118 @@ describe('Fastify', () => {
     expect(startedFiles('package.json', 'not json')).toEqual([]);
   });
 });
+
+describe('NestJS', () => {
+  const made: string[] = [];
+  afterAll(async () => {
+    for (const dir of made) await rm(dir, { recursive: true, force: true });
+  });
+  async function project(files: Record<string, string>): Promise<string> {
+    const dir = await mkdtemp(join(tmpdir(), 'ss-nest-'));
+    made.push(dir);
+    for (const [path, content] of Object.entries(files)) {
+      await mkdir(dirname(join(dir, path)), { recursive: true });
+      await writeFile(join(dir, path), content);
+    }
+    return dir;
+  }
+  const USERS = [
+    "import { Controller, Get } from '@nestjs/common';",
+    "@Controller('users')",
+    'export class UsersController {',
+    "  @Get(':id')",
+    '  findOne() {}',
+    '}',
+  ].join('\n');
+
+  it('reads controllers with the global prefix, its exclusions, and URI versions', async () => {
+    expect(await routes(join(FIXTURES, 'nest'))).toEqual([
+      'GET /api/v1 src/app.controller.ts:5',
+      'GET /api/v1/users src/users/users.controller.ts:7',
+      'POST /api/v1/users src/users/users.controller.ts:17',
+      'DELETE /api/v1/users/{id} src/users/users.controller.ts:28',
+      'GET /api/v1/users/{id} src/users/users.controller.ts:12',
+      'PATCH /api/v1/users/{id} src/users/users.controller.ts:22',
+      'ALL /api/v2/admin/proxy/{*} src/admin/admin.controller.ts:10',
+      'GET /api/v2/admin/stats src/admin/admin.controller.ts:5',
+      'ALL /api/v2/staff/proxy/{*} src/admin/admin.controller.ts:10',
+      'GET /api/v2/staff/stats src/admin/admin.controller.ts:5',
+      'PATCH /api/v2/users/{id} src/users/users.controller.ts:22',
+      'GET /health src/health/health.controller.ts:5',
+    ]);
+    const result = await scanProject(join(FIXTURES, 'nest'));
+    expect(new Set(result.routes.map((r) => r.framework))).toEqual(new Set(['nestjs']));
+  });
+
+  it('says when a prefix or a controller path cannot be read, and where it is set', async () => {
+    const dir = await project({
+      'src/main.ts': [
+        "import { NestFactory } from '@nestjs/core';",
+        'const app = await NestFactory.create(AppModule);',
+        'app.setGlobalPrefix(process.env.API_PREFIX);',
+      ].join('\n'),
+      'src/users.controller.ts': USERS,
+      'src/orders.controller.ts': [
+        "import { Controller, Post } from '@nestjs/common';",
+        "import { PATHS } from './paths';",
+        '@Controller(PATHS.orders)',
+        'export class OrdersController {',
+        '  @Post()',
+        '  create() {}',
+        '}',
+      ].join('\n'),
+    });
+    const result = await scanProject(dir);
+    expect(result.routes.map((r) => [r.method, r.path, r.note, r.unreadablePrefix])).toEqual([
+      [
+        'POST',
+        '/',
+        'Its global prefix and controller path are ones the scan cannot read.',
+        { at: 'src/orders.controller.ts:3', before: '' },
+      ],
+      [
+        'GET',
+        '/users/{id}',
+        'Its global prefix is one the scan cannot read.',
+        { at: 'src/main.ts:3', before: '' },
+      ],
+    ]);
+  });
+
+  it('marks routes inferred when RouterModule may add prefixes, and ignores header versioning', async () => {
+    const dir = await project({
+      'src/main.ts': [
+        "import { VersioningType } from '@nestjs/common';",
+        "import { NestFactory } from '@nestjs/core';",
+        'const app = await NestFactory.create(AppModule);',
+        "app.enableVersioning({ type: VersioningType.HEADER, header: 'X-Version' });",
+      ].join('\n'),
+      'src/app.module.ts': [
+        "import { Module } from '@nestjs/common';",
+        "import { RouterModule } from '@nestjs/core';",
+        "@Module({ imports: [RouterModule.register([{ path: 'admin', module: AdminModule }])] })",
+        'export class AppModule {}',
+      ].join('\n'),
+      'src/users.controller.ts': USERS,
+    });
+    const result = await scanProject(dir);
+    expect(result.routes.map((r) => [r.path, r.confidence, r.note])).toEqual([
+      [
+        '/users/{id}',
+        'inferred',
+        'The app uses RouterModule, which can add a prefix per module that the scan does not read yet.',
+      ],
+    ]);
+  });
+
+  it('parses files that only import a scoped package, such as @koa/router', async () => {
+    const dir = await project({
+      'src/routes.js': [
+        "import Router from '@koa/router';",
+        'const router = new Router();',
+        "router.get('/scoped', (ctx) => { ctx.body = 'ok'; });",
+      ].join('\n'),
+    });
+    expect(await routes(dir)).toEqual(['GET /scoped src/routes.js:3 (inferred)']);
+  });
+});

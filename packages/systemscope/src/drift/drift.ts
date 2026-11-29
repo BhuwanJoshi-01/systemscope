@@ -117,6 +117,7 @@ export const ROUTE_FRAMEWORKS: ReadonlySet<string> = new Set([
   'hono',
   'koa',
   'fastify',
+  'nestjs',
   'fastapi',
   'flask',
   'django',
