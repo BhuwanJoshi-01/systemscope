@@ -1,11 +1,43 @@
-import { Manifest } from '@systemscope/spec';
+import { buildGraph, Manifest } from '@systemscope/spec';
 import { describe, expect, it } from 'vitest';
-import { judgedLine, type LoadTest, loadAllowance, profileLine, profileShort } from './describe.ts';
+import {
+  flowSteps,
+  judgedLine,
+  type LoadTest,
+  loadAllowance,
+  loadBudget,
+  profileLine,
+  profileShort,
+} from './describe.ts';
 
 const manifest = Manifest.parse({
   version: 1,
   name: 'shop',
-  nodes: { api: { kind: 'service', endpoints: { list: { method: 'GET', path: '/products' } } } },
+  nodes: {
+    api: {
+      kind: 'service',
+      endpoints: {
+        list: { method: 'GET', path: '/products' },
+        one: { method: 'GET', path: '/products/{id}' },
+      },
+    },
+  },
+  flows: {
+    browse: {
+      label: 'A visitor browses',
+      budget: { total: '2s' },
+      steps: [
+        { id: 'list', call: 'api.list', extract: { first: '$.items[0].id' } },
+        { hop: 'api -> api' },
+        { wait: '500ms' },
+        {
+          call: 'api.one',
+          params: { id: '${steps.list.first}' },
+          until: { status: 200, interval: '1s', timeout: '4s' },
+        },
+      ],
+    },
+  },
   environments: {
     local: { kind: 'local', urls: { api: 'http://127.0.0.1:4001' } },
     shared: { kind: 'staging', urls: { api: 'http://10.0.0.5' } },
@@ -26,6 +58,8 @@ const manifest = Manifest.parse({
       env: ['local'],
       profile: { rps: 5, duration: '5s' },
     },
+    browsers: { type: 'load', flow: 'browse', profile: { vus: 3, duration: '10s' } },
+    crowd: { type: 'load', flow: 'browse', profile: { rps: 10, duration: '10s' } },
   },
 });
 const test = (id: string) => manifest.tests?.[id] as LoadTest;
@@ -82,5 +116,37 @@ describe('describing a load test', () => {
       allowed: false,
       reason: 'There is no environment nowhere.',
     });
+  });
+});
+
+describe('describing a load of a whole flow', () => {
+  const graph = buildGraph(manifest);
+
+  it('counts runs, and says the steps each run goes through', () => {
+    expect(profileLine(test('browsers'))).toBe('3 virtual users running it back to back for 10s');
+    expect(profileLine(test('crowd'))).toBe('10 runs a second for 10s');
+    expect(flowSteps(manifest.flows?.browse, graph)).toBe(
+      'GET /products, then a 500ms wait, then GET /products/{id}',
+    );
+    expect(flowSteps(undefined, graph)).toBe('no calls');
+  });
+
+  it("holds each run to the flow's total, unless the test has thresholds", () => {
+    const held = loadBudget(test('browsers'), manifest, graph);
+    expect(held).toEqual({ budget: { p95: '2s' }, strict: false, of: 'flow' });
+    expect(judgedLine(held.budget, held.strict, held.of)).toBe(
+      "Held to the flow's budget, p95 2.00s (it fails only 25% past that), with no run failing.",
+    );
+    expect(loadBudget(test('rate'), manifest, graph).of).toBe('endpoint');
+  });
+
+  it('counts every call a run can make against the cap on calls', () => {
+    // Up to 1 + 5 calls a run: 10 runs a second could be 60 calls, over the 50 a shared one takes.
+    expect(loadAllowance(test('crowd'), 'shared', environments.shared, manifest)).toMatchObject({
+      allowed: false,
+      reason:
+        '10 runs per second of a flow that makes up to 6 calls a run could be 60 calls per second, over the cap of 50 here.',
+    });
+    expect(loadAllowance(test('crowd'), 'local', environments.local, manifest).allowed).toBe(true);
   });
 });
