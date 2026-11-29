@@ -68,6 +68,25 @@ test('runs a load test to the end, live, then judges it', async ({ page }) => {
   await page.screenshot({ path: 'test-results/load-finished.png', fullPage: true });
 });
 
+test('loads a whole flow: every run goes through each step', async ({ page }) => {
+  await page
+    .getByRole('navigation', { name: 'Load tests' })
+    .getByRole('button', { name: /browsing-load/ })
+    .click();
+  await expect(page.getByRole('heading', { name: 'browsing-load', level: 1 })).toBeVisible();
+  await expect(page.getByRole('link', { name: 'A visitor browses the catalogue' })).toBeVisible();
+  await expect(page.getByText('Each run: GET /products, then GET /products/{id}.')).toBeVisible();
+  await expect(page.getByText('4 virtual users running it back to back for 5s.')).toBeVisible();
+  await page.getByRole('button', { name: 'Run in local' }).click();
+  await expect(page.getByText(/^Last run passed in local/)).toBeVisible({ timeout: 30_000 });
+  const numbers = page.getByTestId('load-numbers');
+  await expect(numbers).toContainText(/[\d,]+ runs started, [\d,]+ finished, 0 failed/);
+  await expect(page.getByText('Runs a second', { exact: true })).toBeVisible();
+  const steps = numbers.getByRole('table', { name: "Each step's own calls" });
+  await expect(steps.getByRole('rowheader')).toHaveText(['GET /products', 'GET /products/{id}']);
+  await page.screenshot({ path: 'test-results/load-flow.png', fullPage: true });
+});
+
 test('exports the test as a k6 script to save', async ({ page }) => {
   const download = page.waitForEvent('download');
   await page.getByRole('button', { name: 'Export k6' }).click();
