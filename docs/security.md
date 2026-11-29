@@ -67,7 +67,7 @@ Tests: `guards-hosts.test.ts`, `http-send.test.ts` (redirects out of the environ
 Even when a call is fine, its secrets could end up in a log, a stored result, the live event stream or the page in your browser.
 
 - **Only the runner resolves secrets.** The page never sees them: it sends placeholders, and gets back redacted results.
-- **Every value the runner resolves is tracked and hidden** wherever it appears, including its URL-encoded and JSON-escaped forms. Tokens obtained by signing in are tracked too.
+- **Every value the runner resolves is tracked and hidden** wherever it appears, in each form it takes on the way out: as it is, URL-encoded, form-encoded (as query strings and form bodies write it, with `+` for a space) and JSON-escaped. Tokens obtained by signing in are tracked too.
 - **Credential headers and secret fields are hidden by name**: `Authorization` keeps its scheme (`Bearer [redacted]`), cookies keep their names, and fields such as `password`, `token`, `apiKey` or your manifest's `redact.keys` are hidden in bodies and query strings.
 - **Error messages never quote secrets**, for example for an unreadable TOTP secret or a `.env` line that cannot be read.
 - **Copy as curl** uses shell variables (`${AUTHORIZATION}`) in place of hidden values.
