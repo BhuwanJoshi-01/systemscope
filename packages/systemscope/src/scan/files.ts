@@ -62,12 +62,12 @@ const TEST_DIRS = new Set([
   'cypress',
 ]);
 
-/** True for test files and anything in a test folder: `x.test.ts`, `x_test.go`, `tests/…`. */
+/** True for test files and anything in a test folder: `x.test.ts`, `x_test.go`, `conftest.py`, `tests/…`. */
 export function isTestPath(path: string): boolean {
   const parts = path.split('/');
   if (parts.slice(0, -1).some((part) => TEST_DIRS.has(part))) return true;
   const name = parts.at(-1) ?? '';
-  return /\.(test|spec)\.[\w]+$|_test\.(go|py)$|^test_[\w]+\.py$|(Test|Tests|IT)\.(java|kt|cs)$/.test(
+  return /\.(test|spec)\.[\w]+$|_test\.(go|py)$|^test_[\w]+\.py$|^conftest\.py$|(Test|Tests|IT)\.(java|kt|cs)$/.test(
     name,
   );
 }
