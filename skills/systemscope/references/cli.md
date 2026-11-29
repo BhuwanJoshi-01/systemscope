@@ -31,6 +31,7 @@ Every command takes the manifest file or the project folder as its argument, or 
 
 - A **package version is the package's**, not the system's: `pg 8.13.0` is the client library, not PostgreSQL.
 - A route is **inferred** when the scan could not follow every mount, for example a prefix read from configuration. Its `note` says why.
+- `calls` lists the calls the code makes to APIs: `fetch`, axios and its instances, ky, ofetch, SWR, `WebSocket`, `EventSource`, and the project's own wrappers around them, followed across files (`getJson('/api/me')`). Each has a `method`, a `path` with `{name}` where a value goes, a `client`, a `protocol`, and a `base` when the URL starts with a host or a value such as `${import.meta.env.VITE_API_URL}`. Match calls to routes by `canonical` to draw the arrows between parts.
 
 ## Reading `check --json`
 
