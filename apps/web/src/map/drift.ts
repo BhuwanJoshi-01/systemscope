@@ -36,6 +36,11 @@ const SECTIONS: { kinds: DriftItem['kind'][]; title: string; hint: string }[] = 
     hint: 'Add an arrow from the part that makes the call.',
   },
   {
+    kinds: ['node-missing-in-map'],
+    title: 'Services not on the map',
+    hint: 'Add a node for each, or ignore one that is only a tool.',
+  },
+  {
     kinds: ['endpoint-missing-in-code'],
     title: 'Endpoints not in the code',
     hint: 'Removed, renamed, or served by code the scan cannot read.',
@@ -66,6 +71,9 @@ function labelOf(item: DriftItem, endpointOf: EndpointLookup): string {
   if (item.kind === 'edge-missing-in-map') {
     const to = /\bto:\s*([\w-]+)/.exec(item.suggestion?.yaml ?? '')?.[1];
     return to && item.node ? `${item.node} → ${to}` : item.message;
+  }
+  if (item.kind === 'node-missing-in-map') {
+    return /^([\w-]+):/.exec(item.suggestion?.yaml ?? '')?.[1] ?? item.message;
   }
   if (item.route) {
     return `${item.route.method === 'ALL' ? 'ANY' : item.route.method} ${item.route.path}`;
