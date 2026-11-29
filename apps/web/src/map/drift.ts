@@ -45,6 +45,15 @@ const SECTIONS: { kinds: DriftItem['kind'][]; title: string; hint: string }[] = 
   },
 ];
 
+/**
+ * A path from the project root as the tray shows it: code from the project root, and the
+ * manifest's own files from the manifest's folder, as everywhere else in the UI.
+ */
+export function shownPath(file: string, manifestDir: string): string {
+  if (manifestDir === '' || manifestDir === '.') return file;
+  return file.startsWith(`${manifestDir}/`) ? file.slice(manifestDir.length + 1) : file;
+}
+
 /** Finds an endpoint on the map by its reference, so it can be named by its method and path. */
 export type EndpointLookup = (
   ref: string,
@@ -75,7 +84,9 @@ function labelOf(item: DriftItem, endpointOf: EndpointLookup): string {
 export function traySections(
   items: readonly DriftItem[],
   endpointOf: EndpointLookup = () => undefined,
+  manifestDir = '',
 ): TraySection[] {
+  const shown = (file: string) => shownPath(file, manifestDir);
   return SECTIONS.map(({ kinds, title, hint }) => ({
     title,
     hint,
@@ -85,14 +96,16 @@ export function traySections(
         key: item.fingerprint,
         ...(item.node ? { node: item.node } : {}),
         label: labelOf(item, endpointOf),
-        ...(item.at ? { at: item.at.line ? `${item.at.file}:${item.at.line}` : item.at.file } : {}),
+        ...(item.at
+          ? { at: item.at.line ? `${shown(item.at.file)}:${item.at.line}` : shown(item.at.file) }
+          : {}),
         severity: item.severity,
         ...(item.suggestion
           ? {
               paste: {
                 yaml: item.suggestion.yaml,
                 under: item.suggestion.under,
-                file: item.suggestion.file,
+                file: shown(item.suggestion.file),
               },
             }
           : {}),

@@ -81,7 +81,12 @@ export function DriftTray(props: { graph: Graph; onSelect: (node: string) => voi
   const close = useRef<HTMLButtonElement>(null);
   const opened = useRef(false);
   const sections = useMemo(
-    () => traySections(drift.data?.items ?? [], (ref) => graph.endpoints.get(ref)?.endpoint),
+    () =>
+      traySections(
+        drift.data?.items ?? [],
+        (ref) => graph.endpoints.get(ref)?.endpoint,
+        drift.data?.manifestDir,
+      ),
     [drift.data, graph],
   );
 

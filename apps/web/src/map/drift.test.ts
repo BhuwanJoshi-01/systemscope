@@ -1,6 +1,6 @@
 import type { DriftItem } from '@systemscope/spec';
 import { describe, expect, it } from 'vitest';
-import { trayCount, traySections } from './drift.ts';
+import { shownPath, trayCount, traySections } from './drift.ts';
 
 let made = 0;
 const item = (over: Partial<DriftItem>): DriftItem => ({
@@ -64,6 +64,21 @@ describe('the differences tray', () => {
   it('names an endpoint by its reference when the map no longer has it', () => {
     const [section] = traySections(ITEMS.slice(0, 1));
     expect(section?.items[0]?.label).toBe('api.users.old');
+  });
+
+  it("shows the manifest's files from its folder, and code from the project root", () => {
+    expect(shownPath('../maps/systemscope.yaml', '../maps')).toBe('systemscope.yaml');
+    expect(shownPath('api/src/app.ts', '../maps')).toBe('api/src/app.ts');
+    expect(shownPath('systemscope.yaml', '')).toBe('systemscope.yaml');
+    const outside: DriftItem = {
+      ...(ITEMS[1] as DriftItem),
+      suggestion: { file: '../maps/shop.yaml', under: 'nodes.api.endpoints', yaml: 'x: {}' },
+    };
+    const [section] = traySections([outside], undefined, '../maps');
+    expect(section?.items[0]).toMatchObject({
+      at: 'api/src/files.ts:3',
+      paste: { file: 'shop.yaml' },
+    });
   });
 
   it('counts the lines it shows, and the errors among them', () => {
