@@ -17,7 +17,8 @@
   --line-strong: #343c4c;
   --text: #e8eaf0;
   --text-2: #a6aec0;
-  --text-3: #6f7891;
+  /* At least 4.6:1 on every surface, as small text needs (WCAG AA). */
+  --text-3: #7f889f;
   --accent: #7d8dff;
   --accent-text: #0d0f14;
   --ok: #3ccf8d;
@@ -42,13 +43,14 @@
   --line-strong: #c9d0de;
   --text: #151922;
   --text-2: #4b5468;
-  --text-3: #7b849a;
-  --accent: #4f5fe8;
+  /* Text colours here are at least 4.6:1 on every light surface (WCAG AA). */
+  --text-3: #636c82;
+  --accent: #4d5de3;
   --accent-text: #ffffff;
-  --ok: #12a26a;
-  --err: #d63a48;
-  --warn: #b97400;
-  --info: #1f7fd6;
+  --ok: #0e7b51;
+  --err: #c53542;
+  --warn: #985f00;
+  --info: #1b6eba;
   --layer-client: #1f7fd6;
   --layer-edge: #9a55d8;
   --layer-compute: #4f5fe8;
