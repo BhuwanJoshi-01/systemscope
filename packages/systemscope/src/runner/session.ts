@@ -44,14 +44,24 @@ export function createSessions(port: number, token: string = randomToken()): Ses
 const PUBLIC_API = new Set(['/api/health', '/api/session']);
 
 /**
+ * Whether a request is for the API. It takes the path the router matches (`c.req.path`), never
+ * the URL as written: the router decodes `/%61pi/workspace` to `/api/workspace`, so a check on
+ * the written form would let that spelling reach an API route without a session.
+ */
+export function isApiPath(path: string): boolean {
+  return path === '/api' || path.startsWith('/api/');
+}
+
+/**
  * Exchanges `?token=…` for a session cookie on page loads, and requires a
  * session for every API call except the public ones.
  */
 export function sessionAuth(sessions: Sessions): MiddlewareHandler {
   return async (c, next) => {
     const url = new URL(c.req.url);
+    const path = c.req.path;
     const token = url.searchParams.get('token');
-    if (c.req.method === 'GET' && token !== null && !url.pathname.startsWith('/api/')) {
+    if (c.req.method === 'GET' && token !== null && !isApiPath(path)) {
       if (!sameSecret(token, sessions.token)) {
         return c.text(
           'This SystemScope link is not valid any more. Use the link printed by the latest `systemscope serve`.',
@@ -66,7 +76,7 @@ export function sessionAuth(sessions: Sessions): MiddlewareHandler {
       url.searchParams.delete('token');
       return c.redirect(`${url.pathname}${url.search}`, 302);
     }
-    if (url.pathname.startsWith('/api/') && !PUBLIC_API.has(url.pathname)) {
+    if (isApiPath(path) && !PUBLIC_API.has(path)) {
       if (!sessions.has(getCookie(c, sessions.cookie))) {
         return c.json(
           { error: 'Open SystemScope with the link printed by `systemscope serve`.' },
@@ -94,7 +104,7 @@ export function sameOriginWrites(port: number, except: readonly string[] = []): 
   ]);
   const own = new Set(except);
   return async (c, next) => {
-    if (MUTATING.has(c.req.method) && !own.has(new URL(c.req.url).pathname)) {
+    if (MUTATING.has(c.req.method) && !own.has(c.req.path)) {
       const origin = c.req.header('origin');
       if (!origin || !allowed.has(origin)) {
         return c.json({ error: 'Changes must come from the SystemScope page itself.' }, 403);

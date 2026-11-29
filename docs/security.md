@@ -73,7 +73,8 @@ Tests: `guards-policy.test.ts`, the confirmation and lock cases in `call-engine.
 Any web page you visit can try to talk to `127.0.0.1`.
 
 - The runner **listens only on `127.0.0.1`** and refuses requests addressed to any other name (this blocks DNS rebinding).
-- **The API needs a session cookie**, set when you open the one-time link the runner prints. It is `HttpOnly` and `SameSite=Strict`, so other pages can neither read nor send it.
+- **The API needs a session cookie**, set when you open the link the runner prints. It is `HttpOnly` and `SameSite=Strict`, so other pages can neither read nor send it. The link works for as long as the runner runs, in any browser on this machine, so keep it to yourself.
+- **Whether a request is for the API is decided on the path the router matches,** after decoding. `/%61pi/workspace` is the API and needs a session like `/api/workspace` does.
 - **Changes need the page's own `Origin`** and a JSON body, so a form on another site cannot submit one.
 
 Tests: `runner-app.test.ts`, `runner-session.test.ts`, `runner-calls.test.ts`.

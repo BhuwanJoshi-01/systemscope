@@ -30,6 +30,26 @@ describe('sessions', () => {
     expect(((await res.json()) as { error: string }).error).toContain('systemscope serve');
   });
 
+  it.each(['/%61pi/workspace', '/ap%69/workspace', '/%61%70%69/stream', '/api/%77orkspace'])(
+    'requires a session for the API however its path is spelled: %s',
+    async (path) => {
+      // The router decodes these to /api/…, so they are the API and need a session.
+      const { app } = setup();
+      const res = await app.request(`${BASE}${path}`);
+      expect(res.status).toBe(401);
+    },
+  );
+
+  it.each(['/API/workspace', '/api%2Fworkspace'])(
+    'keeps paths the router does not match to the API away from it: %s',
+    async (path) => {
+      const { app } = setup();
+      const res = await app.request(`${BASE}${path}`);
+      expect(res.status).not.toBe(200);
+      expect(await res.text()).not.toContain('No workspace is loaded.');
+    },
+  );
+
   it('exchanges the startup token for an HttpOnly, SameSite=Strict cookie', async () => {
     const { app } = setup();
     const { res, cookie } = await login(app);

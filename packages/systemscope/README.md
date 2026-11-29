@@ -47,7 +47,7 @@ OTEL_EXPORTER_OTLP_PROTOCOL=http/protobuf
 
 ## Safe by default
 
-The runner listens on 127.0.0.1 only, and the page needs a one-time link to talk to it. A map
+The runner listens on 127.0.0.1 only, and the page needs the link it prints to talk to it. A map
 makes no calls until you trust it, secrets stay in the runner, production is locked and
 read-only, and away from your own machine anything that changes data asks first. See the
 [security model](https://github.com/BhuwanJoshi-01/systemscope/blob/main/docs/security.md).

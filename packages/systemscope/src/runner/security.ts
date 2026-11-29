@@ -1,4 +1,5 @@
 import type { MiddlewareHandler } from 'hono';
+import { isApiPath } from './session.ts';
 
 /** Host names that mean "this machine". */
 const LOOPBACK = new Set(['127.0.0.1', 'localhost', '[::1]']);
@@ -28,6 +29,6 @@ export function securityHeaders(): MiddlewareHandler {
     c.header('X-Frame-Options', 'DENY');
     c.header('Referrer-Policy', 'no-referrer');
     c.header('Cross-Origin-Opener-Policy', 'same-origin');
-    if (new URL(c.req.url).pathname.startsWith('/api/')) c.header('Cache-Control', 'no-store');
+    if (isApiPath(c.req.path)) c.header('Cache-Control', 'no-store');
   };
 }
