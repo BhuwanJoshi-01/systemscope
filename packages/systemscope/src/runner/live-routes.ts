@@ -77,8 +77,11 @@ export function registerLiveRoutes(app: Hono, live: LiveService): void {
     return c.json({ spans });
   });
 
+  app.get('/api/live/findings', (c) => c.json({ findings: live.findings.list() }));
+
   app.post('/api/live/clear', (c) => {
     live.store.clear();
+    live.findings.clear();
     return c.json({ ok: true });
   });
 }
