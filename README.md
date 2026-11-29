@@ -11,7 +11,7 @@ You describe the architecture in one `systemscope.yaml` file. It works with any 
 
 ![The demo shop's map: clients, core services, data stores and outside partners in their groups, each part green with its p95 after a smoke run, live calls moving along the arrows, and the Shop API open in the inspector with its tech, budget and measured speed](docs/images/map.png)
 
-> **Status: early development.** The pieces below are being built in the open, one pull request at a time. Nothing is released yet.
+> **Status: 0.1.0, the first release.** Everything below works today. It is not on npm yet: run it from source, as shown below. What changed is in the [changelog](CHANGELOG.md).
 
 ## What it does
 
@@ -25,7 +25,7 @@ You describe the architecture in one `systemscope.yaml` file. It works with any 
 
 ## Try it today
 
-The manifest format, the validator and the live map work today. Until the first npm release, run SystemScope from source (Node.js 22.19 or newer and pnpm 9):
+The manifest format, the validator and the live map work today. Until it is on npm, run SystemScope from source (Node.js 22.19 or newer and pnpm 9):
 
 ```bash
 git clone https://github.com/BhuwanJoshi-01/systemscope.git
