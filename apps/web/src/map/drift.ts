@@ -1,4 +1,4 @@
-import type { Addition, DriftItem } from '@systemscope/spec';
+import type { Addition, DriftItem, LiveFinding } from '@systemscope/spec';
 
 /** One line of the tray: something the code has that the map lacks, or the other way round. */
 export interface TrayItem {
@@ -118,6 +118,39 @@ export function traySections(
 }
 
 /** How many lines the tray shows, and how many of them make `systemscope check` fail. */
+/** The title of the tray's section for live findings: also how the tray tells them apart. */
+export const LIVE_SECTION = 'Seen live, not on the map';
+
+/**
+ * What live traffic showed that the map lacks, as a tray section: the same rows as differences
+ * from the code, each with how often it was seen instead of where it is.
+ */
+export function liveSection(findings: readonly LiveFinding[]): TraySection | undefined {
+  if (findings.length === 0) return undefined;
+  return {
+    title: LIVE_SECTION,
+    hint: 'Live traffic showed these. Add what belongs on the map.',
+    items: findings.map((finding) => ({
+      key: `live:${finding.key}`,
+      ...(finding.node ? { node: finding.node } : {}),
+      label: finding.label,
+      at: `seen ${finding.count.toLocaleString('en')} ${finding.count === 1 ? 'time' : 'times'}`,
+      severity: 'info' as const,
+      ...(finding.suggestion
+        ? {
+            paste: {
+              yaml: finding.suggestion.yaml,
+              under: finding.suggestion.under,
+              file: finding.suggestion.file,
+            },
+            ...(finding.suggestion.add ? { add: finding.suggestion.add } : {}),
+          }
+        : {}),
+      message: finding.message,
+    })),
+  };
+}
+
 export function trayCount(sections: readonly TraySection[]): { total: number; errors: number } {
   const items = sections.flatMap((section) => section.items);
   return { total: items.length, errors: items.filter((item) => item.severity === 'error').length };

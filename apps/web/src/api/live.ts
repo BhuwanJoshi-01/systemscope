@@ -1,4 +1,4 @@
-import type { LivePayload, LiveSpan, LiveTraceSummary } from '@systemscope/spec';
+import type { LiveFinding, LivePayload, LiveSpan, LiveTraceSummary } from '@systemscope/spec';
 import { useQuery } from '@tanstack/react-query';
 import { getJson, sendJson } from './client.ts';
 
@@ -45,6 +45,18 @@ export function useLiveTrace(traceId: string | undefined, refetchMs: number | fa
     },
     enabled: traceId !== undefined && traceId !== '',
     refetchInterval: refetchMs,
+  });
+}
+
+/** What live traffic showed that the map lacks. Looked at again while spans arrive. */
+export function useLiveFindings(enabled: boolean) {
+  return useQuery({
+    queryKey: [...LIVE_KEY, 'findings'],
+    queryFn: async () =>
+      (await getJson<{ findings: LiveFinding[] }>('/api/live/findings')).findings,
+    enabled,
+    refetchInterval: 5_000,
+    retry: false,
   });
 }
 

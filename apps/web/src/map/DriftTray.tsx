@@ -3,9 +3,10 @@ import { Panel } from '@xyflow/react';
 import { Check, Copy, Plus, RefreshCw, X } from 'lucide-react';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useDrift } from '../api/drift.ts';
+import { useLiveFindings } from '../api/live.ts';
 import { useWorkspace } from '../api/workspace.ts';
 import { draftOf, useEdit } from '../edit/store.ts';
-import { type TrayItem, trayCount, traySections } from './drift.ts';
+import { liveSection, type TrayItem, trayCount, traySections } from './drift.ts';
 
 const DOT: Record<TrayItem['severity'], string> = {
   error: 'var(--err)',
@@ -91,6 +92,7 @@ function PasteHint(props: { last: { paste: Paste; copied: boolean } | undefined 
 export function DriftTray(props: { graph: Graph; onSelect: (node: string) => void }) {
   const { graph, onSelect } = props;
   const drift = useDrift(true);
+  const findings = useLiveFindings(true);
   const [open, setOpen] = useState(false);
   const [last, setLast] = useState<{ paste: Paste; copied: boolean }>();
   const workspace = useWorkspace().data;
@@ -119,7 +121,7 @@ export function DriftTray(props: { graph: Graph; onSelect: (node: string) => voi
   const chip = useRef<HTMLButtonElement>(null);
   const close = useRef<HTMLButtonElement>(null);
   const opened = useRef(false);
-  const sections = useMemo(
+  const fromCode = useMemo(
     () =>
       traySections(
         drift.data?.items ?? [],
@@ -127,6 +129,12 @@ export function DriftTray(props: { graph: Graph; onSelect: (node: string) => voi
         drift.data?.manifestDir,
       ),
     [drift.data, graph],
+  );
+  // What live traffic showed comes first: it is what is happening now.
+  const seenLive = useMemo(() => liveSection(findings.data ?? []), [findings.data]);
+  const sections = useMemo(
+    () => (seenLive ? [seenLive, ...fromCode] : fromCode),
+    [seenLive, fromCode],
   );
 
   // Focus follows the tray: into it when it opens, back to the chip when it closes.
@@ -141,12 +149,16 @@ export function DriftTray(props: { graph: Graph; onSelect: (node: string) => voi
 
   const count = trayCount(sections);
   if (count.total === 0) return null;
-  const differences = `${count.total} ${count.total === 1 ? 'difference' : 'differences'}`;
+  const live = seenLive?.items.length ?? 0;
+  const code = count.total - live;
+  const differences = `${code} ${code === 1 ? 'difference' : 'differences'}`;
+  // Says what the tray holds: differences from the code, what was seen live, or both.
+  const title = code === 0 ? 'Seen live' : live === 0 ? 'Differences from the code' : 'Differences';
   return (
     <Panel position="top-right" className="!m-3">
       {open ? (
         <section
-          aria-label="Differences from the code"
+          aria-label={title}
           className="flex max-h-[min(60vh,560px)] w-[380px] max-w-[calc(100vw-32px)] flex-col overflow-hidden rounded-xl border border-line bg-panel text-[12.5px] shadow-lg"
           data-testid="drift-tray"
           onKeyDown={(event) => {
@@ -156,22 +168,22 @@ export function DriftTray(props: { graph: Graph; onSelect: (node: string) => voi
           }}
         >
           <header className="flex items-center gap-1 border-b border-line py-1.5 pr-1.5 pl-3">
-            <h2 className="m-0 flex-1 text-[13px] font-semibold text-text">
-              Differences from the code
-            </h2>
-            <button
-              type="button"
-              className="flex items-center gap-1 rounded-md px-2 py-1 text-text-3 hover:bg-raised hover:text-text disabled:opacity-60"
-              disabled={drift.scanning}
-              onClick={() => void drift.scanAgain()}
-            >
-              <RefreshCw
-                size={12}
-                aria-hidden
-                className={drift.scanning ? 'motion-safe:animate-spin' : ''}
-              />
-              {drift.scanning ? 'Scanning…' : 'Scan again'}
-            </button>
+            <h2 className="m-0 flex-1 text-[13px] font-semibold text-text">{title}</h2>
+            {drift.data ? (
+              <button
+                type="button"
+                className="flex items-center gap-1 rounded-md px-2 py-1 text-text-3 hover:bg-raised hover:text-text disabled:opacity-60"
+                disabled={drift.scanning}
+                onClick={() => void drift.scanAgain()}
+              >
+                <RefreshCw
+                  size={12}
+                  aria-hidden
+                  className={drift.scanning ? 'motion-safe:animate-spin' : ''}
+                />
+                {drift.scanning ? 'Scanning…' : 'Scan again'}
+              </button>
+            ) : null}
             <button
               ref={close}
               type="button"
@@ -282,10 +294,23 @@ export function DriftTray(props: { graph: Graph; onSelect: (node: string) => voi
           <span
             aria-hidden
             className="h-1.5 w-1.5 rounded-full"
-            style={{ background: count.errors > 0 ? 'var(--err)' : 'var(--warn)' }}
+            style={{
+              background:
+                count.errors > 0 ? 'var(--err)' : code > 0 ? 'var(--warn)' : 'var(--info)',
+            }}
           />
           <span>
-            <span className="tabular-nums text-text">{differences}</span> from the code
+            {code > 0 ? (
+              <>
+                <span className="tabular-nums text-text">{differences}</span> from the code
+              </>
+            ) : null}
+            {code > 0 && live > 0 ? ' · ' : null}
+            {live > 0 ? (
+              <>
+                <span className="tabular-nums text-text">{live}</span> seen live
+              </>
+            ) : null}
           </span>
         </button>
       )}
