@@ -207,7 +207,42 @@ export const environmentRule: ValidationRule = (ctx) => {
   }
 };
 
-export const DEFAULT_RULES: ValidationRule[] = [groupRule, nodeRule, environmentRule];
+/**
+ * True when a relative path stays inside the folder it is relative to: no absolute path, no
+ * drive letter, and never more `..` than folders gone down. `/` and `\` both separate.
+ */
+export function staysInside(path: string): boolean {
+  if (/^([a-zA-Z]:)?[\\/]/.test(path)) return false;
+  let depth = 0;
+  for (const part of path.split(/[\\/]/)) {
+    if (part === '..') depth -= 1;
+    else if (part !== '' && part !== '.') depth += 1;
+    if (depth < 0) return false;
+  }
+  return true;
+}
+
+/**
+ * `check --update-baseline` writes the baseline file the manifest names. Anywhere else than
+ * beside the manifest, a repository could choose which of your files it replaces.
+ */
+export const driftRule: ValidationRule = (ctx) => {
+  const baseline = ctx.manifest.drift?.baseline;
+  if (baseline !== undefined && !staysInside(baseline)) {
+    ctx.report(
+      diagnostic(
+        'SS115',
+        ['drift', 'baseline'],
+        `The baseline ${baseline} is outside the manifest's folder.`,
+        {
+          hint: 'Keep it beside the manifest, such as .systemscope-baseline.json or drift/baseline.json.',
+        },
+      ),
+    );
+  }
+};
+
+export const DEFAULT_RULES: ValidationRule[] = [groupRule, nodeRule, environmentRule, driftRule];
 
 let extraRules: ValidationRule[] = [];
 

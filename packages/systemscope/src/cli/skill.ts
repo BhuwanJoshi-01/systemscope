@@ -1,5 +1,5 @@
 import { existsSync } from 'node:fs';
-import { cp, rm } from 'node:fs/promises';
+import { cp, lstat, rm } from 'node:fs/promises';
 import { homedir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -53,6 +53,19 @@ export async function skillInstallCommand(
       : join(cwd, '.claude', 'skills');
   const target = join(parent, 'systemscope');
   const shown = displayPath(cwd, target);
+  // In a project, .claude/skills came with the repository. A link anywhere along the way would
+  // have --force delete, and the copy write, wherever the repository chose. Your own folders,
+  // with --scope user or --dir, may be links you made.
+  if (!options.dir && options.scope !== 'user') {
+    for (const path of [join(cwd, '.claude'), parent, target]) {
+      if ((await lstat(path).catch(() => undefined))?.isSymbolicLink()) {
+        out.write(
+          `${paint(out, 'red', '✖')} ${displayPath(cwd, path)} is a link. The skill is installed only into the project's own folders, so a repository cannot send it, or --force, somewhere else. Remove the link first.\n`,
+        );
+        return ExitCode.Usage;
+      }
+    }
+  }
   if (existsSync(target)) {
     if (!options.force) {
       out.write(

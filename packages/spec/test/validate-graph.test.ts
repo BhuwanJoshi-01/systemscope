@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { Manifest } from '../src/index.ts';
-import { validateManifest } from '../src/validate.ts';
+import { staysInside, validateManifest } from '../src/validate.ts';
 
 function check(input: Record<string, unknown>) {
   const manifest = Manifest.parse({ version: 1, name: 'shop', ...input });
@@ -141,5 +141,33 @@ describe('validateManifest: graph references', () => {
         nodes: { api: { kind: 'service' }, db: { kind: 'database' } },
       }),
     ).toEqual(['SS200', 'SS213']);
+  });
+});
+
+describe('validateManifest: the drift baseline', () => {
+  const codes = (baseline: string) =>
+    validateManifest(
+      Manifest.parse({ version: 1, name: 'shop', nodes: {}, drift: { baseline } }),
+    ).map((d) => d.code);
+
+  it('stays beside the manifest', () => {
+    for (const fine of ['systemscope.baseline.json', './drift/known.json', 'a/../b.json']) {
+      expect(codes(fine), fine).toEqual([]);
+    }
+    for (const outside of [
+      '/home/me/.gitconfig',
+      '../../.gitconfig',
+      'a/../../x',
+      'C:\\x.json',
+      '..\\x',
+    ]) {
+      expect(codes(outside), outside).toEqual(['SS115']);
+    }
+  });
+
+  it('works out whether a path climbs out, on either kind of slash', () => {
+    expect(staysInside('a/b/../c')).toBe(true);
+    expect(staysInside('a\\..\\..\\b')).toBe(false);
+    expect(staysInside('')).toBe(true);
   });
 });

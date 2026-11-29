@@ -1,5 +1,7 @@
+import { randomBytes } from 'node:crypto';
 import { readFile, rename, writeFile } from 'node:fs/promises';
 import type { DriftItem } from '@systemscope/spec';
+import { READ_OWN, refuseLink } from '../files/own.ts';
 
 /** The baseline file used when the manifest names none, next to the manifest. */
 export const DEFAULT_BASELINE = 'systemscope.baseline.json';
@@ -39,11 +41,37 @@ interface BaselineFile {
   fingerprints: string[];
 }
 
+/** A baseline file that cannot be used: a link, or not JSON. */
+export class BaselineError extends Error {
+  constructor(message: string) {
+    super(message);
+    this.name = 'BaselineError';
+  }
+}
+
 /** The fingerprints in a baseline file; none when the file does not exist. */
 export async function readBaseline(path: string): Promise<Set<string>> {
-  const text = await readFile(path, 'utf8').catch(() => undefined);
-  if (text === undefined) return new Set();
-  const parsed = JSON.parse(text) as Partial<BaselineFile>;
+  let text: string;
+  try {
+    // A baseline is SystemScope's own file: never read through a link.
+    text = await readFile(path, { encoding: 'utf8', flag: READ_OWN });
+  } catch (error) {
+    const code = (error as NodeJS.ErrnoException).code;
+    if (code === 'ENOENT') return new Set();
+    if (code === 'ELOOP')
+      throw new BaselineError(
+        `The baseline ${path} is a link. Remove it, and run check --update-baseline again.`,
+      );
+    throw error;
+  }
+  let parsed: Partial<BaselineFile>;
+  try {
+    parsed = JSON.parse(text) as Partial<BaselineFile>;
+  } catch {
+    throw new BaselineError(
+      `The baseline ${path} is not valid JSON. Fix it, or run check --update-baseline to write it again.`,
+    );
+  }
   return new Set(
     Array.isArray(parsed.fingerprints)
       ? parsed.fingerprints.filter((f) => typeof f === 'string')
@@ -57,8 +85,11 @@ export async function writeBaseline(path: string, items: readonly DriftItem[]): 
     ...new Set(items.filter((i) => i.severity !== 'info').map((i) => i.fingerprint)),
   ].sort();
   const body: BaselineFile = { version: 1, fingerprints };
-  const temp = `${path}.tmp`;
-  await writeFile(temp, `${JSON.stringify(body, null, 2)}\n`);
+  // Never through a link where the baseline goes, and never through one planted as the
+  // temporary file: a new file with an unguessable name, renamed into place.
+  await refuseLink(path);
+  const temp = `${path}.${randomBytes(6).toString('hex')}.tmp`;
+  await writeFile(temp, `${JSON.stringify(body, null, 2)}\n`, { flag: 'wx' });
   await rename(temp, path);
   return fingerprints.length;
 }

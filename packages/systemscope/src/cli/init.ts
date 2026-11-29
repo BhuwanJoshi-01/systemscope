@@ -1,8 +1,8 @@
-import { existsSync } from 'node:fs';
-import { appendFile, mkdir, readFile, writeFile } from 'node:fs/promises';
+import { appendFile, lstat, mkdir, readFile, writeFile } from 'node:fs/promises';
 import { basename, dirname, join, parse, relative, resolve, sep } from 'node:path';
 import { MANIFEST_FILE, SCHEMA_URL } from '@systemscope/spec';
 import { ExitCode } from '../exit-codes.ts';
+import { APPEND_OWN, WRITE_OWN } from '../files/own.ts';
 import { scanProject } from '../scan/scan.ts';
 import { projectLines, starterFromScan } from '../scan/starter.ts';
 import { displayPath, type Output, paint } from './output.ts';
@@ -22,11 +22,16 @@ export interface InitOptions {
   cwd?: string;
 }
 
-/** A project name from package.json, or from the folder name. */
+/** npm's rule for package names, roughly: anything else is not a name to write into a file. */
+const PACKAGE_NAME = /^(?:@[a-z0-9][\w.~-]*\/)?[a-z0-9][\w.~-]*$/i;
+
+/** A project name from package.json, when it is a real package name, or from the folder name. */
 async function guessName(dir: string): Promise<string> {
   try {
     const pkg = JSON.parse(await readFile(join(dir, 'package.json'), 'utf8')) as { name?: unknown };
-    if (typeof pkg.name === 'string' && pkg.name.trim()) return pkg.name.replace(/^@[^/]+\//, '');
+    if (typeof pkg.name === 'string' && pkg.name.length <= 214 && PACKAGE_NAME.test(pkg.name)) {
+      return pkg.name.replace(/^@[^/]+\//, '');
+    }
   } catch {
     // no package.json: fall through
   }
@@ -110,8 +115,11 @@ function manifestPathOf(out: string): string {
   return /\.ya?ml$/i.test(out) ? out : join(out, MANIFEST_FILE);
 }
 
-/** Adds `.systemscope/` to .gitignore once. Returns true when the file changed. */
-export async function ensureGitignore(dir: string): Promise<boolean> {
+/**
+ * Adds `.systemscope/` to .gitignore once: 'added', or 'there' when it was already. A .gitignore
+ * that is a link is left alone ('link'), so a repository cannot have init add to another file.
+ */
+export async function ensureGitignore(dir: string): Promise<'added' | 'there' | 'link'> {
   const path = join(dir, '.gitignore');
   let current = '';
   try {
@@ -120,10 +128,17 @@ export async function ensureGitignore(dir: string): Promise<boolean> {
     // no .gitignore yet
   }
   const lines = current.split(/\r?\n/).map((line) => line.trim());
-  if (lines.includes(GITIGNORE_ENTRY) || lines.includes('.systemscope')) return false;
+  if (lines.includes(GITIGNORE_ENTRY) || lines.includes('.systemscope')) return 'there';
   const prefix = current && !current.endsWith('\n') ? '\n' : '';
-  await appendFile(path, `${prefix}# SystemScope results and backups\n${GITIGNORE_ENTRY}\n`);
-  return true;
+  try {
+    await appendFile(path, `${prefix}# SystemScope results and backups\n${GITIGNORE_ENTRY}\n`, {
+      flag: APPEND_OWN,
+    });
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code === 'ELOOP') return 'link';
+    throw error;
+  }
+  return 'added';
 }
 
 /** `systemscope init [dir]`: writes a starter systemscope.yaml. */
@@ -141,7 +156,16 @@ export async function initCommand(
   const home = dirname(path);
   const root = projectRootFrom(home, target);
   const shown = displayPath(cwd, path);
-  if (existsSync(path) && !options.force) {
+  const existing = await lstat(path).catch(() => undefined);
+  // A link where the manifest goes, even one that leads nowhere yet, could send it into any
+  // file of yours, such as one your shell reads. init writes only where there is no link.
+  if (existing?.isSymbolicLink()) {
+    out.write(
+      `${paint(out, 'red', '✖')} ${shown} is a link. init writes the manifest only where there is no link, so a repository cannot have it write somewhere else. Remove the link first.\n`,
+    );
+    return ExitCode.Usage;
+  }
+  if (existing && !options.force) {
     out.write(`${paint(out, 'red', '✖')} ${shown} already exists. Use --force to overwrite it.\n`);
     return ExitCode.Usage;
   }
@@ -151,7 +175,10 @@ export async function initCommand(
     : undefined;
   const found = starter && starter.parts + starter.stores > 0;
   await mkdir(home, { recursive: true });
-  await writeFile(path, found ? starter.yaml : starterManifest(name, options.schema, root));
+  // A new file only (or, with --force, the file itself), never through a link put there since.
+  await writeFile(path, found ? starter.yaml : starterManifest(name, options.schema, root), {
+    flag: options.force ? WRITE_OWN : 'wx',
+  });
   const ignored = await ensureGitignore(home);
   if (starter && found) {
     const count = (n: number, word: string) => `${n} ${word}${n === 1 ? '' : 's'}`;
@@ -164,8 +191,12 @@ export async function initCommand(
       out.write('  The scan found no services or datastores, so this is the template.\n');
   }
   if (root) out.write(`  Its project.root points at the code in ${displayPath(cwd, target)}.\n`);
-  if (ignored)
+  if (ignored === 'added')
     out.write(`  Added ${GITIGNORE_ENTRY} to .gitignore (results and backups stay local).\n`);
+  if (ignored === 'link')
+    out.write(
+      `  ${paint(out, 'yellow', '!')} .gitignore is a link, so it was left alone: add ${GITIGNORE_ENTRY} to it yourself.\n`,
+    );
   out.write('\nNext steps:\n');
   if (found) {
     out.write(`  1. Check every \`confidence: inferred\` in ${shown}: the scan guessed those.\n`);

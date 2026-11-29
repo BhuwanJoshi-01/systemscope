@@ -40,6 +40,7 @@ export const DIAGNOSTIC_CODES = {
   SS112: { title: 'Defined in two files', severity: 'error' },
   SS113: { title: 'Section not allowed in an included file', severity: 'warning' },
   SS114: { title: 'Project folder too wide', severity: 'error' },
+  SS115: { title: 'Baseline outside the manifest folder', severity: 'error' },
   SS200: { title: 'Unknown node', severity: 'error' },
   SS201: { title: 'Unknown group', severity: 'error' },
   SS202: { title: 'Unknown endpoint', severity: 'error' },
