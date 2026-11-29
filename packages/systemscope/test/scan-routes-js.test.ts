@@ -133,9 +133,11 @@ describe('harder mounts', () => {
       'GET /v2/orders src/routes/orders.ts:3',
     ]);
     const result = await scanProject(dir);
-    expect(result.routes.find((r) => r.confidence === 'inferred')?.note).toBe(
-      'It is mounted at a prefix the scan cannot read.',
-    );
+    expect(result.routes.find((r) => r.confidence === 'inferred')).toMatchObject({
+      note: 'It is mounted at a prefix the scan cannot read.',
+      // Where the prefix is set, so drift can read it from the map instead.
+      unreadablePrefix: { at: 'src/app.ts:12', before: '' },
+    });
   });
 
   it('survives routers that mount each other, and files that do not parse', async () => {

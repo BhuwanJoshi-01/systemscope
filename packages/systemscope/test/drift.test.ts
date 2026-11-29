@@ -3,7 +3,7 @@ import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import type { DriftItem } from '@systemscope/spec';
 import { afterEach, describe, expect, it } from 'vitest';
-import { computeDrift } from '../src/drift/drift.ts';
+import { computeDrift, placeUnreadable } from '../src/drift/drift.ts';
 import { loadManifest } from '../src/manifest/load.ts';
 import { scanProject } from '../src/scan/scan.ts';
 
@@ -184,5 +184,97 @@ describe('drift between the map and the code', () => {
     );
     expect(after[0]?.at?.line).toBe((before[0]?.at?.line ?? 0) + 2);
     expect(after[0]?.fingerprint).toBe(before[0]?.fingerprint);
+  });
+});
+
+describe('routes mounted at a prefix the scan cannot read', () => {
+  const PREFIXED = {
+    'api/src/app.ts': [
+      "import express from 'express';",
+      "import { users } from './users';",
+      'const app = express();',
+      "app.get('/health', (req, res) => res.send('ok'));",
+      'app.use(process.env.API_PREFIX, users);',
+      'export default app;',
+    ].join('\n'),
+  };
+  const map = (...endpoints: string[]) =>
+    [
+      'version: 1',
+      'name: Shop',
+      'nodes:',
+      '  api:',
+      '    kind: service',
+      '    tech: [typescript, express]',
+      '    code: api',
+      '    endpoints:',
+      '      health: { method: GET, path: /health }',
+      ...endpoints.map((e) => `      ${e}`),
+      '',
+    ].join('\n');
+
+  it('takes the prefix from the map, so a map that has it right passes', async () => {
+    const items = await drift(
+      map(
+        'users.list: { method: GET, path: /api/v1/users }',
+        'users.get: { method: GET, path: "/api/v1/users/{id}" }',
+      ),
+      PREFIXED,
+    );
+    expect(items).toEqual([]);
+  });
+
+  it('suggests what is missing with the prefix the map uses', async () => {
+    const items = await drift(map('users.list: { method: GET, path: /api/v1/users }'), PREFIXED);
+    expect(items.map((i) => [i.kind, i.severity, i.message, i.suggestion?.yaml])).toEqual([
+      [
+        'endpoint-missing-in-map',
+        'warning',
+        "GET /api/v1/users/{id} is in api's code but not on the map.",
+        'api.v1.users.get: { method: GET, path: "/api/v1/users/{id}", evidence: "api/src/users.ts:4", confidence: inferred }',
+      ],
+    ]);
+  });
+
+  it('does not fail on endpoints it cannot be sure are gone', async () => {
+    const items = await drift(map('orders.list: { method: GET, path: /orders }'), {
+      ...PREFIXED,
+      'api/src/users.ts': [
+        "import { Router } from 'express';",
+        'export const users = Router();',
+        "users.get('/profile', (req, res) => res.json({}));",
+      ].join('\n'),
+    });
+    expect(items.map((i) => [i.kind, i.severity, i.message])).toEqual([
+      [
+        'endpoint-missing-in-code',
+        'warning',
+        "GET /orders is on the map but not in api's code. Some of api's routes are mounted at a prefix the scan cannot read, so it may be one of them.",
+      ],
+      ['endpoint-missing-in-map', 'warning', "GET /profile is in api's code but not on the map."],
+    ]);
+  });
+
+  it('places a prefix that sits in the middle of a path', () => {
+    const route = {
+      method: 'GET',
+      path: '/api/items/{id}',
+      canonical: '/api/items/{}',
+      framework: 'express',
+      evidence: 'src/items.ts:3',
+      confidence: 'inferred' as const,
+      note: 'It is mounted at a prefix the scan cannot read.',
+      unreadablePrefix: { at: 'src/app.ts:9', before: '/api' },
+    };
+    const { routes, unplaced } = placeUnreadable(
+      [route],
+      [{ method: 'GET', canonical: '/api/v2/items/{}', path: '/api/v2/items/{itemId}' }],
+    );
+    expect(unplaced).toBe(0);
+    expect(routes[0]).toMatchObject({
+      path: '/api/v2/items/{id}',
+      canonical: '/api/v2/items/{}',
+      note: 'It is mounted at a prefix the scan cannot read. The map puts it under /v2.',
+    });
   });
 });

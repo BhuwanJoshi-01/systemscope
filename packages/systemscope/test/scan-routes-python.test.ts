@@ -64,7 +64,9 @@ describe('FastAPI', () => {
     expect(at('/metrics')).toMatchObject({
       framework: 'fastapi',
       note: 'It is mounted at a prefix the scan cannot read.',
+      unreadablePrefix: { at: 'app/main.py:25', before: '' },
     });
+    expect(at('/admin/stats')?.unreadablePrefix).toBeUndefined();
     expect(at('/admin/stats')?.note).toBe(
       "It uses a setting's default value, which the environment can change.",
     );
