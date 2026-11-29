@@ -16,7 +16,7 @@ afterEach(async () => {
   for (const dir of made.splice(0)) await rm(dir, { recursive: true, force: true });
 });
 
-async function runner(files: Record<string, string>) {
+async function runner(files: Record<string, string>, drift?: false) {
   const dir = await mkdtemp(join(tmpdir(), 'ss-runner-drift-'));
   made.push(dir);
   for (const [path, text] of Object.entries(files)) {
@@ -32,6 +32,7 @@ async function runner(files: Record<string, string>) {
     manifestPath: join(dir, 'systemscope.yaml'),
     sessions,
     workspace,
+    ...(drift === false ? { drift } : {}),
   });
   const login = await app.request(`http://127.0.0.1:${PORT}/?token=drift-token`);
   const cookie = (login.headers.get('set-cookie') ?? '').split(';')[0] ?? '';
@@ -98,6 +99,11 @@ describe('GET /api/drift', () => {
     expect(((await (await get('/api/drift?fresh=1')).json()) as DriftPayload).items).toHaveLength(
       2,
     );
+  });
+
+  it('is not there for a project with no code, like the demo', async () => {
+    const { get } = await runner({ 'systemscope.yaml': MAP }, false);
+    expect((await get('/api/drift')).status).toBe(404);
   });
 
   it('refuses to compare a manifest that has problems', async () => {

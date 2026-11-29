@@ -10,6 +10,8 @@ export interface ServeOptions {
   port?: string;
   open?: boolean;
   cwd?: string;
+  /** False when the project has no code to compare the map with, like the demo. */
+  drift?: boolean;
 }
 
 /** Opens a URL in the default browser; failures are ignored (the link is printed anyway). */
@@ -54,6 +56,7 @@ export async function serveCommand(
       portFallback: !explicitPort,
       // A fixed sign-in token for automation (browser tests); random otherwise.
       token: process.env.SYSTEMSCOPE_TOKEN || undefined,
+      ...(options.drift === false ? { drift: false } : {}),
     });
   } catch (error) {
     if ((error as NodeJS.ErrnoException).code === 'EADDRINUSE') {
