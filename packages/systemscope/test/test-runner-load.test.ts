@@ -54,7 +54,13 @@ function runner() {
       prod: { kind: 'production', urls: { api: base } },
     },
     tests: {
-      steady: { type: 'load', target: 'api.fast', profile: { rps: 50, duration: '1s' } },
+      quick: { type: 'smoke', calls: ['api.fast'], tags: ['smoke'] },
+      steady: {
+        type: 'load',
+        target: 'api.fast',
+        profile: { rps: 50, duration: '1s' },
+        tags: ['smoke', 'perf'],
+      },
       strict: {
         type: 'load',
         target: 'api.slow',
@@ -87,6 +93,22 @@ function runner() {
 }
 
 describe('load tests', () => {
+  it('run only when picked by id, type or tag: never as part of every test or a smoke run', () => {
+    const { tests } = runner();
+    const ids = (picked: [string, unknown][]) => picked.map(([id]) => id);
+    expect(ids(tests.select())).toEqual(['quick']);
+    expect(ids(tests.smokeSuite())).toEqual(['quick']);
+    expect(ids(tests.select({ ids: ['long'] }))).toEqual(['long']);
+    expect(ids(tests.select({ tags: ['perf'] }))).toEqual(['steady']);
+    expect(ids(tests.select({ types: ['load'] }))).toEqual([
+      'steady',
+      'strict',
+      'hard',
+      'limited',
+      'long',
+    ]);
+  });
+
   it('keeps to the rate, reports each second as it goes, and judges the timings', async () => {
     const { tests, events } = runner();
     const run = await tests.run('steady', { env: 'local' });
