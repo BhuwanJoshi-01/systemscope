@@ -16,8 +16,19 @@ for (const [name, schema] of files) {
   console.log(`wrote schema/${name}`);
 }
 
-writeFileSync(
-  new URL('../../../docs/manifest.md', import.meta.url),
-  renderSchemaDocs(manifestJsonSchema()),
-);
+const docs = renderSchemaDocs(manifestJsonSchema());
+writeFileSync(new URL('../../../docs/manifest.md', import.meta.url), docs);
 console.log('wrote docs/manifest.md');
+
+// The same reference ships with the agent skill, which must work without this repository, so
+// its links to other documents point at the repository on GitHub.
+const REPOSITORY = 'https://github.com/BhuwanJoshi-01/systemscope/blob/main/';
+const forSkill = docs.replace(/\]\((?![a-z]+:|#)([^)\s]+)\)/gi, (_link, target: string) => {
+  const absolute = new URL(target, `${REPOSITORY}docs/`).href;
+  return `](${absolute})`;
+});
+writeFileSync(
+  new URL('../../../skills/systemscope/references/manifest.md', import.meta.url),
+  forSkill,
+);
+console.log('wrote skills/systemscope/references/manifest.md');
