@@ -9,6 +9,8 @@ SystemScope draws a live, n8n-style map of any project: frontends, APIs, workers
 
 You describe the architecture in one `systemscope.yaml` file. It works with any language or framework. An AI agent skill can write that file for an existing repo.
 
+![The demo shop's map: clients, core services, data stores and outside partners in their groups, each part green with its p95 after a smoke run, live calls moving along the arrows, and the Shop API open in the inspector with its tech, budget and measured speed](docs/images/map.png)
+
 > **Status: early development.** The pieces below are being built in the open, one pull request at a time. Nothing is released yet.
 
 ## What it does
@@ -50,6 +52,8 @@ pnpm ss schema --out ../my-project/systemscope.schema.json   # offline editor au
 `validate` exits with 0 when the manifest is valid and 2 when it has errors, so you can use it in CI today. `test` runs health, smoke, contract, latency, flow and load tests, with `--junit` reports for CI. For both, `--format github` turns problems into pull request annotations.
 
 In the map, press **Run smoke tests** and watch each part turn green with its speed against its budget, or open **Console** to call any endpoint: the demo comes with stand-in services and a fresh sign-in for every run. Open **Flows** to run a journey through the system step by step and watch its waterfall, replay it, or see it on the map. Open **Load** to put an endpoint under load and watch each second as it happens, within limits that keep shared systems safe, or export the test to k6. Point your services' OpenTelemetry exporters at the runner and the map shows real traffic as it happens, with each flow step's real spans in its waterfall. Press **E** to edit the map itself: rename and add parts, draw arrows, move things around; **Save** shows the diff of your YAML before writing it, and only the lines you changed are touched. On your own project, a chip at the top right of the map lists where the map and the code differ, and adds what is missing.
+
+![A checkout flow run: seven steps with their timings, and under each call what the services did for it, from the API's database insert to the worker charging the card after the queue](docs/images/flow.png)
 
 Reference: [manifest](docs/manifest.md) · [testing](docs/testing.md) · [live mode](docs/live-mode.md) · [drift and CI](docs/drift-and-ci.md) · [diagnostic codes](docs/diagnostics.md) · [security model](docs/security.md) · [demo manifest](examples/demo-shop/systemscope.yaml)
 
