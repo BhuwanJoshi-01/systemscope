@@ -312,6 +312,7 @@ export interface EditConflict {
 /** One second of a load test, as it ends: what the live chart draws. */
 export interface LoadSecondSummary {
   second: number;
+  /** For a flow, its counts and times are of whole runs. */
   sent: number;
   done: number;
   errors: number;
@@ -319,6 +320,8 @@ export interface LoadSecondSummary {
   p50?: number;
   p95?: number;
   max?: number;
+  /** For a flow: the calls its runs made in this second. */
+  calls?: number;
   /** The generator fell behind in this second. */
   saturated: boolean;
 }
@@ -329,8 +332,28 @@ export interface LoadProgress extends LoadSecondSummary {
 }
 
 /** A load test's result. */
+/** One call step of a flow under load: its own calls, apart from the runs they were part of. */
+export interface StoredLoadStep {
+  id: string;
+  /** How it is shown: "POST /orders". */
+  label: string;
+  endpoint?: string;
+  node?: string;
+  calls: number;
+  errors: number;
+  p50?: number;
+  p95?: number;
+  p99?: number;
+  max?: number;
+  /** The p95 its endpoint is expected to keep, and how the step did against it. */
+  budget?: number;
+  verdict?: Verdict;
+}
+
 export interface StoredLoad {
-  target: string;
+  /** The endpoint loaded; a load of a whole flow names its `flow` instead. */
+  target?: string;
+  flow?: string;
   /** A rate (`rps`) or virtual users (`vus`), as asked. */
   rps?: number;
   vus?: number;
@@ -355,6 +378,12 @@ export interface StoredLoad {
   /** Things worth knowing before trusting the numbers, such as a service's own rate limit. */
   warnings?: string[];
   seconds: LoadSecondSummary[];
+  /** For a flow: the counts and times above are of whole runs; these are each step's calls. */
+  steps?: StoredLoadStep[];
+  /** For a flow: every call its runs made. */
+  calls?: number;
+  /** For a flow: why runs failed, the most frequent first. */
+  failures?: { reason: string; count: number }[];
 }
 
 /** Span kinds, as OpenTelemetry names them. */
