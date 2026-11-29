@@ -19,8 +19,9 @@ You clone a repository and open its map. Its `systemscope.yaml` could try to sen
 - **Trust lives in your own settings folder** (`~/.config/systemscope/trust.json`), never in the repository, so a repository cannot trust itself.
 - **The manifest is data, never code.** Nothing in it is evaluated. JSON paths are a small safe subset with no filters or scripts.
 - **Response schemas are interpreted, never compiled into code**, and regular expressions that repeat a repetition (such as `(a+)+`), which could hang a check, are refused before anything is checked. The same goes for `matches` in `expect`.
+- **Code made to slow scanning down cannot freeze the runner.** The scanner reads code it does not trust, so its patterns take time in proportion to a file's size. On top of that, the map's comparison with the code scans in a thread of its own and stops after 2 minutes, while the runner keeps answering.
 
-Tests: `trust-store.test.ts`, `trust-reach.test.ts`, the `untrusted` cases in `call-engine.test.ts` and `runner-calls.test.ts`, `e2e/trust.spec.ts`.
+Tests: `scan-hostile.test.ts`, `scan-worker.test.ts`, `trust-store.test.ts`, `trust-reach.test.ts`, the `untrusted` cases in `call-engine.test.ts` and `runner-calls.test.ts`, `e2e/trust.spec.ts`.
 
 ### Files outside the project
 
