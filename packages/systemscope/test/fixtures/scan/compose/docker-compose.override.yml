@@ -1,0 +1,5 @@
+services:
+  api:
+    ports: ["4002:3001"]
+    environment:
+      FEATURE_FLAGS: "on"

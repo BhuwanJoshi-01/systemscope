@@ -103,7 +103,7 @@ describe('the scan command', () => {
       color: false,
     };
     expect(await scanCommand(dir, { json: true }, out)).toBe(ExitCode.Ok);
-    expect(JSON.parse(text)).toMatchObject({ scanVersion: 1, languages: [{ id: 'typescript' }] });
+    expect(JSON.parse(text)).toMatchObject({ scanVersion: 2, languages: [{ id: 'typescript' }] });
     text = '';
     expect(await scanCommand(join(dir, 'index.ts'), {}, out)).toBe(ExitCode.Usage);
     expect(text).toMatch(/is not a folder/);

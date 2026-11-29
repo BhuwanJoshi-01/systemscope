@@ -1,0 +1,4 @@
+{
+  "name": "shop-worker",
+  "dependencies": { "bullmq": "^5.0.0" }
+}

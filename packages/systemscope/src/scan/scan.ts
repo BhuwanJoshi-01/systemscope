@@ -1,6 +1,7 @@
 import { open } from 'node:fs/promises';
 import { join } from 'node:path';
 import { SCAN_VERSION, type ScanLanguage, type ScanResult } from '@systemscope/spec';
+import { ComposeDetector } from './compose.ts';
 import { type ListedFile, listFiles, placeOf } from './files.ts';
 import {
   countLines,
@@ -73,6 +74,8 @@ async function read(
 export async function scanProject(root: string, options: ScanOptions = {}): Promise<ScanResult> {
   const limit = options.maxFileBytes ?? MAX_SCAN_FILE_BYTES;
   const tech = new TechDetector();
+  // Compose files name the images they run: their tech goes in with the rest.
+  const compose = new ComposeDetector(tech);
   const jsRoutes = new JsRoutesDetector();
   const pythonRoutes = new PythonRoutesDetector();
   const goRoutes = new GoRoutesDetector();
@@ -88,6 +91,7 @@ export async function scanProject(root: string, options: ScanOptions = {}): Prom
   ];
   const detectors = [
     tech,
+    compose,
     jsRoutes,
     pythonRoutes,
     goRoutes,
@@ -188,5 +192,6 @@ export async function scanProject(root: string, options: ScanOptions = {}): Prom
         a.evidence.localeCompare(b.evidence, undefined, { numeric: true }),
     ),
     calls: jsRoutes.calls(),
+    services: compose.services(),
   };
 }
