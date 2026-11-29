@@ -1,6 +1,17 @@
 # Discovery: Python
 
-The scanner finds Python **tech and versions** (`requirements*.txt`, `pyproject.toml`, `Pipfile`) but not yet its routes. Read them yourself and mark them `confirmed` with their `file:line`.
+The scanner reads Python **tech and versions** (`requirements*.txt`, `pyproject.toml`, `Pipfile`) and the routes of **FastAPI, Flask and Django**, with Django REST framework routers. It follows routers and blueprints across modules, prefixes kept in constants, helpers such as `register_blueprints(app)`, and every `include()` from `ROOT_URLCONF`.
+
+A route is `inferred` when the scan cannot be sure, and its `note` says why:
+
+- its prefix comes from the environment (`os.environ[...]`), or is a setting's default (`settings.API_V1_STR`), which the environment can change;
+- its router or URL conf is not mounted or included anywhere the scan could follow;
+- its `re_path()` regex says more than a path can;
+- it comes from a REST framework view set, whose actions decide its methods and whether it has an item route.
+
+Check inferred routes in the code before confirming them. Django views are reported as `ALL`: write the methods each view really answers (`@require_http_methods`, `@api_view([...])`, a class-based view's methods).
+
+Not scanned yet, so read these yourself and mark them `confirmed` with their `file:line`: Flask-RESTful and Flask-RESTX resources (`api.add_resource`), Starlette `Route(...)` lists, REST framework `@action` routes, `i18n_patterns`, and Litestar, Sanic, aiohttp and Tornado apps.
 
 ## Routes
 
