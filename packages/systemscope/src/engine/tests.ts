@@ -1,4 +1,5 @@
 import {
+  type CallStep,
   defaultBudget,
   defaultProbe,
   type Expect,
@@ -19,6 +20,7 @@ import {
 import { probeNode } from '../probes/node.ts';
 import { ulid } from '../runs/ulid.ts';
 import type { CallEngine, CallRequest } from './call-engine.ts';
+import { extractAll } from './extract.ts';
 import { SchemaChecker, type SchemaContext, SchemaError } from './schema.ts';
 
 type TestSpec = NonNullable<Manifest['tests']>[string];
@@ -136,6 +138,10 @@ export class TestRunner {
         return [test.target].flat();
       case 'latency':
         return [test.target];
+      case 'flow':
+        return (this.#manifest.flows?.[test.flow]?.steps ?? []).flatMap((step) =>
+          'call' in step ? [step.call] : [],
+        );
       default:
         return [];
     }
@@ -215,6 +221,9 @@ export class TestRunner {
       }
       case 'latency':
         record(await this.#latency(test, options, timeoutMs));
+        break;
+      case 'flow':
+        await this.#flow(test.flow, options, record, extra);
         break;
       default:
         return finish(
@@ -377,6 +386,122 @@ export class TestRunner {
       schema: 'endpoint',
     };
     return this.#call(ref, options, expect, extra);
+  }
+
+  /**
+   * Runs a flow's steps in order. A call can use what earlier steps saved (`${steps.order.id}`)
+   * and wait for a result that comes later (`until`). A hop is described, not called: live mode
+   * will see it happen. Once a step does not pass, the rest are skipped, and say why.
+   */
+  async #flow(
+    name: string,
+    options: TestRunOptions,
+    record: (step: StepRecord) => void,
+    extra: CallExtra,
+  ): Promise<void> {
+    const flow = this.#manifest.flows?.[name];
+    if (!flow) {
+      record({ id: name, label: name, status: 'error', error: `There is no flow ${name}.` });
+      return;
+    }
+    const saved: Record<string, Record<string, unknown>> = {};
+    let stopped: string | undefined;
+    for (const [index, step] of flow.steps.entries()) {
+      const id = ('id' in step && step.id) || `step-${index + 1}`;
+      const label = 'call' in step ? step.call : 'hop' in step ? step.hop : `wait ${step.wait}`;
+      const hop = 'hop' in step ? { hop: step.hop } : {};
+      if (stopped) {
+        record({ id, label, status: 'skipped', error: stopped, ...hop });
+      } else if ('hop' in step) {
+        record({ id, label, status: 'skipped', ...hop });
+      } else if ('wait' in step) {
+        await new Promise((resolve) => setTimeout(resolve, toMs(step.wait)));
+        record({ id, label, status: 'passed' });
+      } else {
+        const done = await this.#flowCall(step, id, options, saved, extra);
+        record(done);
+        if (step.id && done.extracted) saved[step.id] = done.extracted;
+        if (done.status !== 'passed') {
+          stopped = `Step ${index + 1} (${done.label}) did not pass, so this step did not run.`;
+        }
+      }
+    }
+  }
+
+  /** One call of a flow: rendered with saved values, repeated until it matches, then checked. */
+  async #flowCall(
+    step: CallStep,
+    id: string,
+    options: TestRunOptions,
+    saved: Readonly<Record<string, Record<string, unknown>>>,
+    extra: CallExtra,
+  ): Promise<StepRecord> {
+    const request: CallRequest = {
+      env: options.env,
+      endpoint: step.call,
+      ...(step.params ? { params: step.params } : {}),
+      ...(step.query ? { query: step.query } : {}),
+      ...(step.headers ? { headers: step.headers } : {}),
+      ...(step.body !== undefined ? { body: step.body } : {}),
+      ...(step.auth ? { auth: step.auth } : {}),
+      ...(extra.timeoutMs ? { timeoutMs: extra.timeoutMs } : {}),
+      steps: saved,
+    };
+    const { until } = step;
+    const interval = until?.interval ? toMs(until.interval) : 500;
+    const deadline = Date.now() + (until?.timeout ? toMs(until.timeout) : 15_000);
+    for (let attempt = 1; ; attempt++) {
+      const { step: done, response } = await this.#engine.step(request, {
+        id,
+        ...(options.confirmed ? { confirmed: true } : {}),
+      });
+      const entry = resolveEndpointRef(this.#graph, step.call);
+      if (entry) done.node = entry.node;
+      if (!response) return done;
+      const answer = {
+        status: response.status,
+        headers: response.headers,
+        text: Buffer.from(response.body).toString('utf8'),
+        durationMs: response.timings.total,
+      };
+      if (until) {
+        done.attempts = attempt;
+        const wanted = {
+          ...(until.status !== undefined ? { status: until.status } : {}),
+          ...(until.body ? { body: until.body } : {}),
+        };
+        if (!evaluateExpect(wanted, answer).every((check) => check.ok)) {
+          if (Date.now() + interval > deadline) {
+            done.status = 'failed';
+            done.error = `It did not answer as expected within ${until.timeout ?? '15s'}, after ${attempt} ${attempt === 1 ? 'try' : 'tries'}.`;
+            return done;
+          }
+          await new Promise((resolve) => setTimeout(resolve, interval));
+          continue;
+        }
+      }
+      if (!step.expect && done.status === 'failed' && !done.error) {
+        done.error = `It answered ${response.status}.`;
+      }
+      if (step.expect) {
+        const checks = evaluateExpect(step.expect, answer);
+        done.checks = checks;
+        const failed = checks.filter((check) => !check.ok);
+        done.status = failed.length === 0 ? 'passed' : 'failed';
+        if (failed.length > 0) {
+          done.error = failed.map((c) => `${c.what}: ${c.problems.join('; ')}`).join('. ');
+        }
+      }
+      if (step.extract && done.status === 'passed') {
+        const { values, problems } = extractAll(step.extract, response);
+        done.extracted = values;
+        if (problems.length > 0) {
+          done.status = 'failed';
+          done.error = problems.join(' ');
+        }
+      }
+      return done;
+    }
   }
 
   /**
