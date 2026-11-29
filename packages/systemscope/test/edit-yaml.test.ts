@@ -469,6 +469,204 @@ describe('adding entries and items', () => {
   });
 });
 
+/** Removals and replacements: the lines of what goes, and what takes its place. */
+const CHANGES: Addition[] = [
+  {
+    fixture: 'basic.yaml',
+    edit: { op: 'remove', path: ['nodes', 'api', 'endpoints', 'users.get'] },
+    removed: ['      users.get: { method: GET, path: "/users/{id}" }'],
+    added: [],
+  },
+  {
+    fixture: 'basic.yaml',
+    edit: { op: 'remove', path: ['nodes', 'web'] },
+    removed: [
+      '  web:',
+      '    kind: frontend',
+      '    label: Web shop',
+      '    uses:',
+      '      - { to: api, protocol: http }',
+    ],
+    added: [],
+  },
+  {
+    fixture: 'basic.yaml',
+    edit: { op: 'remove', path: ['nodes', 'web', 'uses', 0] },
+    removed: ['    uses:', '      - { to: api, protocol: http }'],
+    added: ['    uses: []'],
+  },
+  {
+    fixture: 'basic.yaml',
+    edit: { op: 'remove', path: ['nodes', 'api', 'tech', 0] },
+    removed: ['    tech: [typescript, express]'],
+    added: ['    tech: [express]'],
+  },
+  {
+    fixture: 'basic.yaml',
+    edit: { op: 'remove', path: ['nodes', 'api', 'tech', 1] },
+    removed: ['    tech: [typescript, express]'],
+    added: ['    tech: [typescript]'],
+  },
+  {
+    fixture: 'basic.yaml',
+    edit: { op: 'remove', path: ['name'] },
+    removed: ['name: Shop'],
+    added: [],
+  },
+  {
+    fixture: 'comments.yaml',
+    edit: { op: 'remove', path: ['nodes', 'api', 'label'] },
+    removed: ['    label: API      # shown on the card'],
+    added: [],
+  },
+  {
+    fixture: 'flow-nodes.yaml',
+    edit: { op: 'remove', path: ['nodes', 'db', 'label'] },
+    removed: ['  db: { kind: database, label: Orders }'],
+    added: ['  db: { kind: database }'],
+  },
+  {
+    fixture: 'flow-nodes.yaml',
+    edit: { op: 'remove', path: ['nodes', 'api', 'uses', 0] },
+    removed: ['  api: { kind: service, label: API, uses: [{ to: db, protocol: sql }] }'],
+    added: ['  api: { kind: service, label: API, uses: [] }'],
+  },
+  {
+    fixture: 'compact-seq.yaml',
+    edit: { op: 'remove', path: ['nodes', 'web', 'uses', 0] },
+    removed: ['    - to: api', '      protocol: http'],
+    added: [],
+  },
+  {
+    fixture: 'block-seq.yaml',
+    edit: { op: 'remove', path: ['nodes', 'web', 'uses', 0, 'to'] },
+    removed: ['      - to: api', '        protocol: http'],
+    added: ['      - protocol: http'],
+  },
+  {
+    fixture: 'block-scalar.yaml',
+    edit: { op: 'remove', path: ['nodes', 'api', 'description'] },
+    removed: ['    description: >', '      Answers the web shop', '      and the mobile app.'],
+    added: [],
+  },
+  {
+    fixture: 'empty-sections.yaml',
+    edit: { op: 'remove', path: ['nodes', 'web', 'owner'] },
+    removed: ['    owner:'],
+    added: [],
+  },
+  {
+    fixture: 'four-space.yaml',
+    edit: { op: 'remove', path: ['nodes', 'api', 'endpoints', 'health'] },
+    removed: ['        endpoints:', '            health: { method: GET, path: /health }'],
+    added: ['        endpoints: {}'],
+  },
+  {
+    fixture: 'includes-part.yaml',
+    edit: { op: 'remove', path: ['tests', 'worker-up'] },
+    removed: ['tests:', '  worker-up: { type: health, target: worker }'],
+    added: ['tests: {}'],
+  },
+  {
+    fixture: 'document-markers.yaml',
+    edit: { op: 'remove', path: ['nodes', 'api'] },
+    removed: ['nodes:', '  api: { kind: service }'],
+    added: ['nodes: {}'],
+  },
+  {
+    fixture: 'no-final-newline.yaml',
+    edit: { op: 'remove', path: ['nodes', 'api', 'label'] },
+    removed: ['    label: API'],
+    added: [],
+  },
+  {
+    fixture: 'basic.yaml',
+    edit: { op: 'set', path: ['nodes', 'api', 'tech'], value: ['node', 'hono'] },
+    removed: ['    tech: [typescript, express]'],
+    added: ['    tech: [node, hono]'],
+  },
+  {
+    fixture: 'basic.yaml',
+    edit: {
+      op: 'set',
+      path: ['nodes', 'web', 'uses'],
+      value: [{ to: 'api', protocol: 'websocket' }],
+    },
+    removed: ['      - { to: api, protocol: http }'],
+    added: ['      - { to: api, protocol: websocket }'],
+  },
+  {
+    fixture: 'basic.yaml',
+    edit: { op: 'set', path: ['nodes', 'api', 'label'], value: { text: 'API' } },
+    removed: ['    label: API'],
+    added: ['    label: { text: API }'],
+  },
+  {
+    fixture: 'basic.yaml',
+    edit: { op: 'set', path: ['nodes', 'api', 'endpoints'], value: 'none' },
+    removed: [
+      '    endpoints:',
+      '      health: { method: GET, path: /health }',
+      '      users.get: { method: GET, path: "/users/{id}" }',
+    ],
+    added: ['    endpoints: none'],
+  },
+  {
+    fixture: 'numbers-bools.yaml',
+    edit: { op: 'set', path: ['nodes', 'api', 'limits'], value: { requests: 50 } },
+    removed: ['    limits: { requests: 20, window: 60s }'],
+    added: ['    limits: { requests: 50 }'],
+  },
+  {
+    fixture: 'compact-seq.yaml',
+    edit: { op: 'set', path: ['nodes', 'web', 'uses', 1], value: { to: 'cdn', protocol: 'https' } },
+    removed: ['      protocol: http'],
+    added: ['      protocol: https'],
+  },
+  {
+    fixture: 'flow-nodes.yaml',
+    edit: { op: 'set', path: ['nodes', 'api', 'uses', 0], value: { to: 'cache' } },
+    removed: ['  api: { kind: service, label: API, uses: [{ to: db, protocol: sql }] }'],
+    added: ['  api: { kind: service, label: API, uses: [{ to: cache }] }'],
+  },
+  {
+    fixture: 'block-scalar.yaml',
+    edit: { op: 'set', path: ['nodes', 'api', 'description'], value: 'Answers everyone.\n' },
+    removed: ['    description: >', '      Answers the web shop', '      and the mobile app.'],
+    added: ['    description: |', '      Answers everyone.'],
+  },
+  {
+    fixture: 'block-scalar.yaml',
+    edit: { op: 'set', path: ['description'], value: 'A small shop.\nIt sells more things.\n' },
+    removed: ['  It sells things.'],
+    added: ['  It sells more things.'],
+  },
+  {
+    fixture: 'block-scalar.yaml',
+    edit: { op: 'set', path: ['description'], value: '  Indented first.' },
+    removed: ['description: |', '  A small shop.', '  It sells things.'],
+    added: ['description: "  Indented first."'],
+  },
+];
+
+describe('removing and replacing', () => {
+  it.each(CHANGES)(
+    '$fixture: $edit.op $edit.path',
+    ({ fixture: name, edit, removed = [], added }) => {
+      const source = fixture(name);
+      expect(hunk(source, editYaml(source, edit))).toEqual({ removed, added });
+    },
+  );
+
+  it('keeps a missing final newline missing when the last line goes', () => {
+    const after = editYaml(fixture('no-final-newline.yaml'), {
+      op: 'remove',
+      path: ['nodes', 'api', 'label'],
+    });
+    expect(after.endsWith('    kind: service')).toBe(true);
+  });
+});
+
 describe('what the writer refuses', () => {
   it('will not edit through an alias', () => {
     const source = fixture('anchors.yaml');
@@ -489,14 +687,16 @@ describe('what the writer refuses', () => {
     );
   });
 
-  it('says what it cannot write yet, and leaves the text alone', () => {
-    const source = fixture('block-scalar.yaml');
+  it('says what it cannot write, rather than guess', () => {
+    expect(() => editYaml('only: 1\n', { op: 'remove', path: ['only'] })).toThrow(
+      'only: this kind of change cannot be written yet.',
+    );
+  });
+
+  it('will not remove an anchor that an alias still needs', () => {
     expect(() =>
-      editYaml(source, { op: 'set', path: ['nodes', 'api', 'description'], value: 'Short.' }),
-    ).toThrow('nodes.api.description: this kind of change cannot be written yet.');
-    expect(() =>
-      editYaml(source, { op: 'set', path: ['nodes', 'api', 'kind'], value: { a: 1 } }),
-    ).toThrow('nodes.api.kind: this kind of change cannot be written yet.');
+      editYaml(fixture('anchors.yaml'), { op: 'remove', path: ['nodes', 'api', 'budget'] }),
+    ).toThrow('nodes.api.budget: the change could not be written without changing something else.');
   });
 
   it('refuses text that is not one valid YAML document', () => {
