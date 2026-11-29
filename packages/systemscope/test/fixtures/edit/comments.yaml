@@ -1,0 +1,14 @@
+# The shop, as a map.
+version: 1 # always 1
+name: Shop
+
+# Every part of the system.
+nodes:
+  # The public API.
+  api:
+    kind: service   # a web service
+    label: API      # shown on the card
+    # endpoints come next
+    endpoints:
+      health: { method: GET, path: /health } # for the load balancer
+# the end

@@ -1,0 +1,7 @@
+version: 1
+name: Shop
+nodes:
+  api:
+    kind: service
+    endpoints:
+      orders.create: { method: POST, path: /v1/orders, summary: Create an order for the signed-in shopper, auth: shopper, touches: [db, queue, cache], evidence: "api/src/routes/orders.ts:120", confidence: confirmed }

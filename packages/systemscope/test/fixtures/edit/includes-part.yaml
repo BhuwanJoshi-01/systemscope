@@ -1,0 +1,7 @@
+# A file included by the root manifest: only shared sections.
+nodes:
+  worker:
+    kind: worker
+    label: Order worker
+tests:
+  worker-up: { type: health, target: worker }

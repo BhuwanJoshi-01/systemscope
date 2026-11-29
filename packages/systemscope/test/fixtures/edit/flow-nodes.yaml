@@ -1,0 +1,5 @@
+version: 1
+name: Shop
+nodes:
+  api: { kind: service, label: API, uses: [{ to: db, protocol: sql }] }
+  db: { kind: database, label: Orders }

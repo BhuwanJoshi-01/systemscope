@@ -1,0 +1,8 @@
+version: 1
+name: Shop
+nodes:
+    api:
+        kind: service
+        label: API
+        endpoints:
+            health: { method: GET, path: /health }

@@ -1,0 +1,6 @@
+version: 1
+name: Café
+nodes:
+  api:
+    kind: service
+    label: Café ☕

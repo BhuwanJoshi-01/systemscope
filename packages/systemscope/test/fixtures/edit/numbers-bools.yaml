@@ -1,0 +1,10 @@
+version: 1
+name: Shop
+nodes:
+  api:
+    kind: service
+    limits: { requests: 20, window: 60s }
+environments:
+  local:
+    default: true
+    readOnly: false
