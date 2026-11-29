@@ -24,6 +24,9 @@ What changed in each SystemScope release. Versions follow [semantic versioning](
   local environment gets its addresses from the ports Compose publishes. Other services Compose
   runs are named in a comment.
 - `check` finds services Compose runs that the map has no node for, and offers the node to add.
+- `scan` reads Kubernetes manifests: the workloads they run, their images and the tech they are,
+  the Services that reach them, the hosts and paths Ingresses route to them, and the other
+  Services their environment names. Values in an environment are never kept.
 - MongoDB is checked by saying `hello`, not only by opening a connection: the result says what part
   the server plays, such as the primary of a replica set, and its version. It needs no package.
 - The map's comparison with the code scans in a thread of its own, and stops after 2 minutes:
