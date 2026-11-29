@@ -3,6 +3,7 @@ import { realpath } from 'node:fs/promises';
 import { dirname } from 'node:path';
 import {
   environmentPolicy,
+  type Manifest,
   type Reach,
   type RunRecord,
   type RunSummary,
@@ -113,16 +114,24 @@ export class CallService {
     return loaded as LoadedManifest & Required<Pick<LoadedManifest, 'manifest' | 'graph'>>;
   }
 
+  /** What the manifest that loaded last reaches, with its project folder as it really is. */
+  async #reach(loaded: LoadedManifest & { manifest: Manifest }): Promise<Reach> {
+    return reachOf(
+      loaded.manifest,
+      await realpath(loaded.projectRoot).catch(() => loaded.projectRoot),
+    );
+  }
+
   async trustStatus(): Promise<TrustPayload> {
     const loaded = this.#loaded();
-    const reach = reachOf(loaded.manifest);
+    const reach = await this.#reach(loaded);
     return { trusted: await this.#o.trust.isTrusted(loaded.path, reach), reach };
   }
 
   /** Trusts the workspace with everything it reaches now. */
   async trust(): Promise<TrustPayload> {
     const loaded = this.#loaded();
-    const reach = reachOf(loaded.manifest);
+    const reach = await this.#reach(loaded);
     await this.#o.trust.trust(loaded.path, reach);
     return this.#changed({ trusted: true, reach });
   }
@@ -130,7 +139,7 @@ export class CallService {
   async revoke(): Promise<TrustPayload> {
     const loaded = this.#loaded();
     await this.#o.trust.revoke(loaded.path);
-    return this.#changed({ trusted: false, reach: reachOf(loaded.manifest) });
+    return this.#changed({ trusted: false, reach: await this.#reach(loaded) });
   }
 
   #changed(payload: TrustPayload): TrustPayload {
@@ -256,7 +265,7 @@ export class CallService {
   async #engine() {
     await this.#ensureDataDir();
     const loaded = this.#loaded();
-    const trusted = await this.#o.trust.isTrusted(loaded.path, reachOf(loaded.manifest));
+    const trusted = await this.#o.trust.isTrusted(loaded.path, await this.#reach(loaded));
     this.redactor.setExtraKeys(loaded.manifest.redact?.keys ?? []);
     const files = {
       manifestDir: dirname(loaded.path),

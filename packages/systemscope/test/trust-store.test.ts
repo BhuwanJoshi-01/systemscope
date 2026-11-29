@@ -28,6 +28,7 @@ beforeAll(async () => {
 afterAll(() => rm(base, { recursive: true, force: true }));
 
 const reach = (overrides: Partial<Reach> = {}): Reach => ({
+  projectRoot: '/work/project',
   hosts: ['127.0.0.1:4401'],
   hiddenAddresses: [],
   files: ['.env.local'],
@@ -113,5 +114,17 @@ describe('TrustStore', () => {
     // Trusting again replaces the damaged file.
     await trust.trust(manifest, reach());
     expect(await trust.isTrusted(manifest, reach())).toBe(true);
+  });
+});
+
+describe('a project folder that moves', () => {
+  it('asks again, and what was agreed before does not carry over', async () => {
+    const store = new TrustStore(join(base, 'moved.json'));
+    await store.trust(manifest, reach({ files: ['.npmrc'] }));
+    const moved = reach({ projectRoot: '/work', files: ['.npmrc'] });
+    expect(await store.isTrusted(manifest, moved)).toBe(false);
+    const entry = await store.trust(manifest, reach({ projectRoot: '/work', files: ['.env'] }));
+    expect(entry.reach.projectRoot).toBe('/work');
+    expect(entry.reach.files).toEqual(['.env']);
   });
 });

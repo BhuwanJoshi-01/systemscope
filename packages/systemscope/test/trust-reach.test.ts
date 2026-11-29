@@ -54,7 +54,8 @@ const manifest = Manifest.parse({
 
 describe('reachOf', () => {
   it('lists every host, hidden address, file and variable', () => {
-    expect(reachOf(manifest)).toEqual({
+    expect(reachOf(manifest, '/work/shop')).toEqual({
+      projectRoot: '/work/shop',
       hosts: ['127.0.0.1:4401', 'api.payments.example', 'auth.example.com', 'cdn.example.com'],
       hiddenAddresses: [
         'api (staging): https://${vars.region}.api.example.com',
@@ -66,7 +67,7 @@ describe('reachOf', () => {
   });
 
   it('describes the demo shop', () => {
-    const reach = reachOf(demo);
+    const reach = reachOf(demo, '/work/demo');
     expect(reach.hosts).toContain('127.0.0.1:4401');
     expect(reach.hosts).toContain('api.staging.demo-shop.example');
     expect(reach.envVars).toEqual(['DEMO_ADMIN_TOKEN', 'DEMO_PASSWORD']);
@@ -84,10 +85,18 @@ describe('hostOf', () => {
 
 describe('reachCovers', () => {
   it('needs every host, address, file and variable of the narrower reach', () => {
-    const base = reachOf(manifest);
+    const base = reachOf(manifest, '/work/shop');
     expect(reachCovers(base, base)).toBe(true);
     expect(reachCovers(base, { ...base, hosts: base.hosts.slice(1) })).toBe(true);
     expect(reachCovers(base, { ...base, hosts: [...base.hosts, 'evil.example'] })).toBe(false);
     expect(reachCovers(base, { ...base, files: ['~/.ssh/id_ed25519'] })).toBe(false);
+  });
+
+  it('needs the same project folder: the same names there are other files', () => {
+    const base = reachOf(manifest, '/work/shop');
+    expect(reachCovers(base, { ...base, projectRoot: '/work' })).toBe(false);
+    // Trust saved before the folder was part of it covers nothing, so it asks again.
+    const { projectRoot: _old, ...saved } = base;
+    expect(reachCovers(saved as typeof base, base)).toBe(false);
   });
 });
