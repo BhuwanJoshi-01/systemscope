@@ -97,3 +97,33 @@ test('when someone else changed the same thing, keeps mine or uses theirs', asyn
     'No changes yet',
   );
 });
+
+test('saves a Console call as a test, and shows it in the diff first', async ({
+  page,
+  baseURL,
+}) => {
+  // Calls need a trusted workspace; trusting again is harmless.
+  await page.request.post('/api/trust', {
+    headers: { origin: baseURL ?? '', 'content-type': 'application/json' },
+    data: {},
+  });
+  await page.goto('/console?endpoint=api.products.list');
+  await page.getByRole('button', { name: 'Send' }).click();
+  const answer = page.getByRole('region', { name: 'Answer' });
+  await expect(answer).toContainText('200');
+  await answer.getByRole('button', { name: 'Save as test' }).click();
+  await answer.getByRole('button', { name: /Latency test/ }).click();
+  await expect(answer.getByRole('status').filter({ hasText: 'Added' })).toContainText(
+    'tests.api-products-list-latency',
+  );
+
+  // The Console fills in the endpoint's example query; the test keeps what was sent.
+  const line =
+    '  api-products-list-latency: { type: latency, target: api.products.list, env: [local], query: { page: "1" } }';
+  await page.keyboard.press('Control+s');
+  const dialog = page.getByRole('dialog', { name: 'Save changes' });
+  await expect(dialog).toContainText(line.trim());
+  await dialog.getByRole('button', { name: 'Save', exact: true }).click();
+  await expect(dialog).toBeHidden();
+  expect(readFileSync(manifestPath, 'utf8')).toContain(`${line}\n`);
+});
