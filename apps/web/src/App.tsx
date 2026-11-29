@@ -132,7 +132,7 @@ export function App() {
       {data && !data.manifest ? (
         <BrokenManifest workspace={data} />
       ) : page === 'map' && graph ? (
-        <MapView graph={graph} issues={data?.manifest?.issues} />
+        <MapView graph={graph} issues={data?.manifest?.issues} flows={data?.manifest?.flows} />
       ) : page === 'endpoints' && graph ? (
         <EndpointsPage graph={graph} />
       ) : page === 'console' && graph && data?.manifest ? (

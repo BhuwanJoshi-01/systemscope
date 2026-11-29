@@ -5,7 +5,10 @@ import type { NodeIssues } from './NodeCard.tsx';
 
 export type SystemNodeData = { node: GraphNode; issues?: NodeIssues };
 export type GroupNodeData = { group: GraphGroup };
-export type FlowEdgeData = { edge: GraphEdge };
+export type FlowEdgeData = {
+  edge: GraphEdge /** Steps of the flow shown on the map along it. */;
+  steps?: number[];
+};
 
 export type SystemFlowNode = Node<SystemNodeData, 'system'>;
 export type GroupFlowNode = Node<GroupNodeData, 'frame'>;
