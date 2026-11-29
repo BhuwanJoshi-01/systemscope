@@ -43,6 +43,7 @@ pnpm ss trust ../my-project           # review what it may reach, then let it ma
 pnpm ss test -m ../my-project         # run its tests: exit 0 when all pass, 1 when one fails
 pnpm ss export k6 -m ../my-project    # its load tests as a k6 script, for bigger loads
 pnpm ss export mermaid -m ../my-project --markdown   # the map as a Mermaid chart, for a README
+pnpm ss export static -m ../my-project --out site    # the whole map as a website, for any web host
 pnpm ss scan ../my-project            # what the code is made of: languages, tech, routes
 pnpm ss check ../my-project           # does the map still match the code? safe in CI
 pnpm ss skill install                 # give your AI agent the skill that maps a repository
@@ -55,7 +56,7 @@ In the map, press **Run smoke tests** and watch each part turn green with its sp
 
 ![A checkout flow run: seven steps with their timings, and under each call what the services did for it, from the API's database insert to the worker charging the card after the queue](docs/images/flow.png)
 
-Reference: [manifest](docs/manifest.md) · [testing](docs/testing.md) · [live mode](docs/live-mode.md) · [drift and CI](docs/drift-and-ci.md) · [diagnostic codes](docs/diagnostics.md) · [security model](docs/security.md) · [demo manifest](examples/demo-shop/systemscope.yaml)
+Reference: [manifest](docs/manifest.md) · [testing](docs/testing.md) · [live mode](docs/live-mode.md) · [drift and CI](docs/drift-and-ci.md) · [sharing the map](docs/sharing.md) · [diagnostic codes](docs/diagnostics.md) · [security model](docs/security.md) · [demo manifest](examples/demo-shop/systemscope.yaml)
 
 ## How it works
 

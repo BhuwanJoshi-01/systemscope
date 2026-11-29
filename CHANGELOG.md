@@ -4,6 +4,10 @@ What changed in each SystemScope release. Versions follow [semantic versioning](
 
 ## Unreleased
 
+- `systemscope export static` writes the whole map as a folder any web host can serve, such as
+  GitHub Pages: read-only, it calls nothing. Environment addresses and issues stay out unless
+  asked for. See [sharing the map](docs/sharing.md).
+- The Tests page no longer asks for stored runs when no runner is behind the page.
 - The map's comparison with the code scans in a thread of its own, and stops after 2 minutes:
   the runner keeps answering however slow a scan is.
 
