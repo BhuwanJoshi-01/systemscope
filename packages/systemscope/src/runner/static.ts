@@ -55,6 +55,15 @@ export function safeJoin(root: string, urlPath: string): string | undefined {
   return full === base || full.startsWith(base + sep) ? full : undefined;
 }
 
+/**
+ * The UI is built with addresses relative to its own folder, so a static export works wherever
+ * it is hosted. The runner serves the same page at every page address, such as `/a/b`, where
+ * `./assets/` would point at `/a/assets/`: so the pages it serves get absolute addresses.
+ */
+export function withAbsoluteAddresses(html: string): string {
+  return html.replace(/(\s(?:src|href)=")\.\//g, '$1/');
+}
+
 /** Serves the UI: real files, else index.html for client-side routes. */
 export function staticHandler(root: string | undefined) {
   return async (c: Context) => {
@@ -79,6 +88,9 @@ export function staticHandler(root: string | undefined) {
     }
     const type = TYPES[extname(file).toLowerCase()] ?? 'application/octet-stream';
     const immutable = url.pathname.startsWith('/assets/');
+    if (type.startsWith('text/html')) {
+      body = Buffer.from(withAbsoluteAddresses(body.toString('utf8')));
+    }
     return c.body(new Uint8Array(body), 200, {
       'Content-Type': type,
       'Cache-Control': immutable ? 'public, max-age=31536000, immutable' : 'no-cache',
