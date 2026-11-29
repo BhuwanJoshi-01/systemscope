@@ -36,6 +36,12 @@ A part is compared only when the scanner can read it: it needs a `code:` folder,
 | stale evidence | | a warning |
 | a part that cannot be checked | | a note |
 
+### Prefixes the scan cannot read
+
+Some prefixes are only known when the program runs: `app.use(process.env.API_PREFIX, router)`, `include_router(router, prefix=os.environ["PREFIX"])`. The scan still finds the routes below them, marks them inferred, and records where the prefix is set. `check` then reads that prefix from the map: of the endpoints the rest of the code does not explain, it takes the prefix that fits the most of those routes. A map that writes `/api/v1/users` passes, and a route missing from the map is suggested with `/api/v1` in front.
+
+When the map gives no such prefix, an endpoint missing from the code is only a warning, and the message says why: it may be one of the routes under that prefix.
+
 `check` exits with **0** when nothing fails, **1** for drift (warnings too with `--strict`), and **2** when the manifest itself has errors.
 
 ## Adopting it in an existing repository
