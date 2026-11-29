@@ -1,24 +1,25 @@
-import {
-  defaultBudget,
-  formatMs,
-  type Graph,
-  type Manifest,
-  resolveEndpointRef,
-  toMs,
-} from '@systemscope/spec';
+import { formatMs, type Graph, type Manifest, resolveEndpointRef, toMs } from '@systemscope/spec';
 import { Download, Play, Square } from 'lucide-react';
 import { useState } from 'react';
 import { cancelLoad, fetchK6, saveText } from '../api/load.ts';
 import { useRun, useRuns } from '../api/runs.ts';
 import { EmptyState } from '../pages/EmptyState.tsx';
-import { useRoute } from '../router.ts';
+import { hrefFor, useRoute } from '../router.ts';
 import { STATUS_COLOR } from '../runs/RunsPanel.tsx';
 import { useEnvironment } from '../state/environment.ts';
 import { useRunner } from '../state/source.ts';
 import { useTests } from '../state/tests.ts';
 import { MethodBadge } from '../ui/parts.tsx';
 import { timeAgo } from '../ui/time.ts';
-import { judgedLine, type LoadTest, loadAllowance, profileLine, profileShort } from './describe.ts';
+import {
+  flowSteps,
+  judgedLine,
+  type LoadTest,
+  loadAllowance,
+  loadBudget,
+  profileLine,
+  profileShort,
+} from './describe.ts';
 import { LoadChart } from './LoadChart.tsx';
 import { LoadNumbers } from './LoadNumbers.tsx';
 import { useLoadProgress } from './progress.ts';
@@ -67,14 +68,10 @@ export function LoadPage({ graph, manifest }: { graph: Graph; manifest: Manifest
   }
 
   const entry = test.target ? resolveEndpointRef(graph, test.target) : undefined;
-  const node = entry ? graph.nodes.get(entry.node) : undefined;
-  const strict = test.thresholds !== undefined;
-  const budget =
-    test.thresholds ??
-    entry?.endpoint.budget ??
-    (node ? defaultBudget(node.kind, node.node.budget) : undefined);
+  const flow = test.flow !== undefined ? manifest.flows?.[test.flow] : undefined;
+  const { budget, strict, of } = loadBudget(test, manifest, graph);
   const environment = env ? manifest.environments?.[env] : undefined;
-  const allowance = env ? loadAllowance(test, env, environment) : undefined;
+  const allowance = env ? loadAllowance(test, env, environment, manifest) : undefined;
   const shownId = runId ?? latest?.id;
   const result = !runId && stored.data?.id === shownId ? stored.data : undefined;
   const load = result?.steps[0]?.load;
@@ -137,14 +134,34 @@ export function LoadPage({ graph, manifest }: { graph: Graph; manifest: Manifest
         <header className="flex flex-wrap items-start gap-3">
           <div className="min-w-0 flex-1">
             <h1 className="m-0 text-[18px] font-semibold">{test.label ?? selected}</h1>
-            <p className="m-0 mt-1 flex min-w-0 items-baseline gap-2">
-              {entry?.endpoint.method ? <MethodBadge method={entry.endpoint.method} /> : null}
-              <span className="truncate font-mono text-[12px] text-text">
-                {entry?.endpoint.path ?? test.target ?? 'A whole flow'}
-              </span>
-            </p>
+            {test.flow !== undefined ? (
+              <p className="m-0 mt-1 text-text-2">
+                Flow:{' '}
+                <a
+                  href={hrefFor(`/map?flow=${encodeURIComponent(test.flow)}`)}
+                  onClick={(event) => {
+                    if (event.metaKey || event.ctrlKey || event.shiftKey || event.button !== 0)
+                      return;
+                    event.preventDefault();
+                    navigate(`/map?flow=${encodeURIComponent(test.flow ?? '')}`);
+                  }}
+                  className="text-accent"
+                >
+                  {flow?.label ?? test.flow}
+                </a>
+                <br />
+                Each run: {flowSteps(flow, graph)}.
+              </p>
+            ) : (
+              <p className="m-0 mt-1 flex min-w-0 items-baseline gap-2">
+                {entry?.endpoint.method ? <MethodBadge method={entry.endpoint.method} /> : null}
+                <span className="truncate font-mono text-[12px] text-text">
+                  {entry?.endpoint.path ?? test.target}
+                </span>
+              </p>
+            )}
             <p className="m-0 mt-2 text-text-2">{profileLine(test)}.</p>
-            <p className="m-0 text-text-2">{judgedLine(budget, strict)}</p>
+            <p className="m-0 text-text-2">{judgedLine(budget, strict, of)}</p>
             {allowance && !allowance.allowed ? (
               <p className="m-0 mt-1 text-warn">{allowance.reason}</p>
             ) : allowance?.caps ? (
@@ -225,6 +242,7 @@ export function LoadPage({ graph, manifest }: { graph: Graph; manifest: Manifest
           {...(test.profile.rps !== undefined ? { target: test.profile.rps } : {})}
           {...(p95 !== undefined ? { limit: { ms: p95, word: strict ? 'limit' : 'budget' } } : {})}
           waiting={busy && seconds.length === 0}
+          unit={test.flow !== undefined ? 'run' : 'call'}
         />
         {load && !busy ? (
           <div className="mt-5">

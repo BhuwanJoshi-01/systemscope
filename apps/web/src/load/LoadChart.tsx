@@ -240,6 +240,8 @@ export interface LoadChartProps {
   limit?: { ms: number; word: 'limit' | 'budget' };
   /** A run has started and its first second is not in yet. */
   waiting?: boolean;
+  /** What each count is: a call, or for a load of a flow, a whole run of it. */
+  unit?: 'call' | 'run';
 }
 
 /** About how wide the tooltip is, to keep it beside the crosshair and inside the chart. */
@@ -250,7 +252,14 @@ const TIP_WIDTH = 150;
  * took against the limit. One crosshair runs through both charts; arrow keys move it too. The same
  * numbers are in a table below, for anyone who cannot or would rather not read a chart.
  */
-export function LoadChart({ seconds, plannedSeconds, target, limit, waiting }: LoadChartProps) {
+export function LoadChart({
+  seconds,
+  plannedSeconds,
+  target,
+  limit,
+  waiting,
+  unit = 'call',
+}: LoadChartProps) {
   const { ref, width } = useWidth();
   const [hover, setHover] = useState<number>();
   const slots = bySecond(seconds);
@@ -316,7 +325,7 @@ export function LoadChart({ seconds, plannedSeconds, target, limit, waiting }: L
         {width > 0 ? (
           <>
             <Frame
-              title="Calls a second"
+              title={unit === 'run' ? 'Runs a second' : 'Calls a second'}
               series={[
                 { name: 'Sent', color: 'var(--accent)', values: sent, format: count },
                 { name: 'Failed', color: 'var(--err)', values: failed, format: count },
@@ -335,7 +344,7 @@ export function LoadChart({ seconds, plannedSeconds, target, limit, waiting }: L
               onHover={setHover}
             />
             <Frame
-              title="Time per call"
+              title={unit === 'run' ? 'Time per run' : 'Time per call'}
               series={[
                 { name: 'p95', color: 'var(--accent)', values: p95, format: formatMs },
                 { name: 'p50', color: 'var(--text-3)', values: p50, format: formatMs },
