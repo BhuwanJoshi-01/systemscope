@@ -1,4 +1,4 @@
-import { type Graph, type Issue, severityRank } from '@systemscope/spec';
+import { type Graph, type Issue, type MapPositions, severityRank } from '@systemscope/spec';
 import {
   Background,
   BackgroundVariant,
@@ -11,8 +11,9 @@ import {
   useReactFlow,
   type Viewport,
 } from '@xyflow/react';
-import { Plus } from 'lucide-react';
-import { memo, useCallback, useEffect, useMemo, useRef } from 'react';
+import { LayoutGrid, Plus } from 'lucide-react';
+import { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useSavedLayout, useSaveLayout } from '../api/layout.ts';
 import { useDemo } from '../demo/demo.ts';
 import { addPart, connect, deleteArrow, deletePart } from '../edit/map-edits.ts';
 import { useEdit } from '../edit/store.ts';
@@ -22,6 +23,7 @@ import { DriftTray } from './DriftTray.tsx';
 import { LARGE_MAP } from './layout.ts';
 import { NodeCard, type NodeIssues, useChipZoom } from './NodeCard.tsx';
 import { ProtocolEdge } from './ProtocolEdge.tsx';
+import { applyPositions } from './positions.ts';
 import { type GroupFlowNode, type MapFlowEdge, type MapFlowNode, toFlow } from './toFlow.ts';
 import { useLayout } from './useLayout.ts';
 
@@ -147,16 +149,21 @@ function MapCanvas({ graph, issues }: { graph: Graph; issues?: Record<string, Is
     else return;
     select(null);
   }, [graph, push, select, selected]);
-  // The tray needs a runner to scan the code: not in the demo.
-  const live = useDemo((s) => s.reason) === null;
+  // The tray needs a runner to scan the code: not in the demo (see `live` above).
   const theme = useTheme((s) => s.theme);
   const large = graph.nodes.size > LARGE_MAP;
   const { fitView } = useReactFlow();
   const clickedOnMap = useRef(false);
   const pinned = useMemo(() => issuesByNode(issues), [issues]);
+  // Parts people placed by hand, saved next to the manifest, and the ones moving right now.
+  const live = useDemo((s) => s.reason) === null;
+  const saved = useSavedLayout(live);
+  const saveLayout = useSaveLayout();
+  const [moving, setMoving] = useState<MapPositions>({});
+  const placed = useMemo(() => ({ ...(saved.data?.nodes ?? {}), ...moving }), [saved.data, moving]);
   const flow = useMemo(
-    () => (layout ? toFlow(graph, layout, pinned) : undefined),
-    [graph, layout, pinned],
+    () => (layout ? toFlow(graph, applyPositions(layout, placed, graph), pinned) : undefined),
+    [graph, layout, pinned, placed],
   );
   const shown = useMemo(
     () => (flow ? applySelection(flow.nodes, flow.edges, selected) : undefined),
@@ -224,6 +231,23 @@ function MapCanvas({ graph, issues }: { graph: Graph; issues?: Record<string, Is
       minZoom={large ? 0.05 : 0.2}
       maxZoom={2}
       nodesConnectable={editing}
+      nodesDraggable={editing}
+      onNodesChange={(changes) => {
+        const moved: MapPositions = {};
+        for (const change of changes) {
+          if (change.type === 'position' && change.position && !change.id.startsWith('g:')) {
+            moved[change.id] = change.position;
+          }
+        }
+        if (Object.keys(moved).length > 0) setMoving((now) => ({ ...now, ...moved }));
+      }}
+      onNodeDragStop={(_event, node, nodes) => {
+        const next: MapPositions = { ...placed };
+        for (const each of nodes.length > 0 ? nodes : [node]) {
+          if (!each.id.startsWith('g:')) next[each.id] = each.position;
+        }
+        void saveLayout(next).then(() => setMoving({}));
+      }}
       onConnect={(connection) => {
         // Frames are drawn as nodes too: arrows only join parts.
         if (connection.source.startsWith('g:') || connection.target.startsWith('g:')) return;
@@ -262,9 +286,20 @@ function MapCanvas({ graph, issues }: { graph: Graph; issues?: Record<string, Is
               Add part
             </button>
             <span>
-              Drag from a part's right edge to another to draw an arrow. Delete removes what is
-              selected.
+              Drag a part to move it. Drag from its right edge to another part to draw an arrow.
+              Delete removes what is selected.
             </span>
+            {Object.keys(saved.data?.nodes ?? {}).length > 0 ? (
+              <button
+                type="button"
+                title="Lay the map out again, forgetting where parts were placed"
+                onClick={() => void saveLayout({})}
+                className="flex shrink-0 items-center gap-1 rounded-md border border-line px-2 py-1 text-text-2 hover:border-line-strong hover:text-text"
+              >
+                <LayoutGrid size={13} aria-hidden />
+                Tidy up
+              </button>
+            ) : null}
           </div>
         </Panel>
       ) : null}

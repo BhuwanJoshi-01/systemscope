@@ -1,4 +1,5 @@
-import { readFileSync, writeFileSync } from 'node:fs';
+import { existsSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { dirname, join } from 'node:path';
 import { expect, type Page, test } from '@playwright/test';
 import { E2E_TOKEN } from '../playwright.config.ts';
 
@@ -27,6 +28,7 @@ test.beforeEach(async ({ page }) => {
 
 test.afterEach(async ({ page }) => {
   writeFileSync(manifestPath, original);
+  rmSync(join(dirname(manifestPath), 'systemscope.layout.json'), { force: true });
   await expect.poll(() => label(page)).toBe('Shop API');
 });
 
@@ -126,4 +128,30 @@ test('saves a Console call as a test, and shows it in the diff first', async ({
   await dialog.getByRole('button', { name: 'Save', exact: true }).click();
   await expect(dialog).toBeHidden();
   expect(readFileSync(manifestPath, 'utf8')).toContain(`${line}\n`);
+});
+
+test('moves a part, keeps it there after a reload, and tidies up again', async ({ page }) => {
+  const card = page.locator('.react-flow__node[data-id="api"]');
+  const before = await card.boundingBox();
+  if (!before) throw new Error('The API card is not on screen.');
+  await page.keyboard.press('e');
+  await page.mouse.move(before.x + 60, before.y + 20);
+  await page.mouse.down();
+  await page.mouse.move(before.x + 60, before.y + 80, { steps: 8 });
+  await page.mouse.up();
+  const layout = join(dirname(manifestPath), 'systemscope.layout.json');
+  await expect.poll(() => existsSync(layout)).toBe(true);
+  const saved = JSON.parse(readFileSync(layout, 'utf8'));
+  expect(Object.keys(saved.nodes)).toEqual(['api']);
+
+  await page.reload();
+  const moved = await card.boundingBox();
+  expect(Math.round((moved?.y ?? 0) - before.y)).toBeGreaterThan(30);
+
+  await page.keyboard.press('e');
+  await page.getByRole('button', { name: 'Tidy up' }).click();
+  await expect.poll(() => JSON.parse(readFileSync(layout, 'utf8')).nodes).toEqual({});
+  await page.reload();
+  const back = await card.boundingBox();
+  expect(Math.abs((back?.y ?? 0) - before.y)).toBeLessThan(2);
 });
