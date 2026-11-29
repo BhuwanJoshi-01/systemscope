@@ -38,6 +38,18 @@ describe('where load tests may run', () => {
     });
   });
 
+  it('counts an environment called local as local only when its hosts are', () => {
+    // The manifest says what kind it is: a public host makes it a shared one for loads.
+    expect(loadPermission(env({ kind: 'local' }), 'local', false)).toMatchObject({
+      allowed: false,
+    });
+    expect(loadPermission(env({ kind: 'local', allowLoad: true }), 'local', false)).toMatchObject({
+      allowed: true,
+      caps: SHARED_LOAD_CAPS,
+      confirm: true,
+    });
+  });
+
   it('elsewhere gently and after asking, and only on private hosts unless allowed', () => {
     expect(loadPermission(env({ kind: 'staging' }), 'test', true)).toEqual({
       allowed: true,
