@@ -1,9 +1,13 @@
 import { writeFile } from 'node:fs/promises';
-import { relative, resolve } from 'node:path';
-import { hasErrors, mermaidFlowchart } from '@systemscope/spec';
+import { basename, dirname, relative, resolve } from 'node:path';
+import { hasErrors, mermaidFlowchart, snapshotOf } from '@systemscope/spec';
 import { ExitCode } from '../exit-codes.ts';
 import { exportK6 } from '../export/k6.ts';
+import { ExportFolderError, writeStaticExport } from '../export/static.ts';
+import { NotOwnError } from '../files/own.ts';
+import { layoutFileOf, readLayout } from '../layout/file.ts';
 import { loadManifest } from '../manifest/load.ts';
+import { resolveUiDir } from '../runner/static.ts';
 import { formatText, type Output, paint } from './output.ts';
 import { pickEnvironment } from './test.ts';
 
@@ -112,5 +116,84 @@ export async function exportMermaidCommand(
   await writeFile(path, text);
   const parts = loaded.graph.nodes.size === 1 ? '1 part' : `${loaded.graph.nodes.size} parts`;
   out.write(`${paint(out, 'green', '✔')} Wrote ${relative(cwd, path) || path}: ${parts}.\n`);
+  return ExitCode.Ok;
+}
+
+export interface ExportStaticOptions {
+  manifest?: string;
+  out: string;
+  /** Keep each environment's URLs and hosts. */
+  withAddresses?: boolean;
+  /** Keep the known issues. */
+  withIssues?: boolean;
+  cwd?: string;
+  /** The built web UI to copy; found next to the CLI by default. */
+  uiDir?: string;
+}
+
+/** How big a number of bytes is, for people. */
+function size(bytes: number): string {
+  return bytes < 1024 * 1024
+    ? `${Math.max(1, Math.round(bytes / 1024))} kB`
+    : `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
+}
+
+/**
+ * `systemscope export static`: the map as a folder any web host can serve, such as GitHub Pages:
+ * read-only, with no runner behind it. Nothing is called and no secret is read. Environment
+ * addresses and issues stay out unless asked for.
+ */
+export async function exportStaticCommand(
+  options: ExportStaticOptions,
+  out: Output,
+): Promise<ExitCode> {
+  const cwd = options.cwd ?? process.cwd();
+  const loaded = await loadManifest(resolve(cwd, options.manifest ?? '.'));
+  if (!loaded.manifest || !loaded.graph || hasErrors(loaded.diagnostics)) {
+    out.write(formatText(loaded.diagnostics, out, cwd));
+    out.write('Fix the problems in the manifest before exporting.\n');
+    return ExitCode.Usage;
+  }
+  const ui = options.uiDir ?? resolveUiDir();
+  if (!ui) {
+    out.write(
+      'The SystemScope web UI is not built, so there is nothing to show the map with. From the repository, run pnpm build.\n',
+    );
+    return ExitCode.Internal;
+  }
+  const base = dirname(loaded.path);
+  const snapshot = snapshotOf(loaded.manifest, {
+    files: loaded.files.map((file) => relative(base, file) || basename(file)),
+    version: loaded.version,
+    layout: await readLayout(layoutFileOf(loaded.path)),
+    addresses: options.withAddresses === true,
+    issues: options.withIssues === true,
+  });
+  const folder = resolve(cwd, options.out);
+  let written: { files: number; bytes: number };
+  try {
+    written = await writeStaticExport(ui, folder, snapshot);
+  } catch (error) {
+    if (error instanceof ExportFolderError || error instanceof NotOwnError) {
+      out.write(`${error.message}\n`);
+      return ExitCode.Usage;
+    }
+    throw error;
+  }
+  const parts = loaded.graph.nodes.size === 1 ? '1 part' : `${loaded.graph.nodes.size} parts`;
+  // Inside the current folder, a short path; elsewhere, the whole one.
+  const near = relative(cwd, folder);
+  const shown = near === '' ? '.' : near.startsWith('..') ? folder : near;
+  out.write(
+    `${paint(out, 'green', '✔')} Wrote the ${loaded.manifest.name} map to ${shown}: ${parts}, ${written.files} files, ${size(written.bytes)}.\n`,
+  );
+  const left = [
+    ...(options.withAddresses ? [] : ['environment addresses (--with-addresses keeps them)']),
+    ...(options.withIssues ? [] : ['issues (--with-issues keeps them)']),
+  ];
+  if (left.length > 0) out.write(`  Left out: ${left.join(', ')}.\n`);
+  out.write(
+    '  Put the folder on any web host, such as GitHub Pages. Browsers do not run it from a file.\n',
+  );
   return ExitCode.Ok;
 }

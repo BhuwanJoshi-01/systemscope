@@ -3,6 +3,8 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { SNAPSHOT_ELEMENT_ID, type Snapshot, SnapshotSchema } from '@systemscope/spec';
 import { afterEach, describe, expect, it } from 'vitest';
+import { exportStaticCommand } from '../src/cli/export.ts';
+import { ExitCode } from '../src/exit-codes.ts';
 import { ExportFolderError, pageWithSnapshot, writeStaticExport } from '../src/export/static.ts';
 import { NotOwnError } from '../src/files/own.ts';
 
@@ -104,5 +106,78 @@ describe('writeStaticExport', () => {
     const link = join(await temp('links'), 'site');
     await symlink(await temp('target'), link);
     await expect(writeStaticExport(ui, link, snapshot())).rejects.toBeInstanceOf(NotOwnError);
+  });
+});
+
+describe('systemscope export static', () => {
+  const MANIFEST = [
+    'version: 1',
+    'name: Shop',
+    'project: { root: . }',
+    'nodes:',
+    '  api: { kind: service, endpoints: { list: { method: GET, path: /products } } }',
+    '  db: { kind: database }',
+    'environments:',
+    '  local: { kind: local, default: true, urls: { api: "http://127.0.0.1:4001" } }',
+    'issues:',
+    '  slow: { title: Slow list, severity: medium, nodes: [api] }',
+  ].join('\n');
+
+  async function exported(
+    options: { withAddresses?: boolean; withIssues?: boolean } = {},
+    manifest = MANIFEST,
+  ) {
+    const dir = await temp('project');
+    await writeFile(join(dir, 'systemscope.yaml'), manifest);
+    await writeFile(
+      join(dir, 'systemscope.layout.json'),
+      JSON.stringify({ version: 1, nodes: { api: { x: 10, y: 20 }, gone: { x: 0, y: 0 } } }),
+    );
+    let text = '';
+    const out = {
+      write: (t: string) => {
+        text += t;
+      },
+      color: false,
+    };
+    const code = await exportStaticCommand(
+      { cwd: dir, out: 'site', uiDir: await fakeUi(), ...options },
+      out,
+    );
+    const page = await readFile(join(dir, 'site', 'index.html'), 'utf8').catch(() => undefined);
+    return { code, text, dir, page };
+  }
+
+  it('writes the map, its layout, and nothing about this machine', async () => {
+    const { code, text, dir, page } = await exported();
+    expect(code).toBe(ExitCode.Ok);
+    expect(text).toContain('Wrote the Shop map to site: 2 parts, 3 files');
+    expect(text).toContain(
+      'Left out: environment addresses (--with-addresses keeps them), issues (--with-issues keeps them).',
+    );
+    const map = held(page ?? '');
+    expect(map.files).toEqual(['systemscope.yaml']);
+    expect(map.layout).toEqual({ api: { x: 10, y: 20 } });
+    expect(map.manifest.environments?.local).toEqual({ kind: 'local', default: true });
+    expect(map.manifest.issues).toBeUndefined();
+    expect(page).not.toContain(dir);
+    expect(page).not.toContain('127.0.0.1');
+  });
+
+  it('keeps addresses and issues when asked', async () => {
+    const { code, text, page } = await exported({ withAddresses: true, withIssues: true });
+    expect(code).toBe(ExitCode.Ok);
+    expect(text).not.toContain('Left out');
+    const map = held(page ?? '');
+    expect(map.manifest.environments?.local?.urls).toEqual({ api: 'http://127.0.0.1:4001' });
+    expect(map.manifest.issues?.slow?.title).toBe('Slow list');
+    expect(map.omitted).toEqual([]);
+  });
+
+  it('refuses a broken manifest, writing nothing', async () => {
+    const { code, text, page } = await exported({}, 'version: 1\nname: Shop\nnodes: {}\nflows: 3');
+    expect(code).toBe(ExitCode.Usage);
+    expect(text).toContain('Fix the problems in the manifest before exporting.');
+    expect(page).toBeUndefined();
   });
 });
