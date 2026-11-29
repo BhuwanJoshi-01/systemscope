@@ -35,6 +35,9 @@ function fontLicenses(): Plugin {
 
 export default defineConfig({
   plugins: [react(), tailwindcss(), fontLicenses()],
+  // Relative addresses, so the built UI works from any folder: a static export can be hosted at
+  // any path. The runner serves index.html with absolute ones, for pages deeper than one level.
+  base: './',
   build: {
     outDir: 'dist',
     // The UI is served by the local runner, never from a CDN.
