@@ -42,14 +42,19 @@ test('shows what the services did for each step, from their own spans', async ({
   await page.getByRole('button', { name: /^Run in local/ }).click();
   await expect(page.getByText(/^Last run passed in local/)).toBeVisible({ timeout: 20_000 });
   // The demo's services trace their work: the order step holds the API's spans and, after the
-  // queue, the worker's.
+  // queue, the worker's. Each is named as the map names its part.
   const order = page.getByRole('list', { name: 'What the services did for step 2' });
-  await expect(order).toContainText('shop-api POST /orders', { timeout: 15_000 });
-  await expect(order).toContainText('shop-api INSERT shop.orders');
-  await expect(order).toContainText('shop-worker order.created process', { timeout: 15_000 });
-  await expect(order).toContainText('shop-worker POST');
+  await expect(order).toContainText('Shop API POST /orders', { timeout: 15_000 });
+  await expect(order).toContainText('Shop API INSERT shop.orders');
+  await expect(order).toContainText('Order worker order.created process', { timeout: 15_000 });
+  await expect(order).toContainText('Order worker POST');
+  // The name the service reports is still there, on hover.
+  await expect(order.getByText('Shop API', { exact: true }).first()).toHaveAttribute(
+    'title',
+    'Sent as service.name shop-api',
+  );
   await expect(page.getByRole('list', { name: 'What the services did for step 1' })).toContainText(
-    'shop-api POST /cart/items',
+    'Shop API POST /cart/items',
   );
   await page.screenshot({ path: test.info().outputPath('flow-spans.png'), fullPage: true });
 });
