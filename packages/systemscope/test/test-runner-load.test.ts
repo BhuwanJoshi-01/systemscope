@@ -16,11 +16,12 @@ let dir = '';
 beforeAll(async () => {
   dir = await mkdtemp(join(tmpdir(), 'ss-load-'));
   server = createServer((req, res) => {
-    const answer = () => {
-      res.writeHead(200, { 'content-type': 'application/json' });
+    const answer = (status = 200) => {
+      res.writeHead(status, { 'content-type': 'application/json' });
       res.end('{"items":[]}');
     };
     if (req.url === '/slow') setTimeout(answer, 20);
+    else if (req.url === '/fail') answer(500);
     else answer();
   });
   await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));
@@ -43,6 +44,7 @@ function runner() {
         endpoints: {
           fast: { method: 'GET', path: '/fast' },
           slow: { method: 'GET', path: '/slow' },
+          broken: { method: 'GET', path: '/fail' },
           login: { method: 'GET', path: '/fast', limits: { requests: 20, window: '60s' } },
         },
       },
@@ -70,6 +72,12 @@ function runner() {
       hard: { type: 'load', target: 'api.fast', profile: { rps: 100, duration: '1s' } },
       limited: { type: 'load', target: 'api.login', profile: { rps: 10, duration: '500ms' } },
       long: { type: 'load', target: 'api.fast', profile: { rps: 20, duration: '10s' } },
+      failing: {
+        type: 'load',
+        target: 'api.broken',
+        profile: { rps: 20, duration: '500ms' },
+        thresholds: { errorRate: '50%' },
+      },
     },
   });
   const graph = buildGraph(manifest);
@@ -106,6 +114,7 @@ describe('load tests', () => {
       'hard',
       'limited',
       'long',
+      'failing',
     ]);
   });
 
@@ -141,6 +150,17 @@ describe('load tests', () => {
     expect(run.status).toBe('failed');
     expect(run.steps[0]?.error).toMatch(/^p95 was \d+(\.\d+)?ms; the limit is 1ms\./);
     expect(run.steps[0]?.load).toMatchObject({ strict: true, limits: { p95: 1 } });
+  });
+
+  it('counts each failed call once, so every call failing is 100% failed', async () => {
+    const run = await runner().tests.run('failing', { env: 'local' });
+    const load = run.steps[0]?.load;
+    expect(run.status).toBe('failed');
+    expect(load?.errors).toBeGreaterThan(0);
+    expect(load?.errors).toBe(load?.done);
+    expect(run.steps[0]?.error).toBe(
+      `${load?.errors} of ${load?.done} calls failed (100%); the limit is 50%.`,
+    );
   });
 
   it('runs nothing where it is not allowed, or harder than allowed, and says why', async () => {
