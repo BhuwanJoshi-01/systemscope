@@ -297,6 +297,24 @@
     background: var(--accent);
   }
 
+  /* A flow shown on the map: its arrows in the accent colour, numbered by step. */
+  .protocol-edge.protocol-edge--flow {
+    stroke: var(--accent);
+    stroke-width: 2.2;
+  }
+  .flow-badge {
+    position: absolute;
+    pointer-events: none;
+    border-radius: 9999px;
+    background: var(--accent);
+    color: var(--accent-text);
+    padding: 0 7px;
+    font-size: 11px;
+    font-weight: 600;
+    line-height: 18px;
+    font-variant-numeric: tabular-nums;
+  }
+
   /* Edges: solid for request/response, dashed for async messages, tinted for data access. */
   .protocol-edge {
     stroke: var(--line-strong);

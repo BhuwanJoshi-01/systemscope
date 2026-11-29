@@ -1,4 +1,10 @@
-import { type Graph, type Issue, type MapPositions, severityRank } from '@systemscope/spec';
+import {
+  type Graph,
+  type Issue,
+  type Manifest,
+  type MapPositions,
+  severityRank,
+} from '@systemscope/spec';
 import {
   Background,
   BackgroundVariant,
@@ -17,9 +23,11 @@ import { useSavedLayout, useSaveLayout } from '../api/layout.ts';
 import { useDemo } from '../demo/demo.ts';
 import { addPart, connect, deleteArrow, deletePart } from '../edit/map-edits.ts';
 import { useEdit } from '../edit/store.ts';
+import { useRoute } from '../router.ts';
 import { type Selection, useSelection } from '../state/selection.ts';
 import { useTheme } from '../state/theme.ts';
 import { DriftTray } from './DriftTray.tsx';
+import { flowView } from './flow-view.ts';
 import { LARGE_MAP } from './layout.ts';
 import { NodeCard, type NodeIssues, useChipZoom } from './NodeCard.tsx';
 import { ProtocolEdge } from './ProtocolEdge.tsx';
@@ -132,7 +140,15 @@ const FIT_ALL = { includeHiddenNodes: true, padding: 0.12 } as const;
 const reducedMotion = () =>
   window.matchMedia?.('(prefers-reduced-motion: reduce)').matches ?? false;
 
-function MapCanvas({ graph, issues }: { graph: Graph; issues?: Record<string, Issue> }) {
+function MapCanvas({
+  graph,
+  issues,
+  flows,
+}: {
+  graph: Graph;
+  issues?: Record<string, Issue>;
+  flows?: Manifest['flows'];
+}) {
   const layout = useLayout(graph);
   const selected = useSelection((s) => s.selected);
   const select = useSelection((s) => s.select);
@@ -165,10 +181,30 @@ function MapCanvas({ graph, issues }: { graph: Graph; issues?: Record<string, Is
     () => (layout ? toFlow(graph, applyPositions(layout, placed, graph), pinned) : undefined),
     [graph, layout, pinned, placed],
   );
-  const shown = useMemo(
-    () => (flow ? applySelection(flow.nodes, flow.edges, selected) : undefined),
-    [flow, selected],
-  );
+  // A flow shown from the Flows page: its parts and arrows stand out, numbered by step.
+  const search = useRoute((s) => s.search);
+  const navigate = useRoute((s) => s.navigate);
+  const flowId = search.get('flow') ?? undefined;
+  const journey = flowId ? flows?.[flowId] : undefined;
+  const view = useMemo(() => (journey ? flowView(graph, journey) : undefined), [graph, journey]);
+  const shown = useMemo(() => {
+    if (!flow) return undefined;
+    const selection = applySelection(flow.nodes, flow.edges, selected);
+    if (!view) return selection;
+    return {
+      nodes: selection.nodes.map((node) =>
+        node.type === 'system' && !view.nodes.has(node.id)
+          ? { ...node, style: { ...node.style, opacity: 0.4 } }
+          : node,
+      ),
+      edges: selection.edges.map((edge) => {
+        const steps = view.steps.get(edge.id);
+        return steps && edge.data
+          ? { ...edge, data: { ...edge.data, steps } }
+          : { ...edge, style: { ...edge.style, opacity: 0.25 } };
+      }),
+    };
+  }, [flow, selected, view]);
 
   // A selection made outside the map (inspector, tables, palette) brings the item into view.
   useEffect(() => {
@@ -272,6 +308,24 @@ function MapCanvas({ graph, issues }: { graph: Graph; issues?: Record<string, Is
     >
       <Background variant={BackgroundVariant.Dots} gap={22} size={1} color="var(--line-strong)" />
       <Controls showInteractive={false} position="bottom-left" fitViewOptions={FIT_ALL} />
+      {journey && flowId ? (
+        <Panel position="top-center" className="!mt-3">
+          <div
+            className="flex items-center gap-2 rounded-full border border-accent/60 bg-panel py-1 pl-3 pr-1 text-[12.5px] shadow-md"
+            data-testid="flow-on-map"
+          >
+            <span className="text-text">{journey.label ?? flowId}</span>
+            <span className="text-text-3">{journey.steps.length} steps</span>
+            <button
+              type="button"
+              onClick={() => navigate('/map')}
+              className="rounded-full px-2 py-0.5 text-text-2 hover:bg-raised hover:text-text"
+            >
+              Clear
+            </button>
+          </div>
+        </Panel>
+      ) : null}
       {editing ? (
         <Panel position="top-left" className="!m-3">
           <div className="flex max-w-[560px] items-center gap-2.5 rounded-lg border border-line bg-panel py-1.5 pl-1.5 pr-3 text-[12px] text-text-3 shadow-md">
@@ -320,7 +374,11 @@ function MapCanvas({ graph, issues }: { graph: Graph; issues?: Record<string, Is
 }
 
 /** The architecture map. */
-export function MapView(props: { graph: Graph; issues?: Record<string, Issue> }) {
+export function MapView(props: {
+  graph: Graph;
+  issues?: Record<string, Issue>;
+  flows?: Manifest['flows'];
+}) {
   return (
     <div className="h-full w-full bg-canvas" data-testid="map">
       <ReactFlowProvider>

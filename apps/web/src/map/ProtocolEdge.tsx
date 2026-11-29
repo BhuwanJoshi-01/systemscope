@@ -82,6 +82,7 @@ export const ProtocolEdge = memo(function ProtocolEdge(props: EdgeProps<MapFlowE
         ...bezierPoint(sourceX, sourceY, targetX, targetY, LABEL_AT),
       ];
   const style = edge ? edgeStyle(edge) : 'call';
+  const steps = data?.steps;
   return (
     <>
       <BaseEdge
@@ -89,10 +90,20 @@ export const ProtocolEdge = memo(function ProtocolEdge(props: EdgeProps<MapFlowE
         path={path}
         markerEnd={markerEnd}
         interactionWidth={14}
-        className={`protocol-edge protocol-edge--${style}`}
+        className={`protocol-edge protocol-edge--${style}${steps ? ' protocol-edge--flow' : ''}`}
         data-selected={selected ? 'true' : undefined}
       />
-      {edge && (zoomedIn || selected) && (
+      {steps ? (
+        <EdgeLabelRenderer>
+          <div
+            className="flow-badge nodrag nopan"
+            style={{ transform: `translate(-50%, -50%) translate(${labelX}px, ${labelY}px)` }}
+          >
+            {steps.join(' · ')}
+          </div>
+        </EdgeLabelRenderer>
+      ) : null}
+      {edge && !steps && (zoomedIn || selected) && (
         <EdgeLabelRenderer>
           <div
             className="edge-label nodrag nopan"

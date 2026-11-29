@@ -35,3 +35,20 @@ test('runs the checkout flow and shows each step in time', async ({ page }) => {
   await expect(steps.nth(6)).toHaveAttribute('data-replay', /waiting|running/);
   await page.screenshot({ path: test.info().outputPath('flows.png') });
 });
+
+test('shows a flow on the map, numbered by step, and clears it', async ({ page }) => {
+  await page.goto('/flows?flow=checkout');
+  await page.getByRole('button', { name: 'Show on map' }).click();
+  const panel = page.getByTestId('flow-on-map');
+  await expect(panel).toContainText('A customer places an order');
+  // The web shop calls the API in steps 1, 2 and 7; step 3 is the hop to the jobs queue.
+  await expect(page.locator('.flow-badge', { hasText: /^1 · 2 · 7$/ })).toHaveCount(1);
+  await expect(page.locator('.flow-badge', { hasText: /^3$/ })).toHaveCount(1);
+  // The admin app takes no part in checkout, so it fades.
+  await expect(page.locator('.react-flow__node[data-id="admin"]')).toHaveCSS('opacity', '0.4');
+  await expect(page.locator('.react-flow__node[data-id="api"]')).toHaveCSS('opacity', '1');
+  await page.screenshot({ path: test.info().outputPath('flow-on-map.png') });
+  await panel.getByRole('button', { name: 'Clear' }).click();
+  await expect(panel).toHaveCount(0);
+  await expect(page.locator('.flow-badge')).toHaveCount(0);
+});

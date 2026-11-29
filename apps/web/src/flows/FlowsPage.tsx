@@ -6,7 +6,7 @@ import {
   resolveEndpointRef,
   type StepRecord,
 } from '@systemscope/spec';
-import { Play } from 'lucide-react';
+import { Map as MapIcon, Play } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { useRun, useRuns } from '../api/runs.ts';
 import { useDemo } from '../demo/demo.ts';
@@ -166,6 +166,14 @@ export function FlowsPage({ graph, manifest }: { graph: Graph; manifest: Manifes
               <h1 className="m-0 text-[18px] font-semibold">{flow.label ?? selected}</h1>
               {flow.description ? <p className="m-0 mt-1 text-text-2">{flow.description}</p> : null}
             </div>
+            <button
+              type="button"
+              onClick={() => navigate(`/map?flow=${encodeURIComponent(selected)}`)}
+              className="flex h-8 items-center gap-1.5 rounded-md border border-line px-3 text-text-2 hover:border-line-strong hover:text-text"
+            >
+              <MapIcon size={13} aria-hidden />
+              Show on map
+            </button>
             <button
               type="button"
               disabled={!live || !env || running}
