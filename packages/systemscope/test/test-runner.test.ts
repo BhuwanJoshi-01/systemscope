@@ -211,7 +211,7 @@ function runner() {
         thresholds: { errorRate: '10%' },
       },
       'change-speed': { type: 'latency', target: 'api.create', samples: 5 },
-      heavy: { type: 'load', target: 'api.products', profile: { vus: 2, duration: '1s' } },
+      heavy: { type: 'load', flow: 'browse', profile: { vus: 2, duration: '1s' } },
       'echo-check': {
         type: 'smoke',
         calls: ['guarded.echo'],
@@ -487,7 +487,7 @@ describe('skipped tests', () => {
     });
     expect(await tests.run('heavy', { env: 'local' })).toMatchObject({
       status: 'skipped',
-      error: 'Load tests are not available yet.',
+      steps: [{ error: 'Load tests of a whole flow are not available yet.' }],
     });
     expect(await tests.run('nope', { env: 'local' })).toMatchObject({
       status: 'error',
