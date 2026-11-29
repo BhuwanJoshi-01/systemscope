@@ -11,6 +11,7 @@ import { TrustStore } from '../trust/store.ts';
 import { createApp } from './app.ts';
 import { CallService } from './calls.ts';
 import { EventHub } from './events.ts';
+import { createOtlpApp, OTLP_TRACES } from './live-routes.ts';
 import { createSessions } from './session.ts';
 import { resolveUiDir } from './static.ts';
 import { Workspace } from './workspace.ts';
@@ -31,6 +32,11 @@ export interface StartOptions {
   configDir?: string;
   /** False when the project has no code to compare the map with, like the demo. */
   drift?: boolean;
+  /**
+   * Also take spans at this address, for exporters that cannot reach 127.0.0.1, such as
+   * services in containers. Only spans: no page and no API.
+   */
+  otlpListen?: { host: string; port: number };
 }
 
 export interface RunningRunner {
@@ -42,6 +48,8 @@ export interface RunningRunner {
   calls: CallService;
   /** Settings in the user's config file that were ignored, and why. */
   configProblems: string[];
+  /** Where the extra listener for spans takes them, when there is one. */
+  otlpUrl?: string;
   close(): Promise<void>;
 }
 
@@ -129,6 +137,28 @@ export async function startRunner(options: StartOptions): Promise<RunningRunner>
   });
   server.on('request', getRequestListener(app.fetch));
 
+  let otlp: Server | undefined;
+  let otlpUrl: string | undefined;
+  if (options.otlpListen) {
+    const { host, port: wantedPort } = options.otlpListen;
+    const listener = createServer(getRequestListener(createOtlpApp(live).fetch));
+    try {
+      const bound = await new Promise<number>((resolve, reject) => {
+        listener.once('error', reject);
+        listener.listen(wantedPort, host, () => resolve((listener.address() as AddressInfo).port));
+      });
+      otlp = listener;
+      otlpUrl = `http://${host.includes(':') ? `[${host}]` : host}:${bound}${OTLP_TRACES}`;
+    } catch (error) {
+      tail.stop();
+      stopStats();
+      live.close();
+      workspace.close();
+      server.close();
+      throw error;
+    }
+  }
+
   return {
     port,
     url: `http://127.0.0.1:${port}/?token=${sessions.token}`,
@@ -136,12 +166,15 @@ export async function startRunner(options: StartOptions): Promise<RunningRunner>
     hub,
     calls,
     configProblems: settings.problems,
+    ...(otlpUrl ? { otlpUrl } : {}),
     close: () =>
       new Promise<void>((resolve) => {
         tail.stop();
         stopStats();
         live.close();
         workspace.close();
+        otlp?.closeAllConnections();
+        otlp?.close();
         server.closeAllConnections();
         server.close(() => resolve());
       }),
