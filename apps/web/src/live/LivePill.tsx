@@ -64,7 +64,7 @@ export function LivePill() {
         <div
           role="dialog"
           aria-label="Live traces"
-          className="absolute right-0 top-8 z-30 w-[22rem] rounded-lg border border-line bg-panel p-3 text-[12.5px] shadow-xl"
+          className="absolute right-0 top-8 z-30 w-[26rem] max-w-[calc(100vw-2rem)] rounded-lg border border-line bg-panel p-3 text-[12.5px] shadow-xl"
         >
           <p className="m-0 text-text">
             {payload.receiving

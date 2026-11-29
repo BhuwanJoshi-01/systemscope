@@ -93,6 +93,10 @@ export const ProtocolEdge = memo(function ProtocolEdge(props: EdgeProps<MapFlowE
         className={`protocol-edge protocol-edge--${style}${steps ? ' protocol-edge--flow' : ''}`}
         data-selected={selected ? 'true' : undefined}
       />
+      {/* Calls seen live travel along this track: the packet engine draws into the group. */}
+      <g className="packets" data-packets={id} aria-hidden>
+        <path className="packet-track" d={path} />
+      </g>
       {steps ? (
         <EdgeLabelRenderer>
           <div

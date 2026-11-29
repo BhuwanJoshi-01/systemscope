@@ -353,6 +353,55 @@
     white-space: nowrap;
     pointer-events: all;
   }
+
+  /* Calls seen live: a dot travels along each edge, on a track only the animation reads. */
+  .packet-track {
+    fill: none;
+    stroke: none;
+  }
+
+  .packet {
+    fill: var(--accent);
+    stroke: var(--canvas);
+    stroke-width: 1.5;
+  }
+
+  .packet--error {
+    fill: var(--err);
+  }
+
+  /* With reduced motion, an edge lights up for a moment instead. */
+  .protocol-edge.protocol-edge--live {
+    stroke: var(--accent);
+    stroke-width: 2;
+  }
+
+  /* A part busy with live calls: its outline glows, and breathes while motion is welcome. */
+  .node-card[data-busy] {
+    box-shadow:
+      0 0 0 1px color-mix(in srgb, var(--accent) 55%, transparent),
+      0 0 14px color-mix(in srgb, var(--accent) 30%, transparent);
+  }
+
+  @media (prefers-reduced-motion: no-preference) {
+    .node-card[data-busy] {
+      animation: node-busy 1.8s ease-in-out infinite;
+    }
+  }
+}
+
+@keyframes node-busy {
+  0%,
+  100% {
+    box-shadow:
+      0 0 0 1px color-mix(in srgb, var(--accent) 40%, transparent),
+      0 0 8px color-mix(in srgb, var(--accent) 18%, transparent);
+  }
+  50% {
+    box-shadow:
+      0 0 0 1px color-mix(in srgb, var(--accent) 70%, transparent),
+      0 0 18px color-mix(in srgb, var(--accent) 40%, transparent);
+  }
 }
 
 @media (prefers-reduced-motion: reduce) {

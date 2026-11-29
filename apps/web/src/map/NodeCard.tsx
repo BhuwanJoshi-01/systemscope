@@ -27,6 +27,7 @@ import {
 } from 'lucide-react';
 import { memo } from 'react';
 import { useNodeSpeed } from '../api/stats.ts';
+import { useBusy } from '../live/packets.ts';
 import { useEnvironment } from '../state/environment.ts';
 import { useTests } from '../state/tests.ts';
 import { describeChecks, HEALTH_LABEL, healthOf } from '../tests/health.ts';
@@ -173,6 +174,8 @@ export const NodeCard = memo(function NodeCard({ data, selected }: NodeProps<Sys
   const chip = useChipZoom();
   const health = useNodeHealth(node.id);
   const speed = useNodeSpeed(node.id);
+  // Busy with calls seen live just now: the card's border glows.
+  const busy = useBusy((s) => s.busy.has(node.id));
   const silhouette = silhouetteOf(node.kind);
   const style = { '--layer': `var(--layer-${node.layer})` } as React.CSSProperties;
   if (chip) {
@@ -181,6 +184,7 @@ export const NodeCard = memo(function NodeCard({ data, selected }: NodeProps<Sys
         className={`node-card node-card--${silhouette} node-card--chip`}
         data-selected={selected ? 'true' : undefined}
         data-health={health.health}
+        data-busy={busy ? 'true' : undefined}
         style={style}
       >
         <Handle type="target" position={Position.Left} className="node-handle" />
@@ -212,6 +216,7 @@ export const NodeCard = memo(function NodeCard({ data, selected }: NodeProps<Sys
       className={`node-card node-card--${silhouette}`}
       data-selected={selected ? 'true' : undefined}
       data-health={health.health}
+      data-busy={busy ? 'true' : undefined}
       style={style}
     >
       <Handle type="target" position={Position.Left} className="node-handle" />

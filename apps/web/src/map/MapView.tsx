@@ -23,6 +23,8 @@ import { useSavedLayout, useSaveLayout } from '../api/layout.ts';
 import { useDemo } from '../demo/demo.ts';
 import { addPart, connect, deleteArrow, deletePart } from '../edit/map-edits.ts';
 import { useEdit } from '../edit/store.ts';
+import { onHops } from '../live/hops.ts';
+import { PacketEngine } from '../live/packets.ts';
 import { useRoute } from '../router.ts';
 import { type Selection, useSelection } from '../state/selection.ts';
 import { useTheme } from '../state/theme.ts';
@@ -379,8 +381,19 @@ export function MapView(props: {
   issues?: Record<string, Issue>;
   flows?: Manifest['flows'];
 }) {
+  const container = useRef<HTMLDivElement>(null);
+  // Calls seen live move along the map's edges while it is open.
+  useEffect(() => {
+    if (!container.current) return;
+    const engine = new PacketEngine(container.current);
+    const stop = onHops((event) => engine.add(event));
+    return () => {
+      stop();
+      engine.stop();
+    };
+  }, []);
   return (
-    <div className="h-full w-full bg-canvas" data-testid="map">
+    <div ref={container} className="h-full w-full bg-canvas" data-testid="map">
       <ReactFlowProvider>
         <MapCanvas {...props} />
       </ReactFlowProvider>
