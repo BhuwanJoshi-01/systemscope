@@ -37,6 +37,8 @@ pnpm ss serve ../my-project           # open your map: it updates every time you
 pnpm ss validate ../my-project        # check it: every problem comes with file:line and a hint
 pnpm ss trust ../my-project           # review what it may reach, then let it make calls
 pnpm ss test -m ../my-project         # run its tests: exit 0 when all pass, 1 when one fails
+pnpm ss scan ../my-project            # what the code is made of: languages, tech, routes
+pnpm ss check ../my-project           # does the map still match the code? safe in CI
 pnpm ss schema --out ../my-project/systemscope.schema.json   # offline editor autocomplete
 ```
 
@@ -44,7 +46,7 @@ pnpm ss schema --out ../my-project/systemscope.schema.json   # offline editor au
 
 In the map, press **Run smoke tests** and watch each part turn green with its speed against its budget, or open **Console** to call any endpoint: the demo comes with stand-in services and a fresh sign-in for every run.
 
-Reference: [manifest](docs/manifest.md) · [testing](docs/testing.md) · [diagnostic codes](docs/diagnostics.md) · [security model](docs/security.md) · [demo manifest](examples/demo-shop/systemscope.yaml)
+Reference: [manifest](docs/manifest.md) · [testing](docs/testing.md) · [drift and CI](docs/drift-and-ci.md) · [diagnostic codes](docs/diagnostics.md) · [security model](docs/security.md) · [demo manifest](examples/demo-shop/systemscope.yaml)
 
 ## How it works
 
@@ -57,7 +59,7 @@ A small local runner reads your manifest, calls your services and streams result
 | M1 "see it" | manifest schema + validation, the map, inspector, endpoint, stack and issue views, search, demo | done |
 | M2 "call it" | the Console, secrets, sign-in profiles, safety guards, workspace trust, stored runs | done |
 | M3 "test it" | health, smoke, contract and latency tests; the map turns green or red, with each part's speed against its budget | done |
-| M4 "map my repo" | the scanner, the drift check and the agent skill | next |
+| M4 "map my repo" | the scanner, the drift check and the agent skill | in progress: `scan` and `check` work for JS and TS services |
 | M5 "edit it" | edit the map in the browser and save it back to YAML | planned |
 | M6 "flows" | multi-step flow tests with a waterfall and replay | planned |
 | M7 "load" | load tests and k6 export | planned |
