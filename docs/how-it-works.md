@@ -301,6 +301,41 @@ You may edit the map while the same file changes in your editor, or while an age
 - edits to things nobody else touched are simply applied to the newer version, and both changes are kept;
 - if you both changed the same thing, the save stops and says what. **Keep mine** puts your change on top of theirs (with a new diff to check), **Use theirs** drops yours.
 
+## Part 8: following a journey with flows
+
+A health check proves each part is up, and a smoke test that each endpoint answers. Neither proves that a customer can actually buy something. A **flow** does: it is a journey through the system, written as steps.
+
+```yaml
+flows:
+  checkout:
+    label: A customer places an order
+    actor: web
+    steps:
+      - { id: order, call: api.orders.create, auth: shopper, expect: { status: 201 }, extract: { orderId: $.id } }
+      - hop: api -> jobs
+      - hop: jobs -> worker
+      - call: api.orders.get
+        auth: shopper
+        params: { id: "${steps.order.orderId}" }
+        until: { body: { $.status: paid } }
+```
+
+There are three kinds of step:
+
+- **A call** is a real request, through the same checks as the Console. It can save values from its answer (`extract`) for the steps after it (`${steps.order.orderId}`), check the answer (`expect`), and wait for something that happens later (`until`): here, it asks again every half second until a background worker has marked the order paid.
+- **A hop** says what happens in between, out of sight: the API puts a job on a queue, a worker picks it up. SystemScope cannot watch that from outside, so a hop is *described*, not checked. Live mode, later, will see it happen.
+- **A wait** pauses.
+
+Once a step does not pass, the rest are skipped, each saying which step stopped the journey.
+
+### Running and watching a flow
+
+The **Flows** page lists every flow. **Run** runs one, with the same rules as tests: it asks before calls that change data and refuses locked environments. A flow test in the manifest (`{ type: flow, flow: checkout }`) runs it from `systemscope test` and CI as well.
+
+The last run is drawn as a **waterfall**: each step a bar that starts when the step started and lasts as long as it took, waiting included, so a slow queue shows up as a long bar on the step that waited for it. **Replay** plays the run back at its real speed, or 5 or 20 times faster, so you can watch the journey unfold.
+
+**Show on map** draws the journey on the map: the parts it touches stay bright, everything else fades, and each arrow it walks carries the numbers of its steps.
+
 ## Words used in this guide
 
 | word | meaning |
@@ -327,5 +362,8 @@ You may edit the map while the same file changes in your editor, or while an age
 | **Draft** | the manifest with the unsaved edits applied: what the map shows while you edit |
 | **Diff** | the lines of a file before and after a change, side by side |
 | **Atomic write** | replacing a file in one step, so it is never seen half-written |
+| **Flow** | a journey through the system, written as steps: calls, hops and waits |
+| **Hop** | a step that happens out of sight, such as a job going through a queue; described, not called |
+| **Waterfall** | a chart of a run where each step is a bar from when it started for as long as it took |
 | **Redacted** | hidden: replaced with `[redacted]` so a secret never shows |
 | **TOTP** | a one-time code that changes every 30 seconds, like the ones authenticator apps show |
