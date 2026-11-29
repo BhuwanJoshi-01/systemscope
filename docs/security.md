@@ -38,12 +38,13 @@ Tests: `secrets-resolve.test.ts` (paths that climb out, absolute paths, `~`, sym
 A manifest, a redirect or a DNS answer could point a call at an internal service, or at the cloud metadata address that hands out credentials to anything inside a cloud machine.
 
 - **Calls go only to the environment's hosts**: its URLs and connections, its extra `hosts`, external nodes' hosts and OAuth token URLs. Entries from URLs allow exactly their port.
+- **The host comes from the URL alone.** No call may set a `Host` header, from an endpoint, a test, a flow or a sign-in profile. On a shared CDN or ingress, one address serves many sites, and the header would choose another one, a site the trust prompt never showed; Node would even ask TLS for that name, so its certificate would pass. TLS always asks for the URL's host.
 - **Every redirect is checked again**, by hand, at most 5. Credentials (`Authorization`, `Cookie`, API keys) are dropped when a redirect leaves the original origin.
 - **Cloud metadata and link-local addresses are always refused**, even when a manifest names them: `169.254.0.0/16`, `100.100.100.200`, `fe80::/10`, `fd00:ec2::254`, their IPv4-mapped IPv6 forms, and the metadata host names.
 - **DNS is checked too**: a friendly name that resolves to a metadata address is refused. Database drivers never look names up themselves: SystemScope resolves the name through the same check and hands them the address.
 - **Database sign-ins use the connection URL only.** The Postgres driver would otherwise fall back to `PGPASSWORD`, `~/.pgpass` and other `PG…` variables, and send *your* password to whichever host a manifest names; SystemScope sets every value itself, so it cannot.
 
-Tests: `guards-hosts.test.ts`, `http-send.test.ts` (redirects out of the environment and to metadata), `http-client.test.ts` (the DNS guard), `probes-sql.test.ts` (a fake Postgres records that `PGUSER`, `PGDATABASE`, `PGPASSWORD` and a wildcard `PGPASSFILE` are never used; made-up names reach the drivers only through the DNS check).
+Tests: `guards-hosts.test.ts`, `http-send.test.ts` (redirects out of the environment and to metadata, and a `Host` header in any case refused before anything is sent), `load-generator.test.ts` (the same for loads), `http-client.test.ts` (the DNS guard), `probes-sql.test.ts` (a fake Postgres records that `PGUSER`, `PGDATABASE`, `PGPASSWORD` and a wildcard `PGPASSFILE` are never used; made-up names reach the drivers only through the DNS check).
 
 ### Secrets leaking out of the runner
 
