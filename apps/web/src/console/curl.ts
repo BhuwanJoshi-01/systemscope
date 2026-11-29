@@ -2,8 +2,18 @@ import type { StoredRequest } from '@systemscope/spec';
 
 const REDACTED = '[redacted]';
 
-/** Headers curl sets by itself, or that would be wrong when copied. */
-const SKIP = new Set(['content-length', 'host', 'connection', 'user-agent', 'accept-encoding']);
+/**
+ * Headers curl sets by itself, or that would be wrong when copied. The traceparent is the run's
+ * own: a copy sent later would claim to be part of a trace that is over.
+ */
+const SKIP = new Set([
+  'content-length',
+  'host',
+  'connection',
+  'user-agent',
+  'accept-encoding',
+  'traceparent',
+]);
 
 /** A shell variable name for a hidden value, from where it was: "x-api-key" gives X_API_KEY. */
 export function variableName(context: string): string {

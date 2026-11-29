@@ -47,7 +47,12 @@ describe('curlFor', () => {
     const command = curlFor({
       method: 'GET',
       url: 'http://x/',
-      headers: { cookie: ['a=1', 'b=2'], 'content-length': '10', host: 'x' },
+      headers: {
+        cookie: ['a=1', 'b=2'],
+        'content-length': '10',
+        host: 'x',
+        traceparent: '00-5b8efff798038103d269b633813fc60c-1111111111111111-01',
+      },
     });
     expect(command).toBe("curl 'http://x/' \\\n  -H 'cookie: a=1' \\\n  -H 'cookie: b=2'");
   });
