@@ -2,6 +2,11 @@
 
 What changed in each SystemScope release. Versions follow [semantic versioning](https://semver.org).
 
+## Unreleased
+
+- The map's comparison with the code scans in a thread of its own, and stops after 2 minutes:
+  the runner keeps answering however slow a scan is.
+
 ## 0.1.0 (2026-11-29)
 
 The first release. You describe a system in one `systemscope.yaml` file, see it as a map, test it
