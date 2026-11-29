@@ -1,3 +1,4 @@
+import { lookup as dnsLookup } from 'node:dns/promises';
 import { BlockList, isIP } from 'node:net';
 
 /**
@@ -169,4 +170,55 @@ export class HostAllowlist {
     }
     return { ok: true };
   }
+}
+
+/** This machine and private networks: where load tests may run without being allowed by name. */
+const PRIVATE = new BlockList();
+PRIVATE.addSubnet('127.0.0.0', 8, 'ipv4');
+PRIVATE.addSubnet('10.0.0.0', 8, 'ipv4');
+PRIVATE.addSubnet('172.16.0.0', 12, 'ipv4');
+PRIVATE.addSubnet('192.168.0.0', 16, 'ipv4');
+PRIVATE.addSubnet('100.64.0.0', 10, 'ipv4');
+PRIVATE.addAddress('::1', 'ipv6');
+PRIVATE.addSubnet('fc00::', 7, 'ipv6');
+
+/** True for loopback and private network addresses. */
+export function isPrivateAddress(address: string): boolean {
+  const ip = normalizeHost(address);
+  const version = isIP(ip);
+  if (version === 4) return PRIVATE.check(ip, 'ipv4');
+  if (version === 6) {
+    const v4 = mappedIPv4(ip);
+    return v4 ? PRIVATE.check(v4, 'ipv4') : PRIVATE.check(ip, 'ipv6');
+  }
+  return false;
+}
+
+/**
+ * True when every host is on this machine or a private network: `localhost`, a private
+ * address, or a name that resolves only to those, such as a Compose service. A name that does
+ * not resolve counts as not private.
+ */
+export async function hostsArePrivate(
+  hosts: readonly string[],
+  lookup: (host: string) => Promise<{ address: string }[]> = (host) =>
+    dnsLookup(host, { all: true }),
+): Promise<boolean> {
+  for (const raw of hosts) {
+    const host = normalizeHost(raw);
+    if (host === 'localhost' || host.endsWith('.localhost')) continue;
+    if (isIP(host)) {
+      if (!isPrivateAddress(host)) return false;
+      continue;
+    }
+    try {
+      const addresses = await lookup(host);
+      if (addresses.length === 0 || !addresses.every((entry) => isPrivateAddress(entry.address))) {
+        return false;
+      }
+    } catch {
+      return false;
+    }
+  }
+  return true;
 }
