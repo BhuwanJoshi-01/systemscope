@@ -92,6 +92,18 @@ describe('systemscope init --scan', () => {
     const check = output();
     expect(await checkCommand('private', { cwd: maps }, check)).toBe(ExitCode.Ok);
     expect(check.text).toBe('✔ The map matches the code: 1 part and 13 routes compared.\n');
+
+    // What to add is named from where check runs, not from the code's folder.
+    const lines = yaml.split('\n');
+    await writeFile(
+      join(maps, 'private/systemscope.yaml'),
+      lines.filter((line) => !line.includes('v1.auth.login:')).join('\n'),
+    );
+    const drifted = output();
+    expect(await checkCommand('private', { cwd: maps }, drifted)).toBe(ExitCode.Failed);
+    expect(drifted.text).toContain(
+      'add under nodes.express-fixture.endpoints in private/systemscope.yaml:',
+    );
   });
 
   it('maps a monorepo: apps, services, workers and what they use', async () => {

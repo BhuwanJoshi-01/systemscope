@@ -98,7 +98,7 @@ export async function checkCommand(
         `title=${escapeProperty(TITLE[item.kind])}`,
       ].filter(Boolean);
       const fix = item.suggestion
-        ? `\nAdd under ${item.suggestion.under} in ${item.suggestion.file}:\n${item.suggestion.yaml}`
+        ? `\nAdd under ${item.suggestion.under} in ${shown(item.suggestion.file)}:\n${item.suggestion.yaml}`
         : '';
       out.write(`::${level} ${props.join(',')}::${escapeData(item.message + fix)}\n`);
     }
@@ -127,7 +127,11 @@ export async function checkCommand(
     out.write(`${mark} ${item.message}${at}\n`);
     if (item.suggestion) {
       out.write(
-        paint(out, 'dim', `    add under ${item.suggestion.under} in ${item.suggestion.file}:\n`),
+        paint(
+          out,
+          'dim',
+          `    add under ${item.suggestion.under} in ${shown(item.suggestion.file)}:\n`,
+        ),
       );
       out.write(`      ${item.suggestion.yaml}\n`);
     }
@@ -196,7 +200,7 @@ function markdown(
       lines.push('', '<details><summary>Add to the map</summary>', '', '```yaml');
       for (const item of fixes) {
         lines.push(
-          `# under ${item.suggestion?.under} in ${item.suggestion?.file}`,
+          `# under ${item.suggestion?.under} in ${shown(item.suggestion?.file ?? '')}`,
           item.suggestion?.yaml ?? '',
         );
       }
