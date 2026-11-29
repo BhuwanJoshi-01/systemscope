@@ -1,7 +1,19 @@
 import { posix } from 'node:path';
 import type { ScanRuntime, ScanTech } from '@systemscope/spec';
 import type { Detector, ScannedFile } from './scan.ts';
-import { GO, IMAGES, NPM, PYPI, TOOLS } from './tech-map.ts';
+import {
+  CARGO,
+  COMPOSER,
+  GEMS,
+  GO,
+  IMAGES,
+  MAVEN,
+  NPM,
+  NUGET,
+  PUB,
+  PYPI,
+  TOOLS,
+} from './tech-map.ts';
 
 /** A version as written, when it is one: `^4.21.2` gives 4.21.2, `workspace:*` gives nothing. */
 export function cleanVersion(raw: string | undefined): string | undefined {
@@ -22,6 +34,17 @@ const DEPENDENCY_FILES = new Set([
   '.node-version',
   '.python-version',
   '.tool-versions',
+  'pom.xml',
+  'build.gradle',
+  'build.gradle.kts',
+  'Gemfile',
+  'Gemfile.lock',
+  '.ruby-version',
+  'composer.json',
+  'Cargo.toml',
+  'rust-toolchain',
+  'rust-toolchain.toml',
+  'pubspec.yaml',
 ]);
 
 const isRequirements = (name: string) => /^requirements([-_.][\w-]+)?\.txt$/i.test(name);
@@ -40,7 +63,12 @@ export class TechDetector implements Detector {
 
   wants(path: string): boolean {
     const name = posix.basename(path);
-    return DEPENDENCY_FILES.has(name) || isRequirements(name) || isDockerfile(name);
+    return (
+      DEPENDENCY_FILES.has(name) ||
+      isRequirements(name) ||
+      isDockerfile(name) ||
+      name.endsWith('.csproj')
+    );
   }
 
   file({ path, text }: ScannedFile): void {
@@ -53,6 +81,17 @@ export class TechDetector implements Detector {
     else if (name === '.python-version') this.#runtime('python', text, path);
     else if (name === '.tool-versions') this.#toolVersions(path, text);
     else if (isDockerfile(name)) this.#dockerfile(path, text);
+    else if (name === 'pom.xml') this.#pom(path, text);
+    else if (name === 'build.gradle' || name === 'build.gradle.kts') this.#gradle(path, text);
+    else if (name === 'Gemfile') this.#gemfile(path, text);
+    else if (name === 'Gemfile.lock') this.#gemfileLock(path, text);
+    else if (name === '.ruby-version') this.#runtime('ruby', text.replace(/^ruby-/, ''), path);
+    else if (name === 'composer.json') this.#composer(path, text);
+    else if (name.endsWith('.csproj')) this.#csproj(path, text);
+    else if (name === 'Cargo.toml') this.#cargo(path, text);
+    else if (name === 'rust-toolchain' || name === 'rust-toolchain.toml')
+      this.#rustToolchain(path, text);
+    else if (name === 'pubspec.yaml') this.#pubspec(path, text);
   }
 
   tech(): ScanTech[] {
@@ -176,6 +215,156 @@ export class TechDetector implements Detector {
       const id = GO[module];
       if (id) this.#found(id, match[1] ?? module, match[2], path);
     }
+  }
+
+  /** A Maven coordinate, by `group:artifact` or by its whole group. */
+  #maven(group: string, artifact: string, version: string | undefined, path: string): void {
+    const id = MAVEN[`${group}:${artifact}`] ?? MAVEN[`${group}:`];
+    // Properties such as ${spring.version} are not versions.
+    if (id)
+      this.#found(
+        id,
+        `${group}:${artifact}`,
+        version?.includes('${') ? undefined : cleanVersion(version),
+        path,
+      );
+  }
+
+  /** Dependencies, the Spring Boot parent, and the Java release. */
+  #pom(path: string, text: string): void {
+    const parent = /<parent>([\s\S]*?)<\/parent>/.exec(text)?.[1] ?? '';
+    if (/<artifactId>spring-boot-starter-parent<\/artifactId>/.test(parent)) {
+      const version = /<version>([^<]+)<\/version>/.exec(parent)?.[1];
+      this.#found(
+        'spring',
+        'org.springframework.boot:spring-boot-starter-parent',
+        cleanVersion(version),
+        path,
+      );
+    }
+    for (const block of text.matchAll(/<dependency>([\s\S]*?)<\/dependency>/g)) {
+      const body = block[1] ?? '';
+      const group = /<groupId>([^<]+)<\/groupId>/.exec(body)?.[1]?.trim();
+      const artifact = /<artifactId>([^<]+)<\/artifactId>/.exec(body)?.[1]?.trim();
+      if (group && artifact)
+        this.#maven(group, artifact, /<version>([^<]+)<\/version>/.exec(body)?.[1]?.trim(), path);
+    }
+    const java =
+      /<(?:java\.version|maven\.compiler\.release|maven\.compiler\.source)>([^<]+)</.exec(
+        text,
+      )?.[1];
+    if (java) this.#runtime('java', java, path);
+  }
+
+  /** `implementation("group:artifact:version")`, the Spring Boot plugin and the toolchain. */
+  #gradle(path: string, text: string): void {
+    for (const match of text.matchAll(
+      /\b(?:implementation|api|compileOnly|runtimeOnly|annotationProcessor)\s*\(?\s*["']([\w.-]+):([\w.-]+)(?::([\w.+-]+))?["']/g,
+    )) {
+      this.#maven(match[1] ?? '', match[2] ?? '', match[3], path);
+    }
+    const boot =
+      /id\s*\(?\s*["']org\.springframework\.boot["']\s*\)?\s*version\s*["']([^"']+)["']/.exec(
+        text,
+      )?.[1];
+    if (boot) this.#found('spring', 'org.springframework.boot', cleanVersion(boot), path);
+    const java =
+      /JavaLanguageVersion\.of\(\s*(\d+)\s*\)/.exec(text)?.[1] ??
+      /sourceCompatibility\s*=\s*(?:JavaVersion\.VERSION_)?["']?([\d_.]+)["']?/
+        .exec(text)?.[1]
+        ?.replace(/_/g, '.');
+    if (java) this.#runtime('java', java, path);
+  }
+
+  /** `gem 'rails', '~> 7.1'` and `ruby '3.3.0'`. */
+  #gemfile(path: string, text: string): void {
+    for (const match of text.matchAll(/^\s*gem\s+["']([\w-]+)["'](?:\s*,\s*["']([^"']+)["'])?/gm)) {
+      const id = GEMS[match[1] ?? ''];
+      if (id) this.#found(id, match[1] ?? '', cleanVersion(match[2]), path);
+    }
+    const ruby = /^\s*ruby\s+["']([^"']+)["']/m.exec(text)?.[1];
+    if (ruby) this.#runtime('ruby', ruby, path);
+  }
+
+  /** The exact versions bundler resolved: `    rails (7.1.3)`. */
+  #gemfileLock(path: string, text: string): void {
+    for (const match of text.matchAll(/^ {4}([\w-]+) \(([\d.]+[\w.]*)\)$/gm)) {
+      const id = GEMS[match[1] ?? ''];
+      if (id) this.#found(id, match[1] ?? '', match[2], path);
+    }
+  }
+
+  /** `require` and `require-dev`, and the PHP version. */
+  #composer(path: string, text: string): void {
+    let json: { require?: Record<string, unknown>; 'require-dev'?: Record<string, unknown> };
+    try {
+      json = JSON.parse(text);
+    } catch {
+      return;
+    }
+    for (const group of [json?.require, json?.['require-dev']]) {
+      if (!group || typeof group !== 'object') continue;
+      for (const [pkg, range] of Object.entries(group)) {
+        if (pkg === 'php' && typeof range === 'string')
+          this.#runtime('php', range.replace(/\s+/g, ''), path);
+        const id = COMPOSER[pkg];
+        if (id)
+          this.#found(id, pkg, typeof range === 'string' ? cleanVersion(range) : undefined, path);
+      }
+    }
+  }
+
+  /** The Web SDK, `PackageReference`s and the target framework. */
+  #csproj(path: string, text: string): void {
+    if (/<Project\s+Sdk="Microsoft\.NET\.Sdk\.Web"/.test(text))
+      this.#found('aspnet', 'Microsoft.NET.Sdk.Web', undefined, path);
+    for (const match of text.matchAll(
+      /<PackageReference\s+Include="([^"]+)"(?:\s+Version="([^"]+)")?/g,
+    )) {
+      const pkg = match[1] ?? '';
+      const prefix = Object.keys(NUGET).find((key) => key.endsWith('.') && pkg.startsWith(key));
+      const id = NUGET[pkg] ?? (prefix ? NUGET[prefix] : undefined);
+      if (id) this.#found(id, pkg, cleanVersion(match[2]), path);
+    }
+    const target = /<TargetFrameworks?>\s*net(\d+\.\d+)/.exec(text)?.[1];
+    if (target) this.#runtime('dotnet', target, path);
+  }
+
+  /** `[dependencies]` as `axum = "0.7"` or `{ version = "4" }`, and `rust-version`. */
+  #cargo(path: string, text: string): void {
+    const sections = text.matchAll(
+      /^\[(?:workspace\.)?(?:dev-)?dependencies\]\s*$([\s\S]*?)(?=^\[|(?![\s\S]))/gm,
+    );
+    for (const section of sections) {
+      for (const line of (section[1] ?? '').split('\n')) {
+        const match = /^\s*([\w-]+)\s*=\s*(?:"([^"]*)"|\{[^}]*?version\s*=\s*"([^"]*)")/.exec(line);
+        const id = match ? CARGO[match[1] ?? ''] : undefined;
+        if (id && match) this.#found(id, match[1] ?? '', cleanVersion(match[2] ?? match[3]), path);
+      }
+    }
+    const rust = /^\s*rust-version\s*=\s*"([^"]+)"/m.exec(text)?.[1];
+    if (rust) this.#runtime('rust', rust, path);
+  }
+
+  /** `channel = "1.78"`, or a plain version on the first line. */
+  #rustToolchain(path: string, text: string): void {
+    const channel = /channel\s*=\s*"([^"]+)"/.exec(text)?.[1] ?? text.trim().split('\n')[0];
+    if (channel) this.#runtime('rust', channel, path);
+  }
+
+  /** `dependencies:` (Flutter included) and the Dart SDK constraint. */
+  #pubspec(path: string, text: string): void {
+    const dependencies = /^(?:dev_)?dependencies:\s*$([\s\S]*?)(?=^\S|(?![\s\S]))/gm;
+    for (const section of text.matchAll(dependencies)) {
+      for (const match of (section[1] ?? '').matchAll(/^ {2}(\w+):\s*(\S[^\n]*)?$/gm)) {
+        const id = PUB[match[1] ?? ''];
+        if (id) this.#found(id, match[1] ?? '', cleanVersion(match[2]?.replace(/["']/g, '')), path);
+      }
+    }
+    const sdk = /^\s*sdk:\s*["']?([^"'\n]+)["']?\s*$/m.exec(
+      /^environment:\s*$([\s\S]*?)(?=^\S|(?![\s\S]))/m.exec(text)?.[1] ?? '',
+    )?.[1];
+    if (sdk) this.#runtime('dart', sdk.replace(/\s+/g, ''), path);
   }
 
   /** asdf and mise: `nodejs 20.11.0`. */
