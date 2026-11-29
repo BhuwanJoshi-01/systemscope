@@ -1,6 +1,6 @@
 # Discovery: Go
 
-The scanner reads `go.mod` for **tech and versions** (indirect requirements left out) but not yet Go routes. Read them yourself and mark them `confirmed` with their `file:line`.
+The scanner reads `go.mod` for **tech and versions** (indirect requirements left out), and the routes of **net/http** (Go 1.22 patterns), **gin, echo, fiber, chi and gorilla/mux**. It follows groups, chi's `Route` and `Group` closures, `Mount`, gorilla's `PathPrefix().Subrouter()`, `http.StripPrefix`, routers kept in struct fields, functions and methods handed a router (`RegisterRoutes(r)`, `h.Routes(r)`) or returning one, across packages through `go.mod`, and constants used as prefixes. Routes under a prefix it cannot read (`os.Getenv`) or a router nothing uses are `inferred`, with the reason. The table below is for reading routes by hand.
 
 ## Routes
 

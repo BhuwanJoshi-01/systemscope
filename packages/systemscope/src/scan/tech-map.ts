@@ -117,6 +117,7 @@ export const GO: Record<string, string> = {
   'github.com/labstack/echo': 'echo',
   'github.com/gofiber/fiber': 'fiber',
   'github.com/go-chi/chi': 'chi',
+  'github.com/gorilla/mux': 'gorilla-mux',
   'github.com/jackc/pgx': 'postgresql',
   'github.com/lib/pq': 'postgresql',
   'github.com/go-sql-driver/mysql': 'mysql',

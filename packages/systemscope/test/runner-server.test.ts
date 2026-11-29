@@ -60,7 +60,10 @@ describe('startRunner', () => {
         configDir: settings,
       });
       running.push(runner);
-      expect(runner.port).toBe(busy + 1);
+      // A later free port, within the ten it tries: usually busy + 1, but on a shared machine
+      // another socket can hold that one too.
+      expect(runner.port).toBeGreaterThan(busy);
+      expect(runner.port).toBeLessThan(busy + 10);
     } finally {
       blocker.close();
     }

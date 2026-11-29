@@ -167,6 +167,12 @@ export const TECH_CATALOG: Record<string, TechInfo> = {
   echo: t('Echo', 'framework', 'A minimalist HTTP framework for Go.'),
   fiber: t('Fiber', 'framework', 'An Express-style HTTP framework for Go.'),
   chi: t('chi', 'framework', 'A lightweight HTTP router for Go.'),
+  'gorilla-mux': t(
+    'gorilla/mux',
+    'framework',
+    'A request router for Go with path and method matching.',
+  ),
+  'net-http': t('net/http', 'framework', "Go's standard library HTTP server and router."),
   axum: t('axum', 'framework', 'An HTTP framework for Rust, built on Tokio.'),
   celery: t('Celery', 'queue', 'A Python task queue that runs background jobs.', {
     icon: 'celery',
