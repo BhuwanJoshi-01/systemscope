@@ -72,6 +72,29 @@ describe('drift between the map and the code', () => {
     expect(await drift(IN_SYNC)).toEqual([]);
   });
 
+  it('matches a Rails glob route with the map’s catch-all endpoint', async () => {
+    const map = [
+      'version: 1',
+      'name: Docs',
+      'nodes:',
+      '  docs:',
+      '    kind: service',
+      '    tech: [ruby, rails]',
+      '    code: docs',
+      '    endpoints:',
+      '      files: { method: GET, path: "/files/{*path}" }',
+      '',
+    ].join('\n');
+    const rails = {
+      'docs/Gemfile': "gem 'rails', '~> 7.1'\n",
+      'docs/config/routes.rb':
+        "Rails.application.routes.draw do\n  get 'files/*path', to: 'files#show'\nend\n",
+    };
+    // Only the API's code from the shared files is not on this map: nothing else differs.
+    const items = await drift(map, rails);
+    expect(items.filter((item) => item.node === 'docs')).toEqual([]);
+  });
+
   it('reports a workload Kubernetes runs that the map has no node for', async () => {
     const manifests = [
       'apiVersion: apps/v1',
