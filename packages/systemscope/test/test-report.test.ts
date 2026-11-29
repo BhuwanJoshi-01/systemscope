@@ -93,6 +93,16 @@ describe('the report', () => {
     ).toBe('  ✔ up    1 passed, 1 skipped  1.23s\n');
   });
 
+  it("counts a flow's hops as described, not skipped", () => {
+    const flow = run('checkout', 'passed', [
+      step('POST /orders', 'passed'),
+      step('api -> jobs', 'skipped', { hop: 'api -> jobs' }),
+      step('jobs -> worker', 'skipped', { hop: 'jobs -> worker' }),
+      step('GET /orders/{id}', 'passed'),
+    ]);
+    expect(formatRun(flow, plain)).toBe('  ✔ checkout  2 passed, 2 hops described  1.23s\n');
+  });
+
   it('lists the steps that did not pass under their test', () => {
     const failing = run('smoke', 'failed', [
       step('GET /health', 'passed'),

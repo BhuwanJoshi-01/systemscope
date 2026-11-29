@@ -130,7 +130,7 @@ export function createProgram(setExit: (code: ExitCode) => void = () => {}): Com
     )
     .option(
       '--type <types>',
-      'only tests of these types: health, smoke, contract, latency',
+      'only tests of these types: health, smoke, contract, latency, flow',
       collect,
     )
     .option('--smoke', 'run the smoke tests; without any, check every part and every plain GET')

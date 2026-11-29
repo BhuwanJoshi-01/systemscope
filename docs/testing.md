@@ -18,7 +18,8 @@ tests:
 | `smoke` | that endpoints answer, and answer what you expect |
 | `contract` | that answers match what the endpoint declares |
 | `latency` | how fast an endpoint is, against its budget |
-| `flow`, `load` | coming in later milestones; until then they are skipped, and say so |
+| `flow` | that a journey works from start to end: each call in turn, with values passed on and results that come later waited for |
+| `load` | coming in a later milestone; until then it is skipped, and says so |
 
 ### Health
 
@@ -71,6 +72,32 @@ Times one endpoint. After `warmup` untimed calls (default 2), it makes `samples`
 - With `thresholds`, those are hard limits: anything over fails.
 - Without them, the **budget** applies: the endpoint's, else its node's, else a default for the node's kind. Up to 25% over budget is a warning that still passes; more fails.
 - Failed calls count against `errorRate` when one is set. Without one, any failed call fails the test.
+
+### Flow
+
+A flow test runs one of the manifest's `flows`, step by step:
+
+```yaml
+flows:
+  checkout:
+    steps:
+      - { id: order, call: api.orders.create, auth: shopper, expect: { status: 201 }, extract: { orderId: $.id } }
+      - hop: api -> jobs
+      - call: api.orders.get
+        auth: shopper
+        params: { id: "${steps.order.orderId}" }
+        until: { body: { $.status: paid }, timeout: 15s }
+tests:
+  checkout-works: { type: flow, flow: checkout, env: [local] }
+```
+
+- **A call** is checked against its `expect`, or, without one, passes when it answers below 400. What it `extract`s is kept under its `id`, for later steps: `${steps.order.orderId}`.
+- **`until`** calls again, every `interval` (500 ms by default), until the answer matches, for results that come later, such as an order a queue worker marks paid. After `timeout` (15 s by default) the step fails and says how many tries it made.
+- **A hop** (`hop: api -> jobs`) describes what happens between calls; it is not called. The report counts hops as *described*; live mode will see them happen.
+- **A wait** (`wait: 2s`) pauses between steps.
+- **Once a step does not pass, the rest are skipped,** each saying which step stopped the flow.
+
+Calls that change data ask once for the whole flow, like any other run.
 
 ### Options every test takes
 

@@ -41,6 +41,7 @@ tests:
 - **smoke**: endpoints answer; by default every GET without parameters, any 2xx.
 - **contract**: needs `response: { schema: … }` on the endpoint, written inline or as `openapi:<file>#/<pointer>`.
 - **latency**: thresholds are hard limits; without them the endpoint's budget applies, with a 25% warning band.
-- **flow** and **load** run in later versions of SystemScope; write them now and they will be skipped with a reason until then.
+- **flow**: runs a flow's steps in order. Calls pass with their `expect` (or below 400), `extract` values for later steps, and `until` repeats a call until a result that comes later is there. Hops are described, not called. After a step fails, the rest are skipped with the reason.
+- **load** runs in a later version of SystemScope; write it now and it is skipped with a reason until then.
 
 Tag the fast, safe tests `smoke` (the map's **Run smoke tests** button runs them) and `ci` (for `systemscope test --tag ci` in CI).
