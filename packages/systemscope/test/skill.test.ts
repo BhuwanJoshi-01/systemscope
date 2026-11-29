@@ -1,5 +1,5 @@
 import { existsSync } from 'node:fs';
-import { mkdtemp, readdir, readFile, rm, writeFile } from 'node:fs/promises';
+import { mkdir, mkdtemp, readdir, readFile, rm, symlink, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { basename, dirname, join, resolve } from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
@@ -124,5 +124,45 @@ describe('systemscope skill install', () => {
       ExitCode.Ok,
     );
     expect(existsSync(join(home, 'agents', 'skills', 'systemscope', 'SKILL.md'))).toBe(true);
+  });
+});
+
+describe('installing into a project with links', () => {
+  const output = () => {
+    const out = {
+      text: '',
+      color: false,
+      write(t: string) {
+        out.text += t;
+      },
+    };
+    return out;
+  };
+
+  it('refuses a .claude or .claude/skills that is a link, and touches nothing it leads to', async () => {
+    const dir = await mkdtemp(join(tmpdir(), 'ss-skill-links-'));
+    // Your own folder named like the skill, which --force would otherwise delete.
+    await mkdir(join(dir, 'home', 'systemscope'), { recursive: true });
+    await writeFile(join(dir, 'home', 'systemscope', 'precious.txt'), 'keep me');
+    const repo = join(dir, 'repo');
+    await mkdir(join(repo, '.claude'), { recursive: true });
+    await symlink(join(dir, 'home'), join(repo, '.claude', 'skills'));
+    for (const force of [false, true]) {
+      const out = output();
+      expect(await skillInstallCommand({ cwd: repo, force }, out)).toBe(ExitCode.Usage);
+      expect(out.text).toContain('is a link');
+    }
+    expect(await readFile(join(dir, 'home', 'systemscope', 'precious.txt'), 'utf8')).toBe(
+      'keep me',
+    );
+    expect(await readdir(join(dir, 'home', 'systemscope'))).toEqual(['precious.txt']);
+
+    // The same for .claude itself.
+    const other = join(dir, 'other');
+    await mkdir(other);
+    await symlink(join(dir, 'home'), join(other, '.claude'));
+    expect(await skillInstallCommand({ cwd: other, force: true }, output())).toBe(ExitCode.Usage);
+    expect(await readdir(join(dir, 'home'))).toEqual(['systemscope']);
+    await rm(dir, { recursive: true, force: true });
   });
 });
