@@ -8,6 +8,7 @@ import {
   techName,
 } from '@systemscope/spec';
 import { isTestPath } from './files.ts';
+import { folderLinks, linkCalls } from './links.ts';
 
 /** Frameworks that serve requests: a module with one is a service. */
 const SERVERS = new Set([
@@ -158,7 +159,14 @@ interface Part {
   code: string;
   tech: string[];
   routes: ScanRoute[];
-  uses: { to: string; protocol: string; evidence: string }[];
+  uses: {
+    to: string;
+    protocol: string;
+    evidence: string;
+    confidence: 'confirmed' | 'inferred';
+    /** A second arrow to the same node needs a name of its own. */
+    name?: string;
+  }[];
 }
 
 /**
@@ -233,6 +241,7 @@ export function starterFromScan(
         to: t.id,
         protocol: protocolFor(t.id, storeKind),
         evidence: fileOf.get(`${module.path}#${t.id}`) ?? module.files[0] ?? '',
+        confidence: 'inferred' as const,
       }));
     parts.push({
       id: unique(idFrom(module.path === '.' ? name : posix.basename(module.path))),
@@ -242,6 +251,22 @@ export function starterFromScan(
       tech: tech.filter((id) => !PART_KINDS[techInfo(id)?.category ?? '']),
       routes,
       uses,
+    });
+  }
+
+  // Arrows between parts, from the calls one makes to the other's routes.
+  const partIn = new Map(parts.map((part) => [part.code, part]));
+  for (const arrow of folderLinks(linkCalls(scan.routes, scan.calls), ownerOf)) {
+    const from = partIn.get(arrow.from);
+    const to = partIn.get(arrow.to);
+    if (!from || !to) continue;
+    const second = from.uses.some((use) => use.to === to.id);
+    from.uses.push({
+      to: to.id,
+      protocol: arrow.protocol,
+      evidence: arrow.evidence,
+      confidence: arrow.confidence,
+      ...(second ? { name: arrow.protocol } : {}),
     });
   }
 
@@ -282,7 +307,7 @@ export function starterFromScan(
       lines.push('    uses:');
       for (const use of part.uses) {
         lines.push(
-          `      - { to: ${use.to}, protocol: ${use.protocol}, evidence: ${scalar(use.evidence)}, confidence: inferred }`,
+          `      - { to: ${use.to}, ${use.name ? `name: ${use.name}, ` : ''}protocol: ${use.protocol}, evidence: ${scalar(use.evidence)}, confidence: ${use.confidence} }`,
         );
       }
     }
