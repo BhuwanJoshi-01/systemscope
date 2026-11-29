@@ -24,12 +24,13 @@ pnpm install
 | `pnpm check` | Biome lint + format check, then TypeScript type checking |
 | `pnpm fix` | applies Biome's safe fixes and formatting |
 | `pnpm test` | runs the Vitest suite |
-| `pnpm build` | builds every package, one at a time |
+| `pnpm build` | builds every package, one at a time: the web UI, then the CLI with the UI, demo and skill beside it |
+| `pnpm pack:check` | after a build: packs the CLI as npm would publish it, installs the tarball in an empty folder and runs it there |
 | `pnpm --filter @systemscope/web dev` | starts the web UI in development mode (it shows the demo until a runner answers) |
 | `pnpm e2e` | builds the UI and runs the browser tests against `systemscope demo` and a generated 500-node system |
 | `pnpm e2e perf` | only the performance test; it prints how long each step took ([map performance](docs/dev/performance.md)) |
 
-Run `pnpm fix && pnpm check && pnpm test` before you open a pull request. CI runs the same steps on Node 22 and 24.
+Run `pnpm fix && pnpm check && pnpm test` before you open a pull request. CI runs the same steps, then `pnpm build` and `pnpm pack:check`, on Node 22.19 (the oldest the package supports) and Node 24.
 
 ## Repository layout
 
