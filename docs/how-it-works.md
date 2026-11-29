@@ -244,7 +244,7 @@ The same files always give the same output, byte for byte, so a scan can be comp
 
 `systemscope init --scan` turns the scan into a starter manifest: a part for each app, service and worker with its endpoints, a node for each datastore, queue and outside service, and the arrows between them. Arrows come from two places:
 
-- **Calls matched to routes.** The web app calls `/v1/me` and only the API answers it, so the web app uses the API. When several parts answer a call alike, the one its base names wins (a call to `${ASR_URL}/transcribe` goes to `asr`); otherwise the call draws no arrow, because a wrong arrow is worse than a missing one.
+- **Calls matched to routes.** The web app calls `/v1/me` and only the API answers it, so the web app uses the API. When several parts answer a call alike, the one its base names wins (a call to `${SEARCH_URL}/query` goes to `search`); otherwise the call draws no arrow, because a wrong arrow is worse than a missing one.
 - **Dependency files.** A service that depends on `ioredis` probably talks to Redis.
 
 Every fact carries **evidence** (the file and line it came from) and a **confidence**: `confirmed` when it was read in the code, `inferred` when it was guessed. A person, or an agent, then checks the guesses. `--out` writes the map somewhere else, with `project.root` pointing back at the code, for a map that must not live in the repository it describes.
