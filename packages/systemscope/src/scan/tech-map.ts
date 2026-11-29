@@ -171,3 +171,116 @@ export const TOOLS: Record<string, string> = {
   bun: 'bun',
   deno: 'deno',
 };
+
+/** Maven coordinates, as `group:artifact`, or `group:` for every artifact of a group. */
+export const MAVEN: Record<string, string> = {
+  'org.springframework.boot:spring-boot-starter-web': 'spring',
+  'org.springframework.boot:spring-boot-starter-webflux': 'spring',
+  'org.springframework.boot:spring-boot-starter': 'spring',
+  'org.springframework.boot:spring-boot-starter-data-redis': 'redis',
+  'org.springframework.boot:spring-boot-starter-amqp': 'rabbitmq',
+  'org.springframework.kafka:spring-kafka': 'kafka',
+  'org.postgresql:postgresql': 'postgresql',
+  'com.mysql:mysql-connector-j': 'mysql',
+  'mysql:mysql-connector-java': 'mysql',
+  'org.mariadb.jdbc:mariadb-java-client': 'mariadb',
+  'org.mongodb:': 'mongodb',
+  'redis.clients:jedis': 'redis',
+  'io.lettuce:lettuce-core': 'redis',
+  'org.apache.kafka:kafka-clients': 'kafka',
+  'com.rabbitmq:amqp-client': 'rabbitmq',
+  'io.grpc:': 'grpc',
+  'com.stripe:stripe-java': 'stripe',
+  'co.elastic.clients:': 'elasticsearch',
+  'org.elasticsearch.client:': 'elasticsearch',
+  'software.amazon.awssdk:s3': 's3',
+  'software.amazon.awssdk:sqs': 'sqs',
+  'com.graphql-java:': 'graphql',
+};
+
+/** Ruby gems. */
+export const GEMS: Record<string, string> = {
+  rails: 'rails',
+  sidekiq: 'sidekiq',
+  pg: 'postgresql',
+  mysql2: 'mysql',
+  trilogy: 'mysql',
+  sqlite3: 'sqlite',
+  mongoid: 'mongodb',
+  redis: 'redis',
+  bunny: 'rabbitmq',
+  'ruby-kafka': 'kafka',
+  karafka: 'kafka',
+  stripe: 'stripe',
+  twilio: 'twilio',
+  'aws-sdk-s3': 's3',
+  'aws-sdk-sqs': 'sqs',
+  graphql: 'graphql',
+  elasticsearch: 'elasticsearch',
+  'meilisearch-rails': 'meilisearch',
+};
+
+/** Composer packages. */
+export const COMPOSER: Record<string, string> = {
+  'laravel/framework': 'laravel',
+  'predis/predis': 'redis',
+  'php-amqplib/php-amqplib': 'rabbitmq',
+  'stripe/stripe-php': 'stripe',
+  'twilio/sdk': 'twilio',
+  'elasticsearch/elasticsearch': 'elasticsearch',
+  'meilisearch/meilisearch-php': 'meilisearch',
+  'mongodb/mongodb': 'mongodb',
+  'aws/aws-sdk-php': 's3',
+};
+
+/** NuGet packages, by exact id or by prefix ending in a dot. */
+export const NUGET: Record<string, string> = {
+  'Npgsql.': 'postgresql',
+  Npgsql: 'postgresql',
+  'Pomelo.EntityFrameworkCore.MySql': 'mysql',
+  MySqlConnector: 'mysql',
+  'MySql.Data': 'mysql',
+  'StackExchange.Redis': 'redis',
+  'MongoDB.Driver': 'mongodb',
+  'RabbitMQ.Client': 'rabbitmq',
+  'Confluent.Kafka': 'kafka',
+  'Grpc.AspNetCore': 'grpc',
+  'Grpc.Net.Client': 'grpc',
+  'Stripe.net': 'stripe',
+  'AWSSDK.S3': 's3',
+  'AWSSDK.SQS': 'sqs',
+  'HotChocolate.AspNetCore': 'graphql',
+  'Elastic.Clients.Elasticsearch': 'elasticsearch',
+};
+
+/** Rust crates. */
+export const CARGO: Record<string, string> = {
+  axum: 'axum',
+  'tokio-postgres': 'postgresql',
+  postgres: 'postgresql',
+  mysql_async: 'mysql',
+  redis: 'redis',
+  mongodb: 'mongodb',
+  rdkafka: 'kafka',
+  lapin: 'rabbitmq',
+  'async-nats': 'nats',
+  tonic: 'grpc',
+  'async-graphql': 'graphql',
+  'aws-sdk-s3': 's3',
+  'aws-sdk-sqs': 'sqs',
+  'meilisearch-sdk': 'meilisearch',
+  elasticsearch: 'elasticsearch',
+};
+
+/** Dart and Flutter packages. */
+export const PUB: Record<string, string> = {
+  flutter: 'flutter',
+  firebase_core: 'firebase',
+  cloud_firestore: 'firebase',
+  supabase_flutter: 'supabase',
+  supabase: 'supabase',
+  stripe_sdk: 'stripe',
+  flutter_stripe: 'stripe',
+  graphql_flutter: 'graphql',
+  grpc: 'grpc',
+};

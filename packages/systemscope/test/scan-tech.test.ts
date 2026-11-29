@@ -168,3 +168,143 @@ describe('cleanVersion', () => {
     expect(cleanVersion(raw)).toBe(version);
   });
 });
+
+describe('JVM, Ruby, PHP, .NET, Rust and Dart projects', () => {
+  let other: ScanResult;
+  let otherDir = '';
+  const OTHER: Record<string, string> = {
+    'orders/pom.xml': [
+      '<project>',
+      '  <parent>',
+      '    <groupId>org.springframework.boot</groupId>',
+      '    <artifactId>spring-boot-starter-parent</artifactId>',
+      '    <version>3.3.2</version>',
+      '  </parent>',
+      '  <properties><java.version>21</java.version></properties>',
+      '  <dependencies>',
+      '    <dependency>',
+      '      <groupId>org.springframework.boot</groupId>',
+      '      <artifactId>spring-boot-starter-web</artifactId>',
+      '    </dependency>',
+      '    <dependency>',
+      '      <groupId>org.postgresql</groupId>',
+      '      <artifactId>postgresql</artifactId>',
+      '      <version>${postgres.version}</version>',
+      '    </dependency>',
+      '    <dependency>',
+      '      <groupId>org.mongodb</groupId>',
+      '      <artifactId>mongodb-driver-sync</artifactId>',
+      '      <version>5.1.0</version>',
+      '    </dependency>',
+      '  </dependencies>',
+      '</project>',
+    ].join('\n'),
+    'billing/build.gradle.kts': [
+      'plugins { id("org.springframework.boot") version "3.2.5" }',
+      'java { toolchain { languageVersion = JavaLanguageVersion.of(17) } }',
+      'dependencies {',
+      '  implementation("org.apache.kafka:kafka-clients:3.7.0")',
+      "  implementation 'com.stripe:stripe-java:26.0.0'",
+      '}',
+    ].join('\n'),
+    'shop/Gemfile': "ruby '3.3.0'\ngem 'rails', '~> 7.1'\ngem 'sidekiq'\ngem 'pg'\ngem 'devise'\n",
+    'shop/Gemfile.lock':
+      'GEM\n  specs:\n    pg (1.5.6)\n    rails (7.1.3.4)\n    sidekiq (7.2.4)\n',
+    'blog/composer.json': JSON.stringify({
+      require: { php: '^8.2', 'laravel/framework': '^11.0', 'predis/predis': '^2.2' },
+    }),
+    'Api/Api.csproj': [
+      '<Project Sdk="Microsoft.NET.Sdk.Web">',
+      '  <PropertyGroup><TargetFramework>net8.0</TargetFramework></PropertyGroup>',
+      '  <ItemGroup>',
+      '    <PackageReference Include="Npgsql.EntityFrameworkCore.PostgreSQL" Version="8.0.4" />',
+      '    <PackageReference Include="StackExchange.Redis" Version="2.8.0" />',
+      '  </ItemGroup>',
+      '</Project>',
+    ].join('\n'),
+    'engine/Cargo.toml': [
+      '[package]',
+      'name = "engine"',
+      'rust-version = "1.78"',
+      '',
+      '[dependencies]',
+      'axum = "0.7.5"',
+      'tonic = { version = "0.12", features = ["tls"] }',
+      'serde = "1"',
+    ].join('\n'),
+    'app/pubspec.yaml': [
+      'name: app',
+      'environment:',
+      "  sdk: '>=3.3.0 <4.0.0'",
+      'dependencies:',
+      '  flutter:',
+      '    sdk: flutter',
+      '  supabase_flutter: ^2.5.0',
+      '  http: ^1.2.0',
+    ].join('\n'),
+  };
+
+  beforeAll(async () => {
+    otherDir = await mkdtemp(join(tmpdir(), 'ss-scan-tech-more-'));
+    for (const [path, content] of Object.entries(OTHER)) {
+      await mkdir(dirname(join(otherDir, path)), { recursive: true });
+      await writeFile(join(otherDir, path), content);
+    }
+    other = await scanProject(otherDir);
+  });
+  afterAll(() => rm(otherDir, { recursive: true, force: true }));
+
+  const found = (id: string) => other.tech.find((t) => t.id === id);
+
+  it('names the parts of each project', () => {
+    expect(other.tech.map((t) => t.id)).toEqual([
+      'aspnet',
+      'axum',
+      'flutter',
+      'grpc',
+      'kafka',
+      'laravel',
+      'mongodb',
+      'postgresql',
+      'rails',
+      'redis',
+      'sidekiq',
+      'spring',
+      'stripe',
+      'supabase',
+    ]);
+  });
+
+  it('keeps the versions each file gives, and never a property as a version', () => {
+    expect(found('spring')?.packages).toEqual([
+      { name: 'org.springframework.boot', versions: ['3.2.5'] },
+      { name: 'org.springframework.boot:spring-boot-starter-parent', versions: ['3.3.2'] },
+      { name: 'org.springframework.boot:spring-boot-starter-web', versions: [] },
+    ]);
+    expect(found('postgresql')?.packages).toEqual([
+      { name: 'Npgsql.EntityFrameworkCore.PostgreSQL', versions: ['8.0.4'] },
+      { name: 'org.postgresql:postgresql', versions: [] },
+      { name: 'pg', versions: ['1.5.6'] },
+    ]);
+    expect(found('rails')?.packages).toEqual([{ name: 'rails', versions: ['7.1.3.4', '~>7.1'] }]);
+    expect(found('rails')?.where).toEqual(['shop/Gemfile', 'shop/Gemfile.lock']);
+    expect(found('laravel')?.packages).toEqual([{ name: 'laravel/framework', versions: ['11.0'] }]);
+    expect(found('axum')?.packages).toEqual([{ name: 'axum', versions: ['0.7.5'] }]);
+    expect(found('grpc')?.packages).toEqual([{ name: 'tonic', versions: ['0.12'] }]);
+    expect(found('flutter')?.where).toEqual(['app/pubspec.yaml']);
+    expect(found('supabase')?.packages).toEqual([
+      { name: 'supabase_flutter', versions: ['2.5.0'] },
+    ]);
+  });
+
+  it('reads the runtimes each ecosystem asks for', () => {
+    expect(other.runtimes.map((r) => [r.id, r.versions])).toEqual([
+      ['dart', ['>=3.3.0<4.0.0']],
+      ['dotnet', ['8.0']],
+      ['java', ['17', '21']],
+      ['php', ['^8.2']],
+      ['ruby', ['3.3.0']],
+      ['rust', ['1.78']],
+    ]);
+  });
+});
