@@ -5,7 +5,7 @@ Infrastructure files say which parts exist and how they find each other, even wh
 | file | what it tells you |
 |---|---|
 | `docker-compose.yml` | `scan --json` lists them under `services`. Each service is a candidate node. `image: postgres:17` means a `database` node; `build: ./api` means the `api` code folder; `ports: ["3000:3000"]` gives the local address (`urls.api: http://127.0.0.1:3000`); `depends_on` and URLs in `environment` (`DATABASE_URL: postgres://db:5432/…`) suggest arrows. |
-| Kubernetes manifests, Helm charts | `Deployment` names are services, `Service` ports are their addresses, `Ingress` paths are prefixes in front of them. |
+| Kubernetes manifests, Helm charts | `scan --json` lists plain manifests under `workloads`. `Deployment` names are services, `Service` ports are their addresses, `Ingress` paths are prefixes in front of them. |
 | `Dockerfile` | The runtime and its version (`FROM node:20`); the scanner reads these. |
 | `.env.example` | **Names** of the settings each service needs: use them in placeholders. Never read real `.env` files. |
 | nginx, Caddy, Traefik configs | A gateway node (`kind: gateway`), and the prefixes it routes to each service (`location /api/ { proxy_pass http://api:3000; }`). |
