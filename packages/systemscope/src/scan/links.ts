@@ -74,6 +74,42 @@ export function linkCalls(routes: readonly ScanRoute[], calls: readonly ScanCall
   return links;
 }
 
+/** A link that says one part calls another. */
+export interface CrossLink<Owner> {
+  link: CallLink;
+  from: Owner;
+  to: Owner;
+}
+
+/**
+ * The links that show one part calling another. A call whose best fits include a route of its
+ * own part is taken to call its own part, as a smoke script calls its own service's `/health`;
+ * a call whose best fits are routes of several other parts is ambiguous. Neither draws an arrow:
+ * a wrong arrow is worse than a missing one, which a person adds.
+ */
+export function crossLinks<Owner>(
+  links: readonly CallLink[],
+  ownerOf: (file: string) => Owner | undefined,
+): CrossLink<Owner>[] {
+  const byCall = new Map<ScanCall, CallLink[]>();
+  for (const link of links) {
+    const same = byCall.get(link.call);
+    if (same) same.push(link);
+    else byCall.set(link.call, [link]);
+  }
+  const file = (evidence: string) => evidence.replace(/:\d+$/, '');
+  const result: CrossLink<Owner>[] = [];
+  for (const [call, fits] of byCall) {
+    const from = ownerOf(file(call.evidence));
+    if (from === undefined) continue;
+    const targets = new Set(fits.map((link) => ownerOf(file(link.route.evidence))));
+    const [to] = targets;
+    if (targets.size !== 1 || to === undefined || to === from) continue;
+    for (const link of fits) result.push({ link, from, to });
+  }
+  return result;
+}
+
 /** One arrow between folders of the project, with the calls that show it. */
 export interface FolderLink {
   from: string;
@@ -87,18 +123,16 @@ export interface FolderLink {
 }
 
 /**
- * The arrows between folders that calls show: each call's folder uses each folder whose routes
- * answer it. Calls inside one folder, such as a Next.js page calling its own API, are no arrow.
+ * The arrows between folders that calls show: each call's folder uses the folder whose routes
+ * answer it. Calls inside one folder, such as a Next.js page calling its own API, are no arrow,
+ * and neither are calls that could go to several folders (see `crossLinks`).
  */
 export function folderLinks(
   links: readonly CallLink[],
   ownerOf: (file: string) => string | undefined,
 ): FolderLink[] {
   const arrows = new Map<string, FolderLink>();
-  for (const link of links) {
-    const from = ownerOf(link.call.evidence.replace(/:\d+$/, ''));
-    const to = ownerOf(link.route.evidence.replace(/:\d+$/, ''));
-    if (from === undefined || to === undefined || from === to) continue;
+  for (const { link, from, to } of crossLinks(links, ownerOf)) {
     const key = `${from}\0${to}\0${link.call.protocol}`;
     const sure =
       link.match === 'exact' &&

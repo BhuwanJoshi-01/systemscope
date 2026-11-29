@@ -7,7 +7,7 @@ import { afterAll, describe, expect, it } from 'vitest';
 import { initCommand } from '../src/cli/init.ts';
 import { ExitCode } from '../src/exit-codes.ts';
 import { loadManifest } from '../src/manifest/load.ts';
-import { folderLinks, linkCalls } from '../src/scan/links.ts';
+import { crossLinks, folderLinks, linkCalls } from '../src/scan/links.ts';
 
 const FIXTURES = fileURLToPath(new URL('./fixtures/scan/', import.meta.url));
 const made: string[] = [];
@@ -84,6 +84,30 @@ describe('linking calls to routes', () => {
         confidence: 'confirmed',
         calls: 2,
       },
+    ]);
+  });
+
+  it('draws no arrow for a call its own part answers, or one several parts answer', () => {
+    const owner = (file: string) => file.split('/')[0];
+    const routes = [
+      route('GET', '/health', 'api/app.ts:3'),
+      route('GET', '/health', 'asr/main.py:9'),
+      route('GET', '/health', 'search/main.go:4'),
+      route('GET', '/v1/me', 'api/routes/me.ts:2'),
+    ];
+    const calls = [
+      // A smoke script in the API's folder checks its own service.
+      call('GET', '/health', 'api/scripts/smoke.mjs:26'),
+      // The web app could mean any of three services.
+      call('GET', '/health', 'web/status.ts:5'),
+      call('GET', '/v1/me', 'web/session.ts:12'),
+    ];
+    const cross = crossLinks(linkCalls(routes, calls), owner);
+    expect(cross.map(({ link, from, to }) => [from, to, link.call.evidence])).toEqual([
+      ['web', 'api', 'web/session.ts:12'],
+    ]);
+    expect(folderLinks(linkCalls(routes, calls), owner).map((a) => `${a.from}->${a.to}`)).toEqual([
+      'web->api',
     ]);
   });
 

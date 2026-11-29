@@ -13,7 +13,7 @@ import {
   type ScanRoute,
 } from '@systemscope/spec';
 import type { LoadedManifest } from '../manifest/load.ts';
-import { linkCalls } from '../scan/links.ts';
+import { crossLinks, linkCalls } from '../scan/links.ts';
 
 /** A map endpoint, as drift compares it. */
 export interface MappedEndpoint {
@@ -359,12 +359,12 @@ export async function computeDrift(input: DriftInput): Promise<DriftReport> {
     const seen = arrows.get(key);
     if (!seen || (sure && !seen.sure)) arrows.set(key, { from, to, call, sure });
   };
-  for (const link of linkCalls(scan.routes, scan.calls)) {
+  for (const { link, from, to } of crossLinks(linkCalls(scan.routes, scan.calls), nodeOf)) {
     const sure =
       link.match === 'exact' &&
       link.call.confidence === 'confirmed' &&
       link.route.confidence === 'confirmed';
-    remember(nodeOf(link.call.evidence), nodeOf(link.route.evidence), link.call, sure);
+    remember(from, to, link.call, sure);
   }
   const byHost = new Map<string, GraphNode>();
   for (const node of graph.nodes.values()) {
