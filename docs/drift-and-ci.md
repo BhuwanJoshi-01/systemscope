@@ -21,7 +21,7 @@ systemscope check --format github    # annotations on the pull request
 `check` first validates the manifest, then scans the project's code (see `systemscope scan`), then compares:
 
 - **Routes.** Each route the scanner finds belongs to the node whose `code:` folder holds its file. Routes missing from the map, and endpoints missing from the code, are drift.
-- **Arrows.** The scan also lists the calls the code makes (`fetch`, axios, WebSocket, and the project's own wrappers around them). A call that one part makes to another part's routes, or to a host an outside service lists under `hosts`, needs an arrow in the map: `uses: [{ to: api }]`. The path must fit the route segment by segment: a value such as `1` fits a parameter such as `{id}`.
+- **Arrows.** The scan also lists the calls the code makes (`fetch`, axios, WebSocket, and the project's own wrappers around them). A call that one part makes to another part's routes, or to a host an outside service lists under `hosts`, needs an arrow in the map: `uses: [{ to: api }]`. The path must fit the route segment by segment: a value such as `1` fits a parameter such as `{id}`. When the routes of several parts fit a call equally well, the part its base names wins, so ``${env.asrUrl}/transcribe`` goes to `asr`; that is a guess, so a missing arrow is only a warning. A call whose base names none of them, or that could be a call to its own part, draws no arrow. A part whose framework no detector reads answers the endpoints the map gives it.
 - **Code folders.** A node's `code:` folder must exist.
 - **Evidence.** `evidence:` that points at a file which is gone is stale.
 
