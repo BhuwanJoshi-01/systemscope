@@ -317,3 +317,39 @@ describe('JVM, Ruby, PHP, .NET, Rust and Dart projects', () => {
     ]);
   });
 });
+
+describe('pyproject.toml', () => {
+  it('reads the whole dependency list, with extras, comments, ranges and markers', async () => {
+    const pyDir = await mkdtemp(join(tmpdir(), 'ss-scan-pyproject-'));
+    try {
+      await writeFile(
+        join(pyDir, 'pyproject.toml'),
+        [
+          '[project]  # the service',
+          'name = "app"',
+          'dependencies = [',
+          '    "fastapi[standard]>=0.141.1,<1.0.0",',
+          '    # "flask>=3", commented out',
+          "    'psycopg[binary]<4.0.0,>=3.3.6',",
+          '    "redis>=5 ; python_version >= \'3.9\'",',
+          '    "celery~=5.4",',
+          ']',
+          '',
+          '[tool.hatch.envs.default]',
+          'dependencies = ["django>=5"]',
+        ].join('\n'),
+      );
+      const scan = await scanProject(pyDir);
+      expect(
+        scan.tech.map((t) => [t.id, t.packages.map((p) => `${p.name} ${p.versions}`)]),
+      ).toEqual([
+        ['celery', ['celery 5.4']],
+        ['fastapi', ['fastapi >=0.141.1']],
+        ['postgresql', ['psycopg >=3.3.6']],
+        ['redis', ['redis >=5']],
+      ]);
+    } finally {
+      await rm(pyDir, { recursive: true, force: true });
+    }
+  });
+});

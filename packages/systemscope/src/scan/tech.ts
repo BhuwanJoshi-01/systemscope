@@ -25,6 +25,38 @@ export function cleanVersion(raw: string | undefined): string | undefined {
   return /^[<>=!~^]+\s*\d/.test(text) ? text.replace(/\s+/g, '') : undefined;
 }
 
+/**
+ * The strings in the TOML array whose `[` is at `open`, read to its matching `]`: brackets
+ * inside strings (`"fastapi[standard]"`) and comments do not end it.
+ */
+function tomlStrings(text: string, open: number): string[] {
+  const strings: string[] = [];
+  let depth = 0;
+  for (let i = open; i < text.length; i++) {
+    const char = text.charAt(i);
+    if (char === '"' || char === "'") {
+      // Basic strings ("…") have escapes; literal strings ('…') do not.
+      let value = '';
+      let j = i + 1;
+      while (j < text.length && text.charAt(j) !== char && text.charAt(j) !== '\n') {
+        const escaped = char === '"' && text.charAt(j) === '\\';
+        value += text.charAt(escaped ? j + 1 : j);
+        j += escaped ? 2 : 1;
+      }
+      strings.push(value);
+      i = j;
+    } else if (char === '#') {
+      const end = text.indexOf('\n', i);
+      i = end === -1 ? text.length : end;
+    } else if (char === '[') depth += 1;
+    else if (char === ']') {
+      depth -= 1;
+      if (depth === 0) break;
+    }
+  }
+  return strings;
+}
+
 const DEPENDENCY_FILES = new Set([
   'package.json',
   'pyproject.toml',
@@ -225,8 +257,16 @@ export class TechDetector implements Detector {
     const name = pkg.toLowerCase().replace(/[_.]/g, '-');
     const id = PYPI[name];
     if (!id) return;
-    const exact = /^==\s*([\w.+-]+)$/.exec(spec.trim());
-    this.#found(id, name, exact ? exact[1] : cleanVersion(spec.replace(/,.*$/, '')), path);
+    // Of a range such as `<4.0.0,>=3.1`, the lower bound says most about the version in use.
+    // An environment marker (`; sys_platform == "win32"`) is not part of it.
+    const clauses = spec
+      .replace(/;.*$/, '')
+      .split(',')
+      .map((clause) => clause.trim())
+      .filter(Boolean);
+    const clause = clauses.find((c) => /^(?:==|~=|>=|>)/.test(c)) ?? clauses[0] ?? '';
+    const exact = /^==\s*([\w.+-]+)$/.exec(clause);
+    this.#found(id, name, exact ? exact[1] : cleanVersion(clause), path);
   }
 
   /** `fastapi==0.110.0`, `celery[redis]>=5`, comments and options left out. */
@@ -239,14 +279,16 @@ export class TechDetector implements Detector {
     }
   }
 
-  /** PEP 621 `dependencies = [...]` and Poetry's `[tool.poetry.dependencies]`. */
+  /** PEP 621 `dependencies = [...]` under `[project]`, and Poetry's `[tool.poetry.dependencies]`. */
   #pyproject(path: string, text: string): void {
-    const list = /^\s*dependencies\s*=\s*\[([\s\S]*?)\]/m.exec(text)?.[1] ?? '';
-    for (const item of list.matchAll(/["']([^"']+)["']/g)) {
-      const match = /^([A-Za-z0-9][\w.-]*)(?:\[[^\]]*\])?\s*([<>=!~^].*)?$/.exec(
-        item[1]?.trim() ?? '',
-      );
-      if (match?.[1]) this.#python(match[1], match[2] ?? '', path);
+    for (const list of text.matchAll(/^[ \t]*dependencies[ \t]*=[ \t]*\[/gm)) {
+      // Only the project's own: tables such as hatch environments list tools, not the system.
+      const headers = [...text.slice(0, list.index).matchAll(/^\[([^\]\n]+)\][ \t]*(?:#.*)?$/gm)];
+      if (headers.at(-1)?.[1]?.trim() !== 'project') continue;
+      for (const item of tomlStrings(text, list.index + list[0].length - 1)) {
+        const match = /^([A-Za-z0-9][\w.-]*)(?:\[[^\]]*\])?\s*([<>=!~^].*)?$/.exec(item.trim());
+        if (match?.[1]) this.#python(match[1], match[2] ?? '', path);
+      }
     }
     const poetry =
       /^\[tool\.poetry\.(?:group\.\w+\.)?dependencies\]\s*$([\s\S]*?)(?=^\[|(?![\s\S]))/m.exec(
