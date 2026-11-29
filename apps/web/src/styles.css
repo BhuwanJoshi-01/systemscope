@@ -284,6 +284,18 @@
     opacity: 0;
     pointer-events: none;
   }
+  /* While editing, a part's edges are where arrows are drawn from and to. */
+  .editing .node-handle {
+    opacity: 1;
+    pointer-events: auto;
+    width: 10px;
+    height: 10px;
+    background: var(--panel);
+    border: 1.5px solid var(--accent);
+  }
+  .editing .node-handle:hover {
+    background: var(--accent);
+  }
 
   /* Edges: solid for request/response, dashed for async messages, tinted for data access. */
   .protocol-edge {

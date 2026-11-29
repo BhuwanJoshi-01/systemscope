@@ -5,13 +5,17 @@ import {
   Controls,
   MiniMap,
   type NodeProps,
+  Panel,
   ReactFlow,
   ReactFlowProvider,
   useReactFlow,
   type Viewport,
 } from '@xyflow/react';
-import { memo, useEffect, useMemo, useRef } from 'react';
+import { Plus } from 'lucide-react';
+import { memo, useCallback, useEffect, useMemo, useRef } from 'react';
 import { useDemo } from '../demo/demo.ts';
+import { addPart, connect, deleteArrow, deletePart } from '../edit/map-edits.ts';
+import { useEdit } from '../edit/store.ts';
 import { type Selection, useSelection } from '../state/selection.ts';
 import { useTheme } from '../state/theme.ts';
 import { DriftTray } from './DriftTray.tsx';
@@ -130,6 +134,19 @@ function MapCanvas({ graph, issues }: { graph: Graph; issues?: Record<string, Is
   const layout = useLayout(graph);
   const selected = useSelection((s) => s.selected);
   const select = useSelection((s) => s.select);
+  const editing = useEdit((s) => s.editing);
+  const push = useEdit((s) => s.push);
+  const addNewPart = useCallback(() => {
+    const { id, edit } = addPart(graph);
+    push(edit);
+    select({ kind: 'node', id });
+  }, [graph, push, select]);
+  const deleteSelected = useCallback(() => {
+    if (selected?.kind === 'node') push(...deletePart(graph, selected.id));
+    else if (selected?.kind === 'edge') push(...deleteArrow(graph, selected.id));
+    else return;
+    select(null);
+  }, [graph, push, select, selected]);
   // The tray needs a runner to scan the code: not in the demo.
   const live = useDemo((s) => s.reason) === null;
   const theme = useTheme((s) => s.theme);
@@ -165,7 +182,8 @@ function MapCanvas({ graph, issues }: { graph: Graph; issues?: Record<string, Is
     });
   }, [selected, shown, graph, fitView]);
 
-  // F fits the whole map; Esc clears the selection. Typing in a field is never intercepted.
+  // F fits the whole map; Esc clears the selection. While editing, N adds a part and Delete
+  // removes the selection. Typing in a field is never intercepted.
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
       const target = event.target as HTMLElement | null;
@@ -176,11 +194,17 @@ function MapCanvas({ graph, issues }: { graph: Graph; issues?: Record<string, Is
         void fitView({ ...FIT_ALL, duration: reducedMotion() ? 0 : 300 });
       } else if (event.key === 'Escape') {
         select(null);
+      } else if (editing && (event.key === 'n' || event.key === 'N')) {
+        event.preventDefault();
+        addNewPart();
+      } else if (editing && (event.key === 'Delete' || event.key === 'Backspace')) {
+        event.preventDefault();
+        deleteSelected();
       }
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [fitView, select]);
+  }, [fitView, select, editing, addNewPart, deleteSelected]);
 
   if (!shown)
     return <div className="grid h-full place-items-center text-text-3">Arranging the map…</div>;
@@ -199,7 +223,15 @@ function MapCanvas({ graph, issues }: { graph: Graph; issues?: Record<string, Is
       onlyRenderVisibleElements={large}
       minZoom={large ? 0.05 : 0.2}
       maxZoom={2}
-      nodesConnectable={false}
+      nodesConnectable={editing}
+      onConnect={(connection) => {
+        // Frames are drawn as nodes too: arrows only join parts.
+        if (connection.source.startsWith('g:') || connection.target.startsWith('g:')) return;
+        const edit = connect(graph, connection.source, connection.target);
+        if (edit) push(edit);
+      }}
+      deleteKeyCode={null}
+      className={editing ? 'editing' : undefined}
       onNodeClick={(_event, node) => {
         clickedOnMap.current = true;
         select(
@@ -216,6 +248,26 @@ function MapCanvas({ graph, issues }: { graph: Graph; issues?: Record<string, Is
     >
       <Background variant={BackgroundVariant.Dots} gap={22} size={1} color="var(--line-strong)" />
       <Controls showInteractive={false} position="bottom-left" fitViewOptions={FIT_ALL} />
+      {editing ? (
+        <Panel position="top-left" className="!m-3">
+          <div className="flex max-w-[560px] items-center gap-2.5 rounded-lg border border-line bg-panel py-1.5 pl-1.5 pr-3 text-[12px] text-text-3 shadow-md">
+            <button
+              type="button"
+              aria-keyshortcuts="N"
+              title="Add a part (N)"
+              onClick={addNewPart}
+              className="flex shrink-0 items-center gap-1 rounded-md border border-line px-2 py-1 text-text-2 hover:border-line-strong hover:text-text"
+            >
+              <Plus size={13} aria-hidden />
+              Add part
+            </button>
+            <span>
+              Drag from a part's right edge to another to draw an arrow. Delete removes what is
+              selected.
+            </span>
+          </div>
+        </Panel>
+      ) : null}
       {live ? <DriftTray graph={graph} onSelect={(id) => select({ kind: 'node', id })} /> : null}
       {large && (
         <MiniMap<MapFlowNode>
