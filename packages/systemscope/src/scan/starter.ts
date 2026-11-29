@@ -104,7 +104,52 @@ export interface Starter {
   endpoints: number;
 }
 
-const HEALTH = /^\/(api\/)?(v\d+\/)?(health|healthz|ping|status|ready|live|livez|readyz)$/;
+/** Names that only ever mean a health check, wherever they sit: `/utils/health-check`. */
+const HEALTH_NAMES = [
+  'health',
+  'healthz',
+  'healthcheck',
+  'health-check',
+  'health_check',
+  'livez',
+  'readyz',
+  'liveness',
+  'readiness',
+];
+/** Names that mean a health check only right under the root or `/api/v1`: not `/jobs/status`. */
+const ROOT_HEALTH_NAMES = ['live', 'ready', 'status', 'ping'];
+
+/** How much a path looks like a health check: lower is better, undefined is not at all. */
+function healthRank(path: string): number | undefined {
+  const segments = path.replace(/\/$/, '').split('/').slice(1);
+  if (segments.some((segment) => segment.includes('{'))) return undefined;
+  const last = segments.at(-1)?.toLowerCase() ?? '';
+  const named = HEALTH_NAMES.indexOf(last);
+  if (named >= 0) return named;
+  const atRoot = /^(?:api)?(?:\/?v\d+)?$/.test(segments.slice(0, -1).join('/'));
+  const rootNamed = ROOT_HEALTH_NAMES.indexOf(last);
+  return atRoot && rootNamed >= 0 ? HEALTH_NAMES.length + rootNamed : undefined;
+}
+
+/**
+ * The route a part's health check should call: a GET (or a route answering every method) that
+ * looks like one. Confirmed beats inferred, `health` beats `ping`, and a short path beats a long one.
+ */
+export function healthRoute(routes: readonly ScanRoute[]): ScanRoute | undefined {
+  return routes
+    .map((route) => ({ route, rank: healthRank(route.path) }))
+    .filter(
+      (c): c is { route: ScanRoute; rank: number } =>
+        c.rank !== undefined && (c.route.method === 'GET' || c.route.method === 'ALL'),
+    )
+    .sort(
+      (a, b) =>
+        Number(a.route.confidence !== 'confirmed') - Number(b.route.confidence !== 'confirmed') ||
+        a.rank - b.rank ||
+        a.route.path.length - b.route.path.length ||
+        a.route.path.localeCompare(b.route.path),
+    )[0]?.route;
+}
 
 interface Part {
   id: string;
@@ -217,7 +262,7 @@ export function starterFromScan(
     lines.push(`  ${part.id}:`, `    kind: ${part.kind}`, `    label: ${scalar(part.label)}`);
     if (part.tech.length > 0) lines.push(`    tech: [${part.tech.join(', ')}]`);
     lines.push(`    code: ${scalar(part.code)}`, '    confidence: inferred');
-    const health = part.routes.find((r) => r.method === 'GET' && HEALTH.test(r.path));
+    const health = healthRoute(part.routes);
     if (health) lines.push(`    health: { path: ${scalar(health.path)} }`);
     if (part.routes.length > 0) {
       lines.push('    endpoints:');
