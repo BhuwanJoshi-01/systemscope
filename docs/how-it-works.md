@@ -391,6 +391,54 @@ The **Load** page follows a run second by second, in two charts with one crossha
 - p50, p95 and p99 against their limits;
 - any warnings, such as a load over the service's own rate limit.
 
+## Part 10: watching real traffic
+
+Everything so far comes from the manifest and from calls SystemScope makes. **Live mode** shows
+what really happens: your own services report each piece of work they do, and the map moves
+with it.
+
+### Spans and traces
+
+Most languages have **OpenTelemetry**, a standard way for a service to report its work. Each
+piece of work is a **span**: "answered GET /products in 12 ms", "ran a query on Postgres in
+4 ms", "put a job on the queue". One request makes several spans, across several services,
+linked into one **trace**. A service reports its spans with an **exporter**, a small library you
+point at an address.
+
+SystemScope's runner is such an address: `http://127.0.0.1:7357/v1/traces`. Set
+`OTEL_EXPORTER_OTLP_ENDPOINT=http://127.0.0.1:7357` on a service that has OpenTelemetry, and its
+spans start arriving.
+
+### From spans to the map
+
+Each span says which service sent it, so it finds its part on the map by name. Then the runner
+works out where each call went: to the service whose span answered it, to the database the span
+names, to the queue its message went on, or to whatever is at the address it called. A call
+between two parts becomes a dot that travels along their arrow, and a part busy with calls
+glows.
+
+When the traffic shows something the map does not have, a service with no part, a call with
+no arrow, a route with no endpoint, it comes up in the map's tray with the line to add.
+
+### Linking a test to what really happened
+
+When SystemScope runs a flow, each call carries a **trace context**, a header named
+`traceparent` that says "this is part of trace T, and its parent is step S". A service with
+OpenTelemetry passes it on, so its spans join the flow's trace. The flow's waterfall can then
+show, under each step, what each service did for it: the database queries, the job on the
+queue, and the worker that charged the card a moment later.
+
+### Kept small, kept safe
+
+Spans stay in memory for 15 minutes and are never written to disk. Of each span, only what
+places it on the map is kept: no SQL text, no full addresses with their tokens, no headers or
+bodies. The runner takes spans without asking for the session, since exporters have none, but
+only spans: it still only answers this machine, and a web page may send spans only if it is one
+of the map's own frontends.
+
+`systemscope demo --live` shows all of this with nothing else running: the demo's stand-in
+services trace their own work, and make-believe shoppers use the shop.
+
 ## Words used in this guide
 
 | word | meaning |
@@ -419,6 +467,11 @@ The **Load** page follows a run second by second, in two charts with one crossha
 | **Ramp-up** | growing the load gradually at the start instead of all at once |
 | **Thread** | a separate line of work inside a program, so heavy work does not hold up the rest |
 | **k6** | an open-source tool for running large load tests from a script |
+| **OpenTelemetry** | a standard way for services to report the work they do |
+| **Span** | one piece of work a service reports: a request answered, a query run, a message sent |
+| **Trace** | the spans of one request, across every service it touched |
+| **Exporter** | the library that sends a service's spans somewhere, such as the runner |
+| **Trace context** | a header (`traceparent`) that tells the next service which trace a call belongs to |
 | **Edit** | one change to the manifest, such as setting a part's label, kept in a list until it is saved |
 | **Draft** | the manifest with the unsaved edits applied: what the map shows while you edit |
 | **Diff** | the lines of a file before and after a change, side by side |
