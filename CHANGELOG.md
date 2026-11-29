@@ -2,7 +2,7 @@
 
 What changed in each SystemScope release. Versions follow [semantic versioning](https://semver.org).
 
-## 0.1.0 (unreleased)
+## 0.1.0 (2026-11-29)
 
 The first release. You describe a system in one `systemscope.yaml` file, see it as a map, test it
 from the same map, and keep the map true to the code.
@@ -102,7 +102,18 @@ from the same map, and keep the map true to the code.
 - Secrets go only to the hosts of the environment they belong to. Redirects and DNS answers are
   checked again, and cloud metadata addresses are blocked.
 - Production is locked and read-only. Calls that change data ask first, away from your own
-  machine. Secrets are hidden in everything stored or shown.
+  machine. Secrets are hidden in everything stored or shown, in every form they take on the way
+  out.
+- Files are read only beside the manifest, or from your own `allowFiles`: secret files, dotenv
+  files and included manifest files alike. Only regular files are read, and manifests only up to
+  4 MB.
+- A call's host comes from its URL alone, never from a header, and only headers that carry no
+  secret follow a redirect to another origin.
+- SystemScope never writes its own files through a link a repository ships: its data folder,
+  layout, backups and drift baseline, and what `init` and `skill install` write.
+- A load counts as local only when its host is. Its host is looked up once, and the load connects
+  only there.
+- Code made to slow scanning down, and floods of spans, cannot freeze the runner.
 
 ### Packaging
 
