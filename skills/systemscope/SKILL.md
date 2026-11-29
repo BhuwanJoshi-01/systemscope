@@ -122,6 +122,10 @@ Let drift lead. Run `systemscope check --json` and work through `items`:
 
 Keep ids, comments and the order of entries. For a big repository with a lot of old drift, `systemscope check --update-baseline` records today's drift so only new drift fails CI. More in [references/cli.md](references/cli.md).
 
+## Live mode, only when asked
+
+To see real traffic on the map, services send OpenTelemetry traces to the runner. Set it up only when the user asks: it changes how their services start. Each service's `service.name` must be its part's id or `otel.serviceName`. The settings and recipes for Node, Python, Go and containers are in [references/otel.md](references/otel.md).
+
 ## When something fails
 
 `validate` reports codes such as `SS101` (unknown key) or `SS200` (unknown node), each with a position and a hint. The common ones, and how to fix them, are in [references/errors.md](references/errors.md). Safety rules, trust and environments are in [references/safety.md](references/safety.md).

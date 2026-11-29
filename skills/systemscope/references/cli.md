@@ -10,11 +10,11 @@ Every command takes the manifest file or the project folder as its argument, or 
 | `init [dir] [--scan] [--out path] [--name] [--force]` | Writes `systemscope.yaml`. With `--scan`, from a scan of the code; otherwise a commented template. With `--out`, writes it to that file or folder instead, with `project.root` pointing back at the code, and leaves the code's folder alone. | 0, 2 when the file exists (use `--force`) |
 | `validate [path] [--json] [--format github] [--strict]` | Checks the manifest. Every problem has a code, a `file:line:col` and a hint. | 0 valid, 1 warnings with `--strict`, 2 errors |
 | `check [path] [--json] [--format github\|markdown] [--strict] [--update-baseline]` | Validates, scans, and compares the map with the code. No calls, no secrets: safe in CI and on pull requests from forks. | 0 matches, 1 drift, 2 invalid manifest |
-| `serve [path] [--port] [--no-open]` | Opens the live map in the browser, on 127.0.0.1 only. | runs until stopped |
+| `serve [path] [--port] [--no-open] [--otlp-listen host:port]` | Opens the live map in the browser, on 127.0.0.1 only. It takes OpenTelemetry spans at `/v1/traces`; `--otlp-listen` adds an address that takes spans only, for services in containers. | runs until stopped |
 | `trust [path] [--yes] [--revoke]` | Shows what the workspace may reach (addresses, files, environment variables) and trusts it, so calls and tests may run. Trust lives in the user's settings, never in the repository. | 0, 4 when not trusted |
 | `test [ids…] [--env] [--tag] [--type] [--smoke] [--json] [--junit file] [--format github] [--trust] [--yes] [--allow-env env]` | Runs tests against an environment, with the same guards as the map. Load tests run only when picked by id, `--type load` or a tag. | 0 passed, 1 failed, 2 bad manifest or option, 4 a guard said no |
 | `export k6 [ids…] [--env] [--out file]` | Writes load tests as a k6 script: every load test by default. Reads no secret and calls nothing; the script takes secrets as `-e NAME=…` when the user runs it. | 0, 2 for an unknown or non-load test |
-| `demo` | Opens the map of a made-up shop, with stand-in services, to look around. | runs until stopped |
+| `demo [--live]` | Opens the map of a made-up shop, with stand-in services, to look around. With `--live`, shoppers use it, so the map moves with live traffic. | runs until stopped |
 | `schema [--out file]` | Prints the manifest JSON Schema, for editors without network access. | 0 |
 
 ## Reading `scan --json`
