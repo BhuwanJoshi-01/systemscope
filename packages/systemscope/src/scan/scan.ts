@@ -16,6 +16,7 @@ import { JvmRoutesDetector } from './routes-jvm.ts';
 import { NextRoutesDetector } from './routes-next.ts';
 import { NuxtRoutesDetector } from './routes-nuxt.ts';
 import { PythonRoutesDetector } from './routes-python.ts';
+import { RailsRoutesDetector } from './routes-rails.ts';
 import { SvelteKitRoutesDetector } from './routes-sveltekit.ts';
 import { TechDetector } from './tech.ts';
 
@@ -77,6 +78,7 @@ export async function scanProject(root: string, options: ScanOptions = {}): Prom
     new NextRoutesDetector(),
     new SvelteKitRoutesDetector(),
     new NuxtRoutesDetector(),
+    new RailsRoutesDetector(),
   ];
   const detectors = [
     tech,
