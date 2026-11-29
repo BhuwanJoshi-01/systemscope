@@ -3,6 +3,7 @@ import { join } from 'node:path';
 import { SCAN_VERSION, type ScanLanguage, type ScanResult } from '@systemscope/spec';
 import { ComposeDetector } from './compose.ts';
 import { type ListedFile, listFiles, placeOf } from './files.ts';
+import { KubernetesDetector } from './kubernetes.ts';
 import {
   countLines,
   isBinaryPath,
@@ -76,6 +77,8 @@ export async function scanProject(root: string, options: ScanOptions = {}): Prom
   const tech = new TechDetector();
   // Compose files name the images they run: their tech goes in with the rest.
   const compose = new ComposeDetector(tech);
+  // So do Kubernetes manifests, for the workloads they run.
+  const kubernetes = new KubernetesDetector(tech);
   const jsRoutes = new JsRoutesDetector();
   const pythonRoutes = new PythonRoutesDetector();
   const goRoutes = new GoRoutesDetector();
@@ -92,6 +95,7 @@ export async function scanProject(root: string, options: ScanOptions = {}): Prom
   const detectors = [
     tech,
     compose,
+    kubernetes,
     jsRoutes,
     pythonRoutes,
     goRoutes,
@@ -193,5 +197,6 @@ export async function scanProject(root: string, options: ScanOptions = {}): Prom
     ),
     calls: jsRoutes.calls(),
     services: compose.services(),
+    workloads: kubernetes.workloads(),
   };
 }

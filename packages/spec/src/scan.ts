@@ -1,5 +1,5 @@
 /** Bumped whenever the shape or meaning of a scan changes, so old results are not misread. */
-export const SCAN_VERSION = 2;
+export const SCAN_VERSION = 3;
 
 /** One language of the project, by non-blank lines. */
 export interface ScanLanguage {
@@ -151,6 +151,33 @@ export interface ScanService {
   env: string[];
 }
 
+/**
+ * A workload Kubernetes manifests run: a Deployment, StatefulSet, DaemonSet, Job or CronJob. As
+ * for Compose, its environment's values are never kept.
+ */
+export interface ScanWorkload {
+  /** Its name in the manifests: `api`. */
+  name: string;
+  /** `Deployment`, `StatefulSet`, `DaemonSet`, `Job` or `CronJob`. */
+  kind: string;
+  /** The file and the line its manifest starts on: `k8s/api.yaml:1`. */
+  evidence: string;
+  /** Its namespace, when the manifest gives one. */
+  namespace?: string;
+  /** The images its containers run, as written, sorted. */
+  images: string[];
+  /** The catalog tech the first known image is: `postgresql`. */
+  tech?: string;
+  /** The Services that send it traffic (their selector matches its pods' labels), sorted. */
+  services: string[];
+  /** Other Services its containers' environment names as a host, sorted. */
+  talksTo: string[];
+  /** The names of its containers' environment variables, sorted. Their values are never kept. */
+  env: string[];
+  /** What Ingresses route to it, as `host/path` (`shop.example.com/api`), sorted. */
+  routes: string[];
+}
+
 export interface ScanResult {
   scanVersion: number;
   /** How the files were listed: from git, which honours .gitignore, or by walking the folder. */
@@ -170,4 +197,6 @@ export interface ScanResult {
   calls: ScanCall[];
   /** Services that Docker Compose files run, sorted by name, then file. */
   services: ScanService[];
+  /** Workloads that Kubernetes manifests run, sorted by name, then file. */
+  workloads: ScanWorkload[];
 }
