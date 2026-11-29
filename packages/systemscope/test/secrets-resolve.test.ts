@@ -51,7 +51,7 @@ function clockAt(start: number): Clock {
 function context(overrides: Partial<SecretContext> = {}): SecretContext & { tracked: string[] } {
   const tracked: string[] = [];
   return {
-    projectRoot: project,
+    fileRoot: project,
     env: { API_TOKEN: 'env-token', EMPTY: '', TOTP_SEED: base32Encode(SEED) },
     allowFiles: [],
     ledger: new TotpLedger(clockAt(1_000)),

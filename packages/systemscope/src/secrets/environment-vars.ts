@@ -16,8 +16,8 @@ export interface EnvironmentVariablesInput {
   /** Dotenv files from the environment, as written: relative to the manifest's folder. */
   dotenv: readonly string[];
   manifestDir: string;
-  /** Real path of the project folder: dotenv files must be inside it, like any secret file. */
-  projectRoot: string;
+  /** Real path of the manifest's folder: dotenv files must be inside it, like any secret file. */
+  fileRoot: string;
   /** Real paths outside the project the user allowed in their own settings. */
   allowFiles: readonly string[];
   /** The shell's variables, which win over dotenv files as in most tools. */
@@ -44,10 +44,10 @@ export async function loadEnvironmentVariables(
       continue;
     }
     const allowed =
-      isInside(input.projectRoot, real) || input.allowFiles.some((entry) => isInside(entry, real));
+      isInside(input.fileRoot, real) || input.allowFiles.some((entry) => isInside(entry, real));
     if (!allowed) {
       problems.push(
-        `${written} is outside the project folder, so it was not read. To allow it, add it to "allowFiles" in ~/.config/systemscope/config.json.`,
+        `${written} is outside the manifest's folder, so it was not read. To allow it, add it to "allowFiles" in ~/.config/systemscope/config.json.`,
       );
       continue;
     }

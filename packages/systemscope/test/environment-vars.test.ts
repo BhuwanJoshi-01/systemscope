@@ -28,7 +28,7 @@ const load = (
   loadEnvironmentVariables({
     dotenv,
     manifestDir: project,
-    projectRoot: project,
+    fileRoot: project,
     allowFiles: [],
     processEnv: {},
     ...overrides,
@@ -64,8 +64,8 @@ describe('loadEnvironmentVariables', () => {
     expect(values).toEqual({});
     expect(problems).toEqual([
       '.env.missing does not exist, so it was skipped.',
-      expect.stringMatching(/^\.\.\/outside\/other\.env is outside the project folder/),
-      expect.stringMatching(/^linked\.env is outside the project folder/),
+      expect.stringMatching(/^\.\.\/outside\/other\.env is outside the manifest's folder/),
+      expect.stringMatching(/^linked\.env is outside the manifest's folder/),
     ]);
   });
 

@@ -57,6 +57,7 @@ export type CallOutcome =
 export interface CallEngineOptions {
   manifest: Manifest;
   graph: Graph;
+  /** The manifest's folder, as a real path: secret and dotenv files are read only inside it. */
   manifestDir: string;
   projectRoot: string;
   trusted: boolean;
@@ -146,12 +147,12 @@ export class CallEngine {
     const variables = await loadEnvironmentVariables({
       dotenv: environment.dotenv ?? [],
       manifestDir: o.manifestDir,
-      projectRoot: o.projectRoot,
+      fileRoot: o.manifestDir,
       allowFiles: o.allowFiles,
       processEnv: o.processEnv ?? process.env,
     });
     const secrets: SecretContext = {
-      projectRoot: o.projectRoot,
+      fileRoot: o.manifestDir,
       env: variables.values,
       allowFiles: o.allowFiles,
       ledger: o.ledger,
