@@ -1,0 +1,221 @@
+import { stat } from 'node:fs/promises';
+import { join, relative } from 'node:path';
+import {
+  canonicalize,
+  type DriftItem,
+  endpointId,
+  fingerprint,
+  type Graph,
+  type Manifest,
+  type ScanResult,
+  type ScanRoute,
+} from '@systemscope/spec';
+import type { LoadedManifest } from '../manifest/load.ts';
+
+/** Frameworks whose routes the scanner can find: nodes built with them can be checked. */
+export const ROUTE_FRAMEWORKS: ReadonlySet<string> = new Set(['express', 'hono', 'koa']);
+
+export interface DriftInput {
+  loaded: LoadedManifest & { manifest: Manifest; graph: Graph };
+  scan: ScanResult;
+  /** Whether a path relative to the project exists; replaceable in tests. */
+  exists?: (path: string) => Promise<boolean>;
+}
+
+const isInside = (folder: string, path: string) => {
+  const clean = folder.replace(/^\.\/+|\/+$/g, '');
+  return clean === '' || clean === '.' || path === clean || path.startsWith(`${clean}/`);
+};
+
+/** The `file:line` in evidence such as `src/app.ts:42-50`, or nothing for URLs and scans. */
+function evidenceFile(evidence: string): string | undefined {
+  if (/^[a-z]+:\/\//i.test(evidence) || evidence.startsWith('scan:')) return undefined;
+  return evidence.replace(/:\d+(-\d+)?$/, '') || undefined;
+}
+
+/** `{ method: GET, path: "/x", evidence: "a.ts:3", confidence: confirmed }` as one flow-style line. */
+function yamlLine(id: string, route: ScanRoute): string {
+  const quote = (text: string) => (/^[\w./-]+$/.test(text) ? text : JSON.stringify(text));
+  return `${id}: { method: ${route.method}, path: ${quote(route.path)}, evidence: ${quote(route.evidence)}, confidence: ${route.confidence} }`;
+}
+
+/**
+ * Where the map and the code disagree. Routes are attributed to the node whose `code` folder
+ * holds them; only nodes the scanner can read are compared. A confirmed fact on one side with
+ * nothing on the other is an error; an inferred one is a warning.
+ */
+export async function computeDrift(input: DriftInput): Promise<DriftItem[]> {
+  const { loaded, scan } = input;
+  const { manifest, graph } = loaded;
+  const root = loaded.projectRoot;
+  const exists =
+    input.exists ??
+    ((path: string) =>
+      stat(join(root, path)).then(
+        () => true,
+        () => false,
+      ));
+  const manifestFile = (at: (string | number)[]) =>
+    loaded.locate?.(at) ?? { file: loaded.path, line: undefined, column: undefined };
+  const where = (at: (string | number)[]) => {
+    const found = manifestFile(at);
+    return {
+      file: relative(root, found.file) || found.file,
+      ...(found.line ? { line: found.line } : {}),
+      ...(found.column ? { column: found.column } : {}),
+    };
+  };
+  const items: DriftItem[] = [];
+
+  // Routes by the node that owns them: the deepest `code` folder that holds their file.
+  const owners = [...graph.nodes.values()]
+    .filter((node) => node.node.code !== undefined)
+    .sort((a, b) => (b.node.code?.length ?? 0) - (a.node.code?.length ?? 0));
+  const routesOf = new Map<string, ScanRoute[]>();
+  let unclaimed = 0;
+  for (const route of scan.routes) {
+    const file = route.evidence.replace(/:\d+$/, '');
+    const owner = owners.find((node) => isInside(node.node.code ?? '', file));
+    if (!owner) {
+      unclaimed += 1;
+      continue;
+    }
+    routesOf.set(owner.id, [...(routesOf.get(owner.id) ?? []), route]);
+  }
+
+  for (const node of graph.nodes.values()) {
+    const code = node.node.code;
+    const endpoints = node.endpointIds
+      .map((id) => graph.endpoints.get(`${node.id}.${id}`))
+      .filter((e) => e !== undefined);
+    const http = endpoints.filter((e) => e.endpoint.method && e.endpoint.path);
+    if (code !== undefined && !(await exists(code))) {
+      items.push({
+        kind: 'code-folder-missing',
+        severity: 'error',
+        fingerprint: fingerprint('code-folder-missing', node.id, code),
+        message: `${node.label}'s code folder ${code} does not exist.`,
+        node: node.id,
+        at: where(['nodes', node.id, 'code']),
+      });
+      continue;
+    }
+    const found = routesOf.get(node.id) ?? [];
+    const covered =
+      (node.node.tech ?? []).some((tech) => ROUTE_FRAMEWORKS.has(tech)) || found.length > 0;
+    if (code === undefined || !covered) {
+      if (http.length > 0) {
+        items.push({
+          kind: 'unverifiable',
+          severity: 'info',
+          fingerprint: fingerprint('unverifiable', node.id),
+          message:
+            code === undefined
+              ? `${node.label}'s endpoints cannot be checked: it has no code folder. Set code: to the folder of its source.`
+              : `${node.label}'s endpoints cannot be checked yet: the scanner does not read its framework.`,
+          node: node.id,
+          at: where(['nodes', node.id]),
+        });
+      }
+      continue;
+    }
+
+    // In the code, not on the map.
+    const onMap = new Set(
+      http.map((e) => `${e.endpoint.method} ${canonicalize(e.endpoint.path ?? '/', 'openapi')}`),
+    );
+    const anyMethod = new Set(http.map((e) => canonicalize(e.endpoint.path ?? '/', 'openapi')));
+    const taken = new Set(node.endpointIds);
+    for (const route of found) {
+      const known =
+        route.method === 'ALL'
+          ? anyMethod.has(route.canonical)
+          : onMap.has(`${route.method} ${route.canonical}`);
+      if (known) continue;
+      const id = endpointId(route.method, route.path, taken);
+      taken.add(id);
+      const [file, line] = route.evidence.split(/:(?=\d+$)/);
+      const home = manifestFile(['nodes', node.id]);
+      items.push({
+        kind: 'endpoint-missing-in-map',
+        severity: route.confidence === 'confirmed' ? 'error' : 'warning',
+        fingerprint: fingerprint('endpoint-missing-in-map', node.id, route.method, route.canonical),
+        message: `${route.method} ${route.path} is in ${node.label}'s code but not on the map.`,
+        node: node.id,
+        route: { method: route.method, path: route.path, canonical: route.canonical },
+        at: { file: file ?? route.evidence, ...(line ? { line: Number(line) } : {}) },
+        suggestion: {
+          file: relative(root, home.file) || home.file,
+          under: `nodes.${node.id}.endpoints`,
+          yaml: yamlLine(id, route),
+        },
+      });
+    }
+
+    // On the map, not in the code.
+    const inCode = new Set(found.map((r) => `${r.method} ${r.canonical}`));
+    const anyInCode = new Set(found.filter((r) => r.method === 'ALL').map((r) => r.canonical));
+    for (const entry of http) {
+      const canonical = canonicalize(entry.endpoint.path ?? '/', 'openapi');
+      if (inCode.has(`${entry.endpoint.method} ${canonical}`) || anyInCode.has(canonical)) continue;
+      const id = entry.ref.slice(node.id.length + 1);
+      items.push({
+        kind: 'endpoint-missing-in-code',
+        severity: entry.endpoint.confidence === 'inferred' ? 'warning' : 'error',
+        fingerprint: fingerprint(
+          'endpoint-missing-in-code',
+          node.id,
+          entry.endpoint.method ?? '',
+          canonical,
+        ),
+        message: `${entry.endpoint.method} ${entry.endpoint.path} is on the map but not in ${node.label}'s code.`,
+        node: node.id,
+        endpoint: entry.ref,
+        at: where(['nodes', node.id, 'endpoints', id]),
+      });
+    }
+  }
+
+  if (unclaimed > 0 && owners.length > 0) {
+    items.push({
+      kind: 'unverifiable',
+      severity: 'info',
+      fingerprint: fingerprint('unverifiable', 'unclaimed-routes'),
+      message: `${unclaimed} route${unclaimed === 1 ? ' is' : 's are'} in folders no node's code: points at, so ${unclaimed === 1 ? 'it was' : 'they were'} not compared.`,
+    });
+  }
+
+  // Evidence that points at files which are gone.
+  const evidence: [(string | number)[], string][] = [];
+  for (const node of graph.nodes.values()) {
+    if (node.node.evidence) evidence.push([['nodes', node.id, 'evidence'], node.node.evidence]);
+    for (const id of node.endpointIds) {
+      const entry = graph.endpoints.get(`${node.id}.${id}`);
+      if (entry?.endpoint.evidence)
+        evidence.push([['nodes', node.id, 'endpoints', id, 'evidence'], entry.endpoint.evidence]);
+    }
+    (node.node.uses ?? []).forEach((use, i) => {
+      if (use.evidence) evidence.push([['nodes', node.id, 'uses', i, 'evidence'], use.evidence]);
+    });
+  }
+  for (const [path, value] of evidence) {
+    const file = evidenceFile(value);
+    if (!file || (await exists(file))) continue;
+    items.push({
+      kind: 'evidence-stale',
+      severity: 'warning',
+      fingerprint: fingerprint('evidence-stale', path.join('.'), file),
+      message: `Evidence ${value} points at a file that no longer exists.`,
+      node: String(path[1]),
+      at: where(path),
+    });
+  }
+
+  const order = { error: 0, warning: 1, info: 2 };
+  return items.sort(
+    (a, b) =>
+      order[a.severity] - order[b.severity] ||
+      (a.node ?? '').localeCompare(b.node ?? '') ||
+      a.message.localeCompare(b.message),
+  );
+}
