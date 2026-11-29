@@ -7,6 +7,7 @@ import {
 } from '@systemscope/spec';
 import { HostAllowlist } from '../guards/hosts.ts';
 import type { SendOptions } from '../http/client.ts';
+import { probeMongo } from './mongo.ts';
 import { probeRedis } from './redis.ts';
 import { type ProbeOptions, type ProbeResult, probeTcp } from './socket.ts';
 import { probeMysql, probePostgres, sqlTarget } from './sql.ts';
@@ -88,6 +89,22 @@ export async function probeNode(
       skipped: `Its connection could not be filled in: ${(error as Error).message}`,
     };
   }
+  // MongoDB can name its servers elsewhere: in DNS (mongodb+srv://) or as a list. Those names
+  // are not the environment's own, so they are not followed: one server's address is checked.
+  if (kind === 'mongodb' && /^mongodb\+srv:/i.test(resolved)) {
+    return {
+      node: node.id,
+      skipped:
+        'A mongodb+srv:// address finds its servers through DNS; give one of them, such as mongodb://db1:27017, to check it.',
+    };
+  }
+  if (kind === 'mongodb' && /^mongodb:\/\/(?:[^@/]*@)?[^/?]*,/i.test(resolved)) {
+    return {
+      node: node.id,
+      skipped:
+        'Its connection lists several servers; give one of them, such as mongodb://db1:27017, to check it.',
+    };
+  }
   let parsed: URL;
   try {
     parsed = new URL(resolved);
@@ -116,6 +133,18 @@ export async function probeNode(
   }
   if (kind === 'redis')
     return { node: node.id, kind, result: await probeRedis(resolved, deps.options) };
+  if (kind === 'mongodb' && parsed.protocol === 'mongodb:') {
+    const tls = (
+      parsed.searchParams.get('tls') ??
+      parsed.searchParams.get('ssl') ??
+      ''
+    ).toLowerCase();
+    return {
+      node: node.id,
+      kind,
+      result: await probeMongo(host, port, { ...deps.options, tls: tls === 'true' || tls === '1' }),
+    };
+  }
   // Databases are signed in to when the connection says how; otherwise a connection says it is up.
   const sql = SQL_SCHEMES[kind]?.includes(parsed.protocol) ? sqlTarget(parsed, port) : undefined;
   if (sql && kind === 'postgres') {
@@ -133,7 +162,9 @@ export async function probeNode(
     result,
     note: scheme
       ? `Checked with a TCP connection; a ${scheme}// connection with a user name and password gives a sign-in check.`
-      : `Checked with a TCP connection; a ${kind} sign-in check is not available yet.`,
+      : kind === 'mongodb'
+        ? 'Checked with a TCP connection; a mongodb://host:27017 connection gives a hello check.'
+        : `Checked with a TCP connection; a ${kind} sign-in check is not available yet.`,
   };
 }
 
