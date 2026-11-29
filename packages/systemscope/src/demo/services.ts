@@ -7,6 +7,7 @@ import {
   listenOn,
 } from './mock-api.ts';
 import { createDemoDatabase, createDemoRedis } from './stand-ins.ts';
+import { DemoTracer } from './tracing.ts';
 
 /** Where the demo manifest's local environment expects each service. */
 export const DEMO_PORTS = {
@@ -23,6 +24,8 @@ export interface DemoServices {
   problems: string[];
   /** The ports that did start, by service. */
   ports: Partial<Record<keyof typeof DEMO_PORTS, number>>;
+  /** Traces the stand-ins' work; it sends spans once it is told where the runner is. */
+  tracer: DemoTracer;
   close(): Promise<void>;
 }
 
@@ -62,8 +65,9 @@ export async function startDemoServices(
   const servers: Running[] = [];
   const problems: string[] = [];
   const started: DemoServices['ports'] = {};
+  const tracer = new DemoTracer();
   const make: Record<keyof typeof DEMO_PORTS, () => Running> = {
-    api: () => http(createDemoApi(credentials)),
+    api: () => http(createDemoApi(credentials, 1500, tracer)),
     search: () => http(createDemoSearch()),
     web: () => http(createDemoPage('Demo Shop')),
     admin: () => http(createDemoPage('Demo Shop admin')),
@@ -87,7 +91,9 @@ export async function startDemoServices(
   return {
     problems,
     ports: started,
+    tracer,
     close: async () => {
+      await tracer.stop();
       await Promise.all(servers.map((running) => running.close()));
     },
   };

@@ -270,10 +270,12 @@ export class LiveMap {
     const peer = this.nodeOf(text(attributes, 'peer.service'));
     if (peer && peer !== node) return { target: peer, foundBy: 'peer.service' };
 
-    if (span.kind === 'client' || span.kind === 'producer') {
+    // A call is answered by the server span it caused. A message is not: it goes to a queue,
+    // and whoever takes it from there is a hop of its own, from the queue.
+    if (span.kind === 'client') {
       for (const child of trace) {
         if (child.parentSpanId !== span.spanId) continue;
-        if (child.kind !== 'server' && child.kind !== 'consumer') continue;
+        if (child.kind !== 'server') continue;
         const callee = this.nodeOf(child.service);
         if (callee && callee !== node) return { target: callee, foundBy: 'child span' };
       }
