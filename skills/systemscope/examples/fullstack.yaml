@@ -1,0 +1,93 @@
+# A web app, an API, a background worker, a cache, a queue and an outside payment service.
+version: 1
+name: bookings
+
+groups:
+  clients: { label: Clients }
+  core: { label: Core services }
+  data: { label: Data }
+  partners: { label: Partners }
+
+nodes:
+  web:
+    kind: frontend
+    tech: [typescript, react, vite]
+    group: clients
+    code: web
+    uses:
+      - { to: api, protocol: http, evidence: "web/src/api/client.ts:8", confidence: confirmed }
+
+  api:
+    kind: service
+    tech: [typescript, express]
+    group: core
+    code: api
+    health: { path: /health }
+    endpoints:
+      health: { method: GET, path: /health, auth: none, evidence: "api/src/app.ts:20", confidence: confirmed }
+      auth.login: { method: POST, path: /auth/login, auth: none, safe: true, limits: { requests: 20, window: 60s }, evidence: "api/src/auth.ts:14", confidence: confirmed }
+      bookings.list: { method: GET, path: /bookings, auth: guest, touches: [db, cache], evidence: "api/src/bookings.ts:10", confidence: confirmed }
+      bookings.create: { method: POST, path: /bookings, auth: guest, touches: [db, jobs], evidence: "api/src/bookings.ts:25", confidence: confirmed }
+      bookings.get: { method: GET, path: "/bookings/{id}", auth: guest, touches: [db], evidence: "api/src/bookings.ts:41", confidence: confirmed }
+    uses:
+      - { to: db, protocol: sql, mode: readwrite, evidence: "api/src/db.ts:4", confidence: confirmed }
+      - { to: cache, protocol: redis, evidence: "api/src/cache.ts:3", confidence: confirmed }
+      - { to: jobs, protocol: redis, mode: publish, topic: booking.created, evidence: "api/src/queue.ts:6", confidence: confirmed }
+
+  worker:
+    kind: worker
+    tech: [typescript, bullmq]
+    group: core
+    code: worker
+    uses:
+      - { to: jobs, protocol: redis, mode: subscribe, topic: booking.created, evidence: "worker/src/main.ts:9", confidence: confirmed }
+      - { to: payments, protocol: http, label: charge the card, evidence: "worker/src/pay.ts:12", confidence: confirmed }
+      - { to: db, protocol: sql, mode: write, evidence: "worker/src/main.ts:30", confidence: inferred }
+
+  db: { kind: database, tech: [postgresql], group: data, evidence: "docker-compose.yml:12", confidence: confirmed }
+  cache: { kind: cache, tech: [redis], group: data, evidence: "docker-compose.yml:20", confidence: confirmed }
+  jobs: { kind: queue, tech: [bullmq], group: data, topics: [booking.created], confidence: confirmed }
+  payments: { kind: external, tech: [stripe], group: partners, hosts: [api.stripe.com] }
+
+environments:
+  local:
+    kind: local
+    default: true
+    urls: { web: "http://127.0.0.1:5173", api: "http://127.0.0.1:3000" }
+    connections: { db: "${env:DATABASE_URL}", cache: "${env:REDIS_URL}", jobs: "${env:REDIS_URL}" }
+  staging:
+    kind: staging
+    readOnly: true
+    urls: { api: "https://api.staging.bookings.example" }
+
+auth:
+  guest:
+    type: login
+    steps:
+      - call: api.auth.login
+        body: { email: "${env:GUEST_EMAIL}", password: "${env:GUEST_PASSWORD}" }
+        extract: { token: $.token }
+    apply: { header: Authorization, value: "Bearer ${token}" }
+    cacheFor: 10m
+    refreshOn: [401]
+
+flows:
+  book:
+    label: A guest books a stay
+    actor: web
+    steps:
+      - { id: booking, call: api.bookings.create, auth: guest, body: { room: 12 }, expect: { status: 201 }, extract: { id: $.id } }
+      - { hop: api -> jobs, note: booking.created is queued }
+      - { hop: jobs -> worker }
+      - { hop: worker -> payments, note: the card is charged }
+      - call: api.bookings.get
+        auth: guest
+        params: { id: "${steps.booking.id}" }
+        until: { body: { $.status: confirmed }, timeout: 15s }
+        expect: { status: 200 }
+
+tests:
+  up: { type: health, tags: [smoke, ci] }
+  smoke: { type: smoke, target: api, tags: [smoke, ci] }
+  listing-fast: { type: latency, target: api.bookings.list, samples: 30, thresholds: { p95: 150ms } }
+  book: { type: flow, flow: book, env: [local], tags: [ci] }

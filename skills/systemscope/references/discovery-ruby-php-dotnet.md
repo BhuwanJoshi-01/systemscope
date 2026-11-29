@@ -1,0 +1,21 @@
+# Discovery: Ruby, PHP and .NET
+
+The scanner reads `Gemfile` and `Gemfile.lock`, `composer.json` and `*.csproj` files for **tech and versions**, but not yet their routes. Read them yourself and mark them `confirmed` with their `file:line`.
+
+## Ruby on Rails
+
+- Routes are in `config/routes.rb`. `resources :orders` makes seven routes: `GET /orders` (index), `GET /orders/{id}` (show), `POST /orders` (create), `PATCH` and `PUT /orders/{id}` (update), `DELETE /orders/{id}` (destroy), plus `new` and `edit` for HTML apps. `only:` and `except:` narrow them; `namespace :api` and `scope "/v1"` add prefixes; nested `resources` add `/orders/{order_id}/items`.
+- `rails routes` lists them all, but it boots the app: run it only if the user agrees.
+- Arrows: `config/database.yml` (database), `config/cable.yml` and Sidekiq settings (Redis), `ActiveJob` classes and `perform_later` (queue), `Faraday` or `Net::HTTP` (http).
+
+## PHP: Laravel
+
+- Routes are in `routes/api.php` (prefixed with `/api`) and `routes/web.php`: `Route::get('/x', ...)`, `Route::apiResource('orders', OrderController::class)` (index, store, show, update, destroy), `Route::prefix('v1')->group(...)`.
+- `php artisan route:list` lists them, but it boots the app: ask first.
+- Arrows: `config/database.php` and `.env.example` names (database), `config/queue.php` (queue), `Http::get` or Guzzle (http).
+
+## .NET: ASP.NET Core
+
+- Minimal APIs: `app.MapGet("/x", ...)`, `var group = app.MapGroup("/v1")`, then `group.MapPost(...)`.
+- Controllers: `[ApiController]` classes with `[Route("api/[controller]")]` (`[controller]` is the class name without `Controller`), and `[HttpGet("{id}")]`, `[HttpPost]` on actions.
+- Arrows: `appsettings.json` connection strings (names only), `AddDbContext` (database), `IHttpClientFactory` and typed clients (http), `StackExchange.Redis` (redis), MassTransit or `RabbitMQ.Client` (amqp).

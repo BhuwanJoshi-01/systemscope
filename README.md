@@ -39,6 +39,7 @@ pnpm ss trust ../my-project           # review what it may reach, then let it ma
 pnpm ss test -m ../my-project         # run its tests: exit 0 when all pass, 1 when one fails
 pnpm ss scan ../my-project            # what the code is made of: languages, tech, routes
 pnpm ss check ../my-project           # does the map still match the code? safe in CI
+pnpm ss skill install                 # give your AI agent the skill that maps a repository
 pnpm ss schema --out ../my-project/systemscope.schema.json   # offline editor autocomplete
 ```
 
@@ -59,7 +60,7 @@ A small local runner reads your manifest, calls your services and streams result
 | M1 "see it" | manifest schema + validation, the map, inspector, endpoint, stack and issue views, search, demo | done |
 | M2 "call it" | the Console, secrets, sign-in profiles, safety guards, workspace trust, stored runs | done |
 | M3 "test it" | health, smoke, contract and latency tests; the map turns green or red, with each part's speed against its budget | done |
-| M4 "map my repo" | the scanner, the drift check and the agent skill | in progress: `scan` and `check` work for JS and TS services |
+| M4 "map my repo" | the scanner, the drift check and the agent skill | in progress: `scan`, `check`, `init --scan` and the agent skill work; more frameworks next |
 | M5 "edit it" | edit the map in the browser and save it back to YAML | planned |
 | M6 "flows" | multi-step flow tests with a waterfall and replay | planned |
 | M7 "load" | load tests and k6 export | planned |

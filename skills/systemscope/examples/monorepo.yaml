@@ -1,0 +1,61 @@
+# A monorepo: two apps and three services sharing a database and an event stream.
+# Each node's `code:` points at its folder, so `systemscope check` compares each with its own routes.
+version: 1
+name: platform
+
+groups:
+  apps: { label: Apps }
+  services: { label: Services }
+  data: { label: Data }
+
+nodes:
+  web: { kind: frontend, tech: [typescript, nextjs], group: apps, code: apps/web,
+         uses: [{ to: gateway, protocol: http, evidence: "apps/web/lib/api.ts:5", confidence: confirmed }] }
+  mobile: { kind: mobile, tech: [dart, flutter], group: apps, code: apps/mobile,
+            uses: [{ to: gateway, protocol: http, evidence: "apps/mobile/lib/api.dart:14", confidence: confirmed }] }
+
+  gateway:
+    kind: gateway
+    tech: [typescript, hono]
+    group: services
+    code: services/gateway
+    health: { path: /healthz }
+    endpoints:
+      healthz: { method: GET, path: /healthz, auth: none, confidence: confirmed, evidence: "services/gateway/src/index.ts:9" }
+    uses:
+      - { to: accounts, protocol: http, evidence: "services/gateway/src/routes.ts:12", confidence: confirmed }
+      - { to: catalog, protocol: grpc, evidence: "services/gateway/src/catalog.ts:4", confidence: confirmed }
+
+  accounts:
+    kind: service
+    tech: [go, chi]
+    group: services
+    code: services/accounts
+    endpoints:
+      users.get: { method: GET, path: "/users/{id}", evidence: "services/accounts/http/users.go:31", confidence: confirmed }
+    uses:
+      - { to: db, protocol: sql, mode: readwrite, evidence: "services/accounts/store/pg.go:18", confidence: confirmed }
+      - { to: events, protocol: kafka, mode: publish, topic: user.created, evidence: "services/accounts/events/kafka.go:22", confidence: confirmed }
+
+  catalog:
+    kind: service
+    tech: [kotlin, spring]
+    group: services
+    code: services/catalog
+    uses:
+      - { to: db, protocol: sql, mode: read, evidence: "services/catalog/src/main/resources/application.yml:3", confidence: confirmed }
+      - { to: events, protocol: kafka, mode: subscribe, topic: user.created, evidence: "services/catalog/src/main/kotlin/Events.kt:10", confidence: confirmed }
+
+  db: { kind: database, tech: [postgresql], group: data }
+  events: { kind: stream, tech: [kafka], group: data, topics: [user.created] }
+
+environments:
+  local:
+    kind: local
+    default: true
+    urls: { gateway: "http://127.0.0.1:8080", accounts: "http://127.0.0.1:8081" }
+    connections: { db: "${env:DATABASE_URL}", events: "tcp://127.0.0.1:9092" }
+
+tests:
+  up: { type: health, tags: [smoke, ci] }
+  smoke: { type: smoke, target: gateway, tags: [smoke, ci] }

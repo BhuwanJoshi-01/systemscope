@@ -1,0 +1,24 @@
+# Discovery: Java and Kotlin
+
+The scanner reads `pom.xml` and Gradle files for **tech and versions** (Spring Boot, drivers, Kafka, RabbitMQ…) and the Java release, but not yet routes. Read them yourself and mark them `confirmed` with their `file:line`.
+
+## Routes
+
+| framework | where routes are | full path |
+|---|---|---|
+| Spring MVC / WebFlux | `@RestController` classes; `@RequestMapping("/users")` on the class; `@GetMapping("/{id}")`, `@PostMapping`… on methods; `server.servlet.context-path` in `application.yml` | context path + class mapping + method mapping |
+| Spring functional | `RouterFunctions.route().GET("/x", h)` and `nest(path("/v1"), …)` | nested paths + path |
+| JAX-RS (Quarkus, Jakarta) | `@Path("/users")` on the class, `@GET` with `@Path("{id}")` on methods; `quarkus.http.root-path` | root path + class + method |
+| Micronaut | `@Controller("/users")`, `@Get("/{id}")` | controller + method |
+
+## Arrows
+
+| look for | arrow |
+|---|---|
+| `RestTemplate`, `WebClient`, Feign `@FeignClient(url = "${payments.url}")` | `protocol: http` |
+| `spring.datasource.url`, JPA repositories, `JdbcTemplate` | `protocol: sql` |
+| `spring.data.redis.*`, Jedis, Lettuce | `protocol: redis` |
+| `@KafkaListener(topics = "x")` (consumer), `KafkaTemplate.send("x", …)` (producer) | `protocol: kafka`, `topic`, `mode: subscribe` or `publish` |
+| `@RabbitListener`, `RabbitTemplate` | `protocol: amqp` |
+
+Configuration often lives in `application.yml` or `application.properties`, and per profile in `application-<profile>.yml`. Use the property names in placeholders, never their values.

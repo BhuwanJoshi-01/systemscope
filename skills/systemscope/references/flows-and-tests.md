@@ -1,0 +1,46 @@
+# Flows and tests
+
+## Flows
+
+A flow is a journey through the system, step by step. Write 3 to 7 of them, for the journeys that matter: signing in, the main purchase or action, the main background job.
+
+```yaml
+flows:
+  checkout:
+    label: A customer places an order
+    actor: web                       # who starts it
+    steps:
+      - { call: api.cart.add, auth: shopper, body: { productId: 1, qty: 1 }, expect: { status: 200 } }
+      - { id: order, call: api.orders.create, auth: shopper, expect: { status: 201 }, extract: { orderId: $.id } }
+      - { hop: api -> jobs, note: order.created is queued }   # a step the map shows but cannot call
+      - { hop: jobs -> worker }
+      - call: api.orders.get
+        auth: shopper
+        params: { id: "${steps.order.orderId}" }
+        until: { body: { $.status: paid }, timeout: 15s }      # poll until the worker is done
+        expect: { status: 200 }
+```
+
+- `call` is an endpoint reference: `api.orders.get`, or `"api:GET /orders/{id}"`.
+- `hop: a -> b` follows an arrow already on the map; `validate` reports a hop with no matching arrow.
+- `extract` saves values from an answer (`$.id`, `header:location`, `cookie:session`) for later steps: `${steps.order.orderId}`.
+- `expect` checks the answer: `status` (`201`, `[200, 201]` or `"2xx"`), `headers`, `body` with JSON paths and matchers (`eq`, `gt`, `contains`, `matches`, `exists`, `type`, `length`…), `latency`, `schema`.
+
+## Tests
+
+```yaml
+tests:
+  up:       { type: health, tags: [smoke, ci] }                     # every part that can be checked
+  smoke:    { type: smoke, target: api, tags: [smoke, ci] }         # every GET of api that needs no parameters
+  shapes:   { type: contract, target: [api.orders.get], tags: [ci] } # answers match the endpoint's response schema
+  fast:     { type: latency, target: api.products.list, samples: 50, thresholds: { p95: 80ms } }
+  checkout: { type: flow, flow: checkout, env: [local] }
+```
+
+- **health**: every part with an address in the environment: services by a GET of their `health.path`, Redis by `PING`, databases by signing in when the connection has a user.
+- **smoke**: endpoints answer; by default every GET without parameters, any 2xx.
+- **contract**: needs `response: { schema: … }` on the endpoint, written inline or as `openapi:<file>#/<pointer>`.
+- **latency**: thresholds are hard limits; without them the endpoint's budget applies, with a 25% warning band.
+- **flow** and **load** run in later versions of SystemScope; write them now and they will be skipped with a reason until then.
+
+Tag the fast, safe tests `smoke` (the map's **Run smoke tests** button runs them) and `ci` (for `systemscope test --tag ci` in CI).
