@@ -427,6 +427,7 @@ function toSpan(
     name: rest.name,
     kind: SPAN_KINDS[rest.kind] ?? 'unspecified',
     startNs: rest.startNs,
+    // biome-ignore lint/complexity/useMathMinMax: these are bigints, which Math.max does not take.
     endNs: rest.endNs < rest.startNs ? rest.startNs : rest.endNs,
     attributes: rest.attributes,
     status: STATUSES[rest.status] ?? 'unset',
