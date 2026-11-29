@@ -10,6 +10,7 @@ import {
   looksBinary,
   saysGenerated,
 } from './languages.ts';
+import { JsRoutesDetector } from './routes-js.ts';
 import { TechDetector } from './tech.ts';
 
 /** Files larger than this are counted but not read. */
@@ -62,7 +63,8 @@ async function read(
 export async function scanProject(root: string, options: ScanOptions = {}): Promise<ScanResult> {
   const limit = options.maxFileBytes ?? MAX_SCAN_FILE_BYTES;
   const tech = new TechDetector();
-  const detectors = [tech, ...(options.detectors ?? [])];
+  const jsRoutes = new JsRoutesDetector();
+  const detectors = [tech, jsRoutes, ...(options.detectors ?? [])];
   const { files, source } = await listFiles(root);
   const skipped = { tooLarge: 0, binary: 0, vendored: 0, generated: 0, symlink: 0 };
   const counts = new Map<string, { language: Language; files: number; lines: number }>();
@@ -138,5 +140,6 @@ export async function scanProject(root: string, options: ScanOptions = {}): Prom
     languages,
     tech: tech.tech(),
     runtimes: tech.runtimes(),
+    routes: jsRoutes.routes(),
   };
 }

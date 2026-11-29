@@ -60,6 +60,24 @@ export interface ScanRuntime {
   where: string[];
 }
 
+/** An HTTP route found in the code. */
+export interface ScanRoute {
+  /** `GET`, `POST`…, or `ALL` for a route that answers every method. */
+  method: string;
+  /** The full path the server answers, mounts included, with named parameters: `/v1/users/{id}`. */
+  path: string;
+  /** The form used to match it with the manifest: `/v1/users/{}`. */
+  canonical: string;
+  /** The catalog id of the framework: `express`, `hono`, `koa`… */
+  framework: string;
+  /** Where it is defined: `src/routes/users.ts:12`. */
+  evidence: string;
+  /** Confirmed when every mount on the way was read; inferred when the scan had to guess. */
+  confidence: 'confirmed' | 'inferred';
+  /** Why it is only inferred. */
+  note?: string;
+}
+
 /**
  * What `systemscope scan` found in a project. Deterministic: the same files give the same
  * bytes, with no timestamps or absolute paths, so scans can be compared and committed.
@@ -75,4 +93,6 @@ export interface ScanResult {
   tech: ScanTech[];
   /** Sorted by id. */
   runtimes: ScanRuntime[];
+  /** Sorted by canonical path, then method. */
+  routes: ScanRoute[];
 }
