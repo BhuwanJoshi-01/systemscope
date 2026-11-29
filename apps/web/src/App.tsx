@@ -164,7 +164,7 @@ export function App() {
       ) : (
         <EmptyState title={placeholder.title}>{placeholder.body}</EmptyState>
       )}
-      <CommandPalette graph={graph} />
+      <CommandPalette graph={graph} title={data?.manifest?.name} />
       <TestGuards />
       <Toast />
     </Shell>

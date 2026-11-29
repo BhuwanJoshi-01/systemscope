@@ -5,7 +5,8 @@ import type { Selection } from '../state/selection.ts';
 export type PaletteAction =
   | { type: 'select'; selection: Selection }
   | { type: 'navigate'; page: PageId }
-  | { type: 'toggle-theme' };
+  | { type: 'toggle-theme' }
+  | { type: 'copy-mermaid' };
 
 export interface PaletteEntry {
   /** Unique within the palette. */
@@ -37,6 +38,14 @@ export function paletteEntries(graph: Graph | undefined, theme: 'dark' | 'light'
     action: { type: 'toggle-theme' },
   });
   if (!graph) return entries;
+  entries.push({
+    key: 'action:mermaid',
+    title: 'Copy the map as Mermaid',
+    detail: 'A chart GitHub draws in a README or an issue',
+    hint: 'action',
+    keywords: 'export mermaid diagram chart markdown readme issue share copy',
+    action: { type: 'copy-mermaid' },
+  });
 
   for (const node of graph.nodes.values()) {
     const tech = (node.node.tech ?? []).map(techName).join(', ');

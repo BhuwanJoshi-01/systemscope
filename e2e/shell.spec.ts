@@ -281,6 +281,24 @@ test('jumps anywhere with the command palette', async ({ page }) => {
   await expect(palette).toBeHidden();
 });
 
+test('copies the map as Mermaid from the palette', async ({ page, context }) => {
+  await context.grantPermissions(['clipboard-read', 'clipboard-write']);
+  await expect(page.getByTestId('map').locator('.react-flow__node-system')).toHaveCount(12);
+  await page.keyboard.press('Control+k');
+  await page.keyboard.type('mermaid');
+  await page.keyboard.press('Enter');
+  // The palette closes, so a message says what happened.
+  await expect(page.getByTestId('toast')).toHaveText(
+    'Copied the map as a Mermaid chart. Paste it into a README or an issue, and GitHub draws it.',
+  );
+  const chart = await page.evaluate(() => navigator.clipboard.readText());
+  expect(chart.startsWith('```mermaid\n---\ntitle: "Demo Shop"\n---\nflowchart LR\n')).toBe(true);
+  expect(chart).toContain('n_api["Shop API<br/>TypeScript, Node.js, Express"]');
+  expect(chart).toContain('n_jobs -.->|"Redis: order.created"| n_worker');
+  expect(chart.endsWith('```\n')).toBe(true);
+  await page.screenshot({ path: 'test-results/mermaid-toast.png' });
+});
+
 test('turns nodes into name-only chips when zoomed far out', async ({ page }) => {
   const map = page.getByTestId('map');
   await expect(map.locator('.react-flow__node-system')).toHaveCount(12);

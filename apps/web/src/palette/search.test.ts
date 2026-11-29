@@ -43,6 +43,12 @@ describe('paletteEntries', () => {
   it('works without a manifest', () => {
     expect(paletteEntries(undefined, 'light').map((e) => e.hint)).not.toContain('database');
   });
+
+  it('offers to copy the map as Mermaid when there is a map', () => {
+    expect(titles('mermaid')[0]).toBe('Copy the map as Mermaid');
+    expect(titles('readme')).toContain('Copy the map as Mermaid');
+    expect(paletteEntries(undefined, 'dark').map((e) => e.key)).not.toContain('action:mermaid');
+  });
 });
 
 describe('searchPalette', () => {

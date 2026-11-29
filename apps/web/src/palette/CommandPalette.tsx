@@ -1,19 +1,29 @@
 import type { Graph } from '@systemscope/spec';
 import { Search } from 'lucide-react';
 import { type KeyboardEvent, useEffect, useId, useMemo, useRef, useState } from 'react';
+import { copyMapAsMermaid } from '../map/mermaid.ts';
 import { PAGES, type PageId, useRoute } from '../router.ts';
 import { usePalette } from '../state/palette.ts';
 import { useSelection } from '../state/selection.ts';
 import { useTheme } from '../state/theme.ts';
+import { useToast } from '../state/toast.ts';
 import { type PaletteEntry, pageForSelection, paletteEntries, searchPalette } from './search.ts';
 
 const pathOf = (page: PageId) => PAGES.find((p) => p.id === page)?.path ?? '/';
 
 /** Jump to any node, endpoint, connection, group or page, or run an action. */
-export function CommandPalette({ graph }: { graph: Graph | undefined }) {
+export function CommandPalette({
+  graph,
+  title,
+}: {
+  graph: Graph | undefined;
+  /** The system's name, for what the palette copies. */
+  title: string | undefined;
+}) {
   const setOpen = usePalette((s) => s.setOpen);
   const theme = useTheme((s) => s.theme);
   const toggleTheme = useTheme((s) => s.toggle);
+  const say = useToast((s) => s.show);
   const select = useSelection((s) => s.select);
   const page = useRoute((s) => s.page);
   const navigate = useRoute((s) => s.navigate);
@@ -61,7 +71,9 @@ export function CommandPalette({ graph }: { graph: Graph | undefined }) {
     setOpen(false);
     const { action } = entry;
     if (action.type === 'toggle-theme') toggleTheme();
-    else if (action.type === 'navigate') navigate(pathOf(action.page));
+    else if (action.type === 'copy-mermaid') {
+      if (graph) void copyMapAsMermaid(graph, title, say);
+    } else if (action.type === 'navigate') navigate(pathOf(action.page));
     else {
       navigate(pathOf(pageForSelection(action.selection, page)));
       select(action.selection);
