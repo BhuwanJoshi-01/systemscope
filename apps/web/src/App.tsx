@@ -9,6 +9,7 @@ import { EditControls } from './edit/EditControls.tsx';
 import { useDraft } from './edit/store.ts';
 import { FlowsPage } from './flows/FlowsPage.tsx';
 import { Inspector } from './inspector/Inspector.tsx';
+import { LivePill } from './live/LivePill.tsx';
 import { LoadPage } from './load/LoadPage.tsx';
 import { MapView } from './map/MapView.tsx';
 import { EmptyState } from './pages/EmptyState.tsx';
@@ -95,7 +96,12 @@ export function App() {
     <Shell
       name={name}
       detail={data?.files[0]}
-      status={<StatusPill />}
+      status={
+        <>
+          <LivePill />
+          <StatusPill />
+        </>
+      }
       controls={
         data?.manifest ? (
           <>
