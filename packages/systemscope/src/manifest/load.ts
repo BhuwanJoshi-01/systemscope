@@ -1,6 +1,7 @@
 import { createHash } from 'node:crypto';
-import { readFile, stat } from 'node:fs/promises';
-import { dirname, join, relative, resolve } from 'node:path';
+import { readFile, realpath, stat } from 'node:fs/promises';
+import { homedir } from 'node:os';
+import { dirname, isAbsolute, join, parse, relative, resolve } from 'node:path';
 import {
   buildGraph,
   type Diagnostic,
@@ -85,10 +86,28 @@ export function hashFiles(root: string, files: { path: string; source: string }[
   return hash.digest('hex').slice(0, 16);
 }
 
+/**
+ * The project folder is the boundary for every file a manifest reads, and the folder `check`
+ * scans. One that holds the whole disk, or your home folder, is no boundary at all: returns it
+ * (as written, or as its symlinks lead) when it is one of those.
+ */
+export async function tooWideRoot(root: string, home: string): Promise<string | undefined> {
+  const homes = new Set([home, await realpath(home).catch(() => home)]);
+  for (const folder of new Set([root, await realpath(root).catch(() => root)])) {
+    if (folder === parse(folder).root) return folder;
+    for (const each of homes) {
+      const down = relative(folder, each);
+      if (down === '' || (!down.startsWith('..') && !isAbsolute(down))) return folder;
+    }
+  }
+  return undefined;
+}
+
 /** Loads, merges and validates a manifest. Never throws for problems in the manifest. */
 export async function loadManifest(
   pathOrDir: string,
   read: ReadText = (p) => readFile(p, 'utf8'),
+  options: { homeDir?: string } = {},
 ): Promise<LoadedManifest> {
   const path = (await findManifest(pathOrDir)) ?? resolve(pathOrDir);
   const merged = await loadWithIncludes(path, read);
@@ -133,8 +152,21 @@ export async function loadManifest(
 
   const manifest = parsed.data;
   diagnostics.push(...validateManifest(manifest).map(position));
-  const sorted = sortDiagnostics(diagnostics);
   const projectRoot = resolve(dirname(path), manifest.project?.root ?? '.');
+  const wide = await tooWideRoot(projectRoot, options.homeDir ?? homedir());
+  if (wide) {
+    diagnostics.push(
+      position(
+        diagnostic(
+          'SS114',
+          ['project', 'root'],
+          `project.root is ${wide}, which holds your home folder or the whole disk. Files are only read inside the project folder, so it must be the project itself.`,
+          { hint: 'Set project.root to the folder with the code, such as . or ../my-project.' },
+        ),
+      ),
+    );
+  }
+  const sorted = sortDiagnostics(diagnostics);
   if (hasErrors(sorted)) return { ...base, projectRoot, diagnostics: sorted };
   return { ...base, projectRoot, manifest, graph: buildGraph(manifest), diagnostics: sorted };
 }
