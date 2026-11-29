@@ -78,6 +78,27 @@ Any web page you visit can try to talk to `127.0.0.1`.
 
 Tests: `runner-app.test.ts`, `runner-session.test.ts`, `runner-calls.test.ts`.
 
+### Spans from anywhere on this machine
+
+Live mode takes OpenTelemetry spans at `POST /v1/traces` without the session cookie: exporters
+have none.
+
+- **It still only answers requests addressed to this machine.**
+- **A web page may send spans, or get past the CORS preflight, only from one of the map's
+  frontends**, at the URL an environment gives it. A page elsewhere is refused, preflight or not,
+  and the OTLP content types are not ones a page can send without a preflight anyway.
+- **Every request is limited:** 4 MB as sent, 16 MB unzipped (a gzip bomb gets a 413, not the
+  memory), 10,000 spans, 50 exports a second on average.
+- **Spans are only shown, and only in memory,** for 15 minutes. Only an allowlist of attributes is
+  kept: never SQL text, full URLs with their query strings, headers or bodies. Secret values the
+  runner knows are hidden in what is kept.
+- **`serve --otlp-listen 0.0.0.0:4318`** opens a second address, for services in containers, that
+  takes spans and nothing else: no page and no API. Anything that can reach it may send spans,
+  and `serve` says so.
+
+Tests: `runner-live.test.ts`, `runner-otlp-listen.test.ts`, `live-attributes.test.ts`,
+`live-otlp.test.ts`.
+
 ### Locking an account with one-time codes
 
 Signing in with a TOTP code twice in the same 30 seconds is refused by most servers, and repeated refusals can lock the account.
