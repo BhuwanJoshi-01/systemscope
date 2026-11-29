@@ -17,6 +17,7 @@ export * from './json-pointer.ts';
 export * from './json-schema.ts';
 export * from './jsonpath.ts';
 export * from './layout.ts';
+export * from './load.ts';
 export * from './refs.ts';
 export * from './route-match.ts';
 export * from './routes.ts';
