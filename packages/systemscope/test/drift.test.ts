@@ -379,6 +379,47 @@ describe('arrows the calls show', () => {
     ]);
   });
 
+  it("links calls to the map's endpoints of a part no detector reads", async () => {
+    const studio = [
+      '  studio:',
+      '    kind: service',
+      '    tech: [python]',
+      '    code: studio',
+      '    endpoints:',
+      '      signs.get: { method: GET, path: "/api/signs/{id}" }',
+    ].join('\n');
+    const code = {
+      ...WEB,
+      'web/src/studio.ts': 'export const sign = (id: string) => fetch(`/api/signs/${id}`);',
+      'studio/server.py': 'import http.server\n',
+      // The API has a route that ends alike: alone, the call would look like one to the API.
+      'api/src/app.ts': [
+        "import express from 'express';",
+        "import { users } from './users';",
+        'const app = express();',
+        "app.get('/health', (req, res) => res.send('ok'));",
+        "app.get('/signs/:id', (req, res) => res.json({}));",
+        "app.use('/users', users);",
+        'export default app;',
+      ].join('\n'),
+    };
+    const uses = '{ to: api, protocol: http }, { to: payments, protocol: http }';
+    const missing = await drift(`${map(`    uses: [${uses}]`)}\n${studio}\n`, code);
+    expect(
+      missing.filter((i) => i.kind === 'edge-missing-in-map').map((i) => [i.severity, i.message]),
+    ).toEqual([
+      [
+        'error',
+        'web calls studio (GET /api/signs/{id}), but the map has no arrow from web to studio.',
+      ],
+    ]);
+    const drawn = await drift(
+      `${map(`    uses: [${uses}, { to: studio, protocol: http }]`)}\n${studio}\n`,
+      code,
+    );
+    expect(drawn.filter((i) => i.kind === 'edge-missing-in-map')).toEqual([]);
+  });
+
   it('is content when the arrows are there', async () => {
     const items = await drift(
       map('    uses: [{ to: api, protocol: http }, { to: payments, protocol: http }]'),

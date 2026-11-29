@@ -6,6 +6,7 @@ import {
   endpointId,
   fingerprint,
   type Graph,
+  type GraphEndpoint,
   type GraphNode,
   type Manifest,
   type ScanCall,
@@ -210,6 +211,8 @@ export async function computeDrift(input: DriftInput): Promise<DriftReport> {
   };
   const items: DriftItem[] = [];
   let comparedNodes = 0;
+  /** Parts with code that no detector reads, and the HTTP endpoints the map gives them. */
+  const unread: { code: string; http: GraphEndpoint[] }[] = [];
   let comparedRoutes = 0;
 
   // Routes by the node that owns them: the deepest `code` folder that holds their file.
@@ -249,6 +252,7 @@ export async function computeDrift(input: DriftInput): Promise<DriftReport> {
     const covered =
       (node.node.tech ?? []).some((tech) => ROUTE_FRAMEWORKS.has(tech)) || found.length > 0;
     if (code === undefined || !covered) {
+      if (code !== undefined && http.length > 0) unread.push({ code, http });
       if (http.length > 0) {
         items.push({
           kind: 'unverifiable',
@@ -359,7 +363,19 @@ export async function computeDrift(input: DriftInput): Promise<DriftReport> {
     const seen = arrows.get(key);
     if (!seen || (sure && !seen.sure)) arrows.set(key, { from, to, call, sure });
   };
-  const links = linkCalls(scan.routes, scan.calls);
+  // A part no detector reads still answers the endpoints the map gives it. Calls are linked to
+  // those as well, so a call to it is not taken for a call to a part whose route ends alike.
+  const mapRoutes: ScanRoute[] = unread.flatMap(({ code, http }) =>
+    http.map((entry) => ({
+      method: entry.endpoint.method ?? 'ALL',
+      path: entry.endpoint.path ?? '/',
+      canonical: (entry.routeKey ?? '').slice((entry.routeKey ?? '').indexOf(' ') + 1),
+      framework: 'map',
+      evidence: code,
+      confidence: entry.endpoint.confidence === 'inferred' ? 'inferred' : 'confirmed',
+    })),
+  );
+  const links = linkCalls([...scan.routes, ...mapRoutes], scan.calls);
   const namesOf = (node: GraphNode) => [node.id, node.node.code ?? ''];
   for (const { link, from, to, named } of crossLinks(links, nodeOf, namesOf)) {
     const sure =
