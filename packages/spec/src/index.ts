@@ -11,6 +11,7 @@ export * from './assert.ts';
 export * from './catalog.ts';
 export * from './diagnostics.ts';
 export * from './drift.ts';
+export * from './edit.ts';
 export * from './graph.ts';
 export * from './json-pointer.ts';
 export * from './json-schema.ts';
