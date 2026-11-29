@@ -1,4 +1,5 @@
 import { fileURLToPath } from 'node:url';
+import { canonicalize } from '@systemscope/spec';
 import { describe, expect, it } from 'vitest';
 import { displayRustPath, neutralizeRust } from '../src/scan/routes-rust.ts';
 import { scanProject } from '../src/scan/scan.ts';
@@ -40,7 +41,11 @@ describe('Rust', () => {
   it('writes both axum path syntaxes and actix tails as the manifest does', () => {
     expect(displayRustPath('/users/:id/files/*rest')).toBe('/users/{id}/files/{*rest}');
     expect(displayRustPath('/users/{id}/files/{*rest}')).toBe('/users/{id}/files/{*rest}');
-    expect(displayRustPath('/static/{tail:.*}')).toBe('/static/{tail}');
+    // actix: a pattern that crosses slashes is the rest of the path; one that does not is a segment.
+    expect(displayRustPath('/static/{tail:.*}')).toBe('/static/{*tail}');
+    expect(displayRustPath('/static/{tail:.+}')).toBe('/static/{*tail}');
+    expect(canonicalize(displayRustPath('/static/{tail:.*}'), 'openapi')).toBe('/static/{*}');
+    expect(displayRustPath('/users/{id:\\d+}')).toBe('/users/{id}');
   });
 
   it('blanks comments, nested ones too, and keeps strings and raw strings', () => {
