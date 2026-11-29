@@ -1,5 +1,6 @@
 import { stat, writeFile } from 'node:fs/promises';
 import { basename, resolve } from 'node:path';
+import { techName } from '@systemscope/spec';
 import { ExitCode } from '../exit-codes.ts';
 import { scanProject } from '../scan/scan.ts';
 import { displayPath, type Output, paint } from './output.ts';
@@ -57,6 +58,25 @@ export async function scanCommand(
     }
   } else {
     out.write('No code in a language SystemScope knows was found.\n');
+  }
+  if (result.tech.length > 0) {
+    out.write('\nBuilt with:\n');
+    const width = Math.max(...result.tech.map((t) => techName(t.id).length));
+    for (const t of result.tech) {
+      // A version belongs to its package: `pg 8.13.0` is the client, not PostgreSQL itself.
+      const packages = t.packages
+        .map((p) => (p.versions.length ? `${p.name} ${p.versions.join(', ')}` : p.name))
+        .join('; ');
+      out.write(
+        `  ${techName(t.id).padEnd(width)}  ${packages}  ${paint(out, 'dim', t.where.join(', '))}\n`,
+      );
+    }
+  }
+  if (result.runtimes.length > 0) {
+    out.write('\nRuntimes:\n');
+    for (const r of result.runtimes) {
+      out.write(`  ${r.id} ${r.versions.join(', ')}  ${paint(out, 'dim', r.where.join(', '))}\n`);
+    }
   }
   if (options.out) out.write(`\nSaved to ${displayPath(cwd, resolve(cwd, options.out))}\n`);
   return ExitCode.Ok;
