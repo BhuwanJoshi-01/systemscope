@@ -50,9 +50,9 @@ Anything that can reach that address may send spans; `serve` says so when it is 
 machine only.
 
 **What it takes:** protobuf (`application/x-protobuf`) or JSON (`application/json`), plain or
-gzipped, up to 4 MB a request and 16 MB unzipped, 10,000 spans an export, 50 exports a second on
-average. It answers as OTLP clients expect: a partial success names the spans it left out, and a
-`429` comes with `Retry-After`.
+gzipped, up to 4 MB a request and 16 MB unzipped, 10,000 spans an export, 50 exports and 32 MB
+unzipped a second on average. It answers as OTLP clients expect: a partial success names the spans
+it left out, and a `429` comes with `Retry-After`.
 
 **From a browser:** a web frontend can send its own spans, but only from one of the map's
 frontends, at the URL an environment gives it.
