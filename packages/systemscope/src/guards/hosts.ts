@@ -10,6 +10,8 @@ BLOCKED.addSubnet('169.254.0.0', 16, 'ipv4'); // link-local: AWS, GCP, Azure and
 BLOCKED.addAddress('100.100.100.200', 'ipv4'); // Alibaba Cloud metadata
 BLOCKED.addSubnet('fe80::', 10, 'ipv6'); // IPv6 link-local
 BLOCKED.addAddress('fd00:ec2::254', 'ipv6'); // AWS metadata over IPv6
+BLOCKED.addAddress('fd00:ec2::23', 'ipv6'); // EKS Pod Identity credentials over IPv6 (AWS docs)
+BLOCKED.addAddress('fd20:ce::254', 'ipv6'); // Compute Engine metadata on IPv6-only VMs (GCP docs)
 
 const BLOCKED_NAMES = new Set([
   'metadata',

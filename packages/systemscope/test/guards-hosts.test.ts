@@ -61,6 +61,8 @@ describe('HostAllowlist', () => {
       'http://METADATA.GOOGLE.INTERNAL./x',
       'http://100.100.100.200/latest/meta-data',
       'http://[fd00:ec2::254]/latest/meta-data/',
+      'http://[fd00:ec2::23]/v1/credentials',
+      'http://[fd20:ce::254]/computeMetadata/v1/',
       'http://[fe80::1]/',
       'http://[::ffff:169.254.169.254]/',
     ]) {
@@ -94,6 +96,8 @@ describe('isBlockedAddress', () => {
     ['::ffff:169.254.169.254', true],
     ['::ffff:a9fe:a9fe', true],
     ['fd00:ec2::254', true],
+    ['fd00:ec2::23', true],
+    ['fd20:ce::254', true],
     ['fe80::abcd', true],
     ['127.0.0.1', false],
     ['10.0.0.5', false],
