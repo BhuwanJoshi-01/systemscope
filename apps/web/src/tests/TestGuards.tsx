@@ -11,6 +11,7 @@ export function TestGuards() {
   const dismiss = useTests((s) => s.dismiss);
   const [typed, setTyped] = useState('');
   const [problem, setProblem] = useState<string>();
+  const question = pending?.request.flow ? 'Run this flow?' : 'Run these tests?';
 
   async function unlock(event: FormEvent) {
     event.preventDefault();
@@ -21,8 +22,8 @@ export function TestGuards() {
 
   return (
     <>
-      <Modal open={pending?.kind === 'confirm'} label="Run these tests?" onClose={dismiss}>
-        <h2 className="m-0 text-[15px] font-semibold">Run these tests?</h2>
+      <Modal open={pending?.kind === 'confirm'} label={question} onClose={dismiss}>
+        <h2 className="m-0 text-[15px] font-semibold">{question}</h2>
         <p className="mb-0 mt-1.5 text-text-2">
           {pending?.kind === 'confirm' ? pending.reason : ''}
         </p>

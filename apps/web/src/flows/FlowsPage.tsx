@@ -1,0 +1,215 @@
+import {
+  type FlowStep,
+  formatMs,
+  type Graph,
+  type Manifest,
+  resolveEndpointRef,
+  type StepRecord,
+} from '@systemscope/spec';
+import { Play } from 'lucide-react';
+import { useState } from 'react';
+import { useRun, useRuns } from '../api/runs.ts';
+import { useDemo } from '../demo/demo.ts';
+import { useRoute } from '../router.ts';
+import { STATUS_COLOR } from '../runs/RunsPanel.tsx';
+import { useEnvironment } from '../state/environment.ts';
+import { useTests } from '../state/tests.ts';
+import { MethodBadge } from '../ui/parts.tsx';
+import { timeAgo } from '../ui/time.ts';
+import { waterfall } from './waterfall.ts';
+
+/** What a step does, as its definition says: the call it makes, the hop it describes, the wait. */
+function StepDefinition({ step, graph }: { step: FlowStep; graph: Graph }) {
+  if ('hop' in step) {
+    return (
+      <span className="min-w-0 text-text-2">
+        <span className="font-mono text-[12px]">{step.hop.replace('->', '→')}</span>
+        {step.note ? <span className="text-text-3"> · {step.note}</span> : null}
+      </span>
+    );
+  }
+  if ('wait' in step) return <span className="text-text-2">Wait {step.wait}</span>;
+  const endpoint = resolveEndpointRef(graph, step.call)?.endpoint;
+  const extras = [
+    step.auth ? `as ${step.auth}` : '',
+    step.extract ? `saves ${Object.keys(step.extract).join(', ')}` : '',
+    step.until ? 'waits until it matches' : '',
+  ].filter(Boolean);
+  return (
+    <span className="flex min-w-0 items-baseline gap-2">
+      {endpoint?.method ? <MethodBadge method={endpoint.method} /> : null}
+      <span className="truncate font-mono text-[12px] text-text">
+        {endpoint?.path ?? step.call}
+      </span>
+      {extras.length > 0 ? (
+        <span className="truncate text-[12px] text-text-3">{extras.join(' · ')}</span>
+      ) : null}
+    </span>
+  );
+}
+
+/** A step's place in the run: a bar from when it started for as long as it took, or a mark. */
+function Bar({
+  start,
+  width,
+  mark,
+  step,
+}: {
+  start: number;
+  width: number;
+  mark: boolean;
+  step: StepRecord;
+}) {
+  const color = STATUS_COLOR[step.status];
+  if (mark) {
+    return (
+      <span
+        aria-hidden
+        className="absolute top-1/2 h-2 w-2 -translate-x-1/2 -translate-y-1/2 rotate-45 border border-text-3 bg-panel"
+        style={{ left: `${start * 100}%` }}
+      />
+    );
+  }
+  return (
+    <span
+      aria-hidden
+      className="absolute top-1/2 h-2.5 -translate-y-1/2 rounded-sm"
+      style={{ left: `${start * 100}%`, width: `max(3px, ${width * 100}%)`, background: color }}
+    />
+  );
+}
+
+/**
+ * The journeys through the system, and how the last run of each went: every step in order, with
+ * a waterfall of when it ran and how long it took. A flow runs from here with the same rules as
+ * a test: it asks before calls that change data, and refuses locked environments.
+ */
+export function FlowsPage({ graph, manifest }: { graph: Graph; manifest: Manifest }) {
+  const search = useRoute((s) => s.search);
+  const navigate = useRoute((s) => s.navigate);
+  const env = useEnvironment((s) => s.env);
+  const live = useDemo((s) => s.reason) === null;
+  const problem = useTests((s) => s.problem);
+  const [asked, setAsked] = useState<{ flow: string; at: number }>();
+  const flows = Object.entries(manifest.flows ?? {});
+  const selected = search.get('flow') ?? flows[0]?.[0];
+  const flow = selected ? manifest.flows?.[selected] : undefined;
+  const runs = useRuns(live, 100);
+  const latest = runs.data?.find((run) => run.flow === selected);
+  const run = useRun(latest?.id);
+  // Running from the moment Run is pressed until a run of this flow that started after it is stored.
+  const running =
+    asked !== undefined &&
+    asked.flow === selected &&
+    !(latest && Date.parse(latest.startedAt) >= asked.at - 2000);
+
+  if (flows.length === 0) {
+    return (
+      <div className="grid h-full place-items-center p-8 text-center text-text-3">
+        <div className="max-w-md">
+          <p className="m-0 text-[15px] font-medium text-text">No flows yet</p>
+          <p className="m-0 mt-1">
+            A flow is a journey through the system, step by step: describe one under{' '}
+            <code className="text-text-2">flows:</code> in the manifest, and it can be run from
+            here.
+          </p>
+        </div>
+      </div>
+    );
+  }
+
+  const timeline = run.data ? waterfall(run.data.steps) : undefined;
+  // A flow's steps are fixed and in order: their number is who they are.
+  const numbered = (flow?.steps ?? []).map((step, position) => ({ step, number: position + 1 }));
+  return (
+    <div className="flex h-full min-h-0">
+      <nav aria-label="Flows" className="w-64 shrink-0 overflow-y-auto border-r border-line p-2">
+        {flows.map(([id, each]) => (
+          <button
+            key={id}
+            type="button"
+            aria-current={id === selected ? 'page' : undefined}
+            onClick={() => navigate(`/flows?flow=${encodeURIComponent(id)}`)}
+            className="block w-full rounded-md px-2.5 py-2 text-left hover:bg-raised aria-[current=page]:bg-raised"
+          >
+            <span className="block truncate text-text">{each.label ?? id}</span>
+            <span className="block truncate text-[12px] text-text-3">
+              {each.steps.length} steps{each.actor ? ` · from ${each.actor}` : ''}
+            </span>
+          </button>
+        ))}
+      </nav>
+
+      {flow && selected ? (
+        <section aria-label={flow.label ?? selected} className="min-w-0 flex-1 overflow-y-auto p-5">
+          <header className="flex flex-wrap items-start gap-3">
+            <div className="min-w-0 flex-1">
+              <h1 className="m-0 text-[18px] font-semibold">{flow.label ?? selected}</h1>
+              {flow.description ? <p className="m-0 mt-1 text-text-2">{flow.description}</p> : null}
+            </div>
+            <button
+              type="button"
+              disabled={!live || !env || running}
+              title={live ? undefined : 'Flows run through a SystemScope runner.'}
+              onClick={() => {
+                if (!env) return;
+                setAsked({ flow: selected, at: Date.now() });
+                void useTests.getState().start({ env, flow: selected });
+              }}
+              className="flex h-8 items-center gap-1.5 rounded-md bg-accent px-3 font-medium text-accent-text disabled:opacity-50"
+            >
+              <Play size={13} aria-hidden />
+              {running ? 'Running…' : `Run in ${env ?? '…'}`}
+            </button>
+          </header>
+          {problem ? <p className="m-0 mt-3 text-err">{problem}</p> : null}
+
+          <p className="m-0 mb-2 mt-5 text-[12.5px] text-text-3" aria-live="polite">
+            {run.data ? (
+              <>
+                Last run{' '}
+                <span style={{ color: STATUS_COLOR[run.data.status] }}>{run.data.status}</span> in{' '}
+                {run.data.env}, {formatMs(timeline?.totalMs ?? 0)} · {timeAgo(run.data.startedAt)}
+              </>
+            ) : (
+              'Not run yet: run it to see each step and how long it took.'
+            )}
+          </p>
+          <ol className="m-0 list-none rounded-lg border border-line p-0" data-testid="waterfall">
+            {numbered.map(({ step, number }) => {
+              const row = timeline?.rows[number - 1];
+              return (
+                <li
+                  key={number}
+                  className="grid grid-cols-[28px_minmax(0,1.2fr)_minmax(0,1fr)_72px] items-center gap-3 border-b border-line px-3 py-2 last:border-b-0"
+                >
+                  <span className="text-right text-[12px] text-text-3 tabular-nums">{number}</span>
+                  <StepDefinition step={step} graph={graph} />
+                  <span className="relative h-4" aria-hidden={!row}>
+                    <span className="absolute inset-x-0 top-1/2 h-px bg-line" />
+                    {row ? <Bar {...row} /> : null}
+                  </span>
+                  <span className="text-right text-[12px] text-text-2 tabular-nums">
+                    {row && !row.mark && row.step.durationMs !== undefined
+                      ? formatMs(row.step.durationMs)
+                      : row?.mark
+                        ? 'described'
+                        : ''}
+                    {row?.step.attempts && row.step.attempts > 1 ? (
+                      <span className="block text-[11px] text-text-3">
+                        {row.step.attempts} tries
+                      </span>
+                    ) : null}
+                  </span>
+                  {row?.step.error && row.step.status !== 'skipped' ? (
+                    <p className="col-span-4 m-0 pl-10 text-[12px] text-err">{row.step.error}</p>
+                  ) : null}
+                </li>
+              );
+            })}
+          </ol>
+        </section>
+      ) : null}
+    </div>
+  );
+}

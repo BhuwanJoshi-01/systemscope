@@ -65,6 +65,8 @@ export function createTestsStore(send: typeof sendJson = sendJson) {
       try {
         const answer = await send('POST', '/api/tests/run', request);
         if (answer.status === 202) {
+          // A flow run by itself is followed on the Flows page, not as a suite of tests.
+          if (request.flow !== undefined) return;
           const { tests } = answer.body as TestSuitePayload;
           // Quick tests can finish before this answer arrives; they still belong to the suite.
           const finished: Record<string, RunRecord> = {};
