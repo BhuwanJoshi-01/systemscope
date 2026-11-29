@@ -460,7 +460,12 @@ export function summarize(path: string, text: string): FileSummary | undefined {
       isFunction(unwrap(node.init))
     ) {
       named.push({ name: node.id.name, fn: unwrap(node.init) });
-    } else if (node.type === 'ExportDefaultDeclaration' && isFunction(unwrap(node.declaration))) {
+    } else if (
+      node.type === 'ExportDefaultDeclaration' &&
+      (isFunction(unwrap(node.declaration)) ||
+        (node.declaration?.type === 'FunctionDeclaration' && !node.declaration.id))
+    ) {
+      // `export default function (app) {…}` is a declaration without a name.
       named.push({ name: '(default)', fn: unwrap(node.declaration) });
       s.exports.set('default', '(default)');
     } else if (

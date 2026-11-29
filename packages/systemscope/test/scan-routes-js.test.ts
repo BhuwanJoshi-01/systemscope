@@ -172,6 +172,29 @@ describe('routers handed to functions', () => {
     for (const dir of made) await rm(dir, { recursive: true, force: true });
   });
 
+  it('follows a router handed to an anonymous default-exported function', async () => {
+    const dir = await mkdtemp(join(tmpdir(), 'ss-routes-fn-'));
+    made.push(dir);
+    const files: Record<string, string> = {
+      'src/app.js': [
+        "import express from 'express';",
+        "import routes from './routes.js';",
+        'const app = express();',
+        'routes(app);',
+      ].join('\n'),
+      'src/routes.js': [
+        'export default function (app) {',
+        "  app.get('/items', (req, res) => res.json([]));",
+        '}',
+      ].join('\n'),
+    };
+    for (const [path, content] of Object.entries(files)) {
+      await mkdir(dirname(join(dir, path)), { recursive: true });
+      await writeFile(join(dir, path), content);
+    }
+    expect(await routes(dir)).toEqual(['GET /items src/routes.js:2']);
+  });
+
   it("follows registerRoutes(app) and require('./x')(app), and leaves out tests", async () => {
     const dir = await mkdtemp(join(tmpdir(), 'ss-routes-fn-'));
     made.push(dir);
