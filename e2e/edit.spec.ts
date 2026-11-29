@@ -1,0 +1,99 @@
+import { readFileSync, writeFileSync } from 'node:fs';
+import { expect, type Page, test } from '@playwright/test';
+import { E2E_TOKEN } from '../playwright.config.ts';
+
+/** The demo's manifest on disk: each test edits it through the page and puts it back after. */
+let manifestPath = '';
+let original = '';
+
+const label = async (page: Page) => {
+  const workspace = await (await page.request.get('/api/workspace')).json();
+  return workspace.manifest?.nodes?.api?.label as string | undefined;
+};
+
+/** Someone else edits the file, as an editor or an agent would. */
+async function changeOutside(page: Page, from: string, to: string) {
+  writeFileSync(manifestPath, readFileSync(manifestPath, 'utf8').replace(from, to));
+  await expect.poll(() => label(page)).toBe(to.replace('    label: ', ''));
+}
+
+test.beforeEach(async ({ page }) => {
+  await page.goto(`/?token=${E2E_TOKEN}`);
+  const workspace = await (await page.request.get('/api/workspace')).json();
+  manifestPath = workspace.path;
+  original = readFileSync(manifestPath, 'utf8');
+  await page.getByTestId('map').waitFor();
+});
+
+test.afterEach(async ({ page }) => {
+  writeFileSync(manifestPath, original);
+  await expect.poll(() => label(page)).toBe('Shop API');
+});
+
+test('adds a part, joins it to the API, saves, and the map still has it after a reload', async ({
+  page,
+}) => {
+  await page.keyboard.press('e');
+  await page.getByRole('button', { name: 'Add part' }).click();
+  const name = page.getByRole('textbox', { name: 'Label' });
+  await name.fill('Ledger');
+  await name.press('Enter');
+  await page.getByRole('combobox', { name: 'Kind' }).selectOption('database');
+  // Fit the map, so both ends of the new arrow are in view.
+  await page.keyboard.press('f');
+  const from = page.locator('.react-flow__node[data-id="api"] .react-flow__handle.source');
+  const to = page.locator('.react-flow__node[data-id="new-part"] .react-flow__handle.target');
+  await expect(to).toBeVisible();
+  await from.dragTo(to);
+  await expect(page.getByRole('group', { name: 'Editing the map' })).toContainText(
+    '4 unsaved changes',
+  );
+
+  await page.keyboard.press('Control+s');
+  const dialog = page.getByRole('dialog', { name: 'Save changes' });
+  await expect(dialog).toContainText('to: new-part');
+  await expect(dialog).toContainText('label: Ledger');
+  await dialog.getByRole('button', { name: 'Save', exact: true }).click();
+  await expect(dialog).toBeHidden();
+
+  const saved = readFileSync(manifestPath, 'utf8');
+  expect(saved).toContain('  new-part:\n    kind: database\n    label: Ledger\n');
+  expect(saved).toMatch(/to: new-part, protocol: sql|to: new-part\n\s+protocol: sql/);
+  await page.reload();
+  await expect(page.locator('.react-flow__node[data-id="new-part"]')).toContainText('Ledger');
+  await expect(page.locator('.react-flow__edge[data-id="api->new-part"]')).toHaveCount(1);
+});
+
+test('when someone else changed the same thing, keeps mine or uses theirs', async ({ page }) => {
+  await page.keyboard.press('e');
+  await page.locator('.react-flow__node[data-id="api"]').click();
+  const name = page.getByRole('textbox', { name: 'Label' });
+  const dialog = page.getByRole('dialog', { name: 'Save changes' });
+
+  // Keep mine: their label is replaced by mine.
+  await name.fill('Mine');
+  await name.press('Enter');
+  await changeOutside(page, '    label: Shop API', '    label: Theirs');
+  await page.keyboard.press('Control+s');
+  await expect(dialog).toContainText('Someone else changed this while you edited.');
+  await expect(dialog).toContainText('nodes.api.label');
+  await dialog.getByRole('button', { name: 'Keep mine' }).click();
+  await expect(dialog).toContainText('label: Mine');
+  await dialog.getByRole('button', { name: 'Save', exact: true }).click();
+  await expect(dialog).toBeHidden();
+  expect(readFileSync(manifestPath, 'utf8')).toContain('    label: Mine\n');
+
+  // Use theirs: my change is dropped, theirs stays.
+  await name.fill('Mine again');
+  await name.press('Enter');
+  await changeOutside(page, '    label: Mine', '    label: Theirs again');
+  await page.keyboard.press('Control+s');
+  await expect(dialog).toContainText('Someone else changed this while you edited.');
+  await dialog.getByRole('button', { name: 'Use theirs' }).click();
+  await expect(dialog).toBeHidden();
+  await expect(name).toHaveValue('Theirs again');
+  expect(readFileSync(manifestPath, 'utf8')).toContain('    label: Theirs again\n');
+  await expect(page.getByRole('group', { name: 'Editing the map' })).toContainText(
+    'No changes yet',
+  );
+});
