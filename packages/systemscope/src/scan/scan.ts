@@ -13,6 +13,7 @@ import {
 import { GoRoutesDetector } from './routes-go.ts';
 import { JsRoutesDetector } from './routes-js.ts';
 import { JvmRoutesDetector } from './routes-jvm.ts';
+import { LaravelRoutesDetector } from './routes-laravel.ts';
 import { NextRoutesDetector } from './routes-next.ts';
 import { NuxtRoutesDetector } from './routes-nuxt.ts';
 import { PythonRoutesDetector } from './routes-python.ts';
@@ -79,6 +80,7 @@ export async function scanProject(root: string, options: ScanOptions = {}): Prom
     new SvelteKitRoutesDetector(),
     new NuxtRoutesDetector(),
     new RailsRoutesDetector(),
+    new LaravelRoutesDetector(),
   ];
   const detectors = [
     tech,

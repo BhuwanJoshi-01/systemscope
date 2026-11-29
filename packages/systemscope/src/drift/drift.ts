@@ -132,6 +132,7 @@ export const ROUTE_FRAMEWORKS: ReadonlySet<string> = new Set([
   'micronaut',
   'jax-rs',
   'rails',
+  'laravel',
   'fastapi',
   'flask',
   'django',
