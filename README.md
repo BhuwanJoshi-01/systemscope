@@ -38,15 +38,16 @@ pnpm ss serve ../my-project           # open your map: it updates every time you
 pnpm ss validate ../my-project        # check it: every problem comes with file:line and a hint
 pnpm ss trust ../my-project           # review what it may reach, then let it make calls
 pnpm ss test -m ../my-project         # run its tests: exit 0 when all pass, 1 when one fails
+pnpm ss export k6 -m ../my-project    # its load tests as a k6 script, for bigger loads
 pnpm ss scan ../my-project            # what the code is made of: languages, tech, routes
 pnpm ss check ../my-project           # does the map still match the code? safe in CI
 pnpm ss skill install                 # give your AI agent the skill that maps a repository
 pnpm ss schema --out ../my-project/systemscope.schema.json   # offline editor autocomplete
 ```
 
-`validate` exits with 0 when the manifest is valid and 2 when it has errors, so you can use it in CI today. `test` runs health, smoke, contract and latency tests, with `--junit` reports for CI. For both, `--format github` turns problems into pull request annotations.
+`validate` exits with 0 when the manifest is valid and 2 when it has errors, so you can use it in CI today. `test` runs health, smoke, contract, latency, flow and load tests, with `--junit` reports for CI. For both, `--format github` turns problems into pull request annotations.
 
-In the map, press **Run smoke tests** and watch each part turn green with its speed against its budget, or open **Console** to call any endpoint: the demo comes with stand-in services and a fresh sign-in for every run. Open **Flows** to run a journey through the system step by step and watch its waterfall, replay it, or see it on the map. Press **E** to edit the map itself: rename and add parts, draw arrows, move things around; **Save** shows the diff of your YAML before writing it, and only the lines you changed are touched. On your own project, a chip at the top right of the map lists where the map and the code differ, and adds what is missing.
+In the map, press **Run smoke tests** and watch each part turn green with its speed against its budget, or open **Console** to call any endpoint: the demo comes with stand-in services and a fresh sign-in for every run. Open **Flows** to run a journey through the system step by step and watch its waterfall, replay it, or see it on the map. Open **Load** to put an endpoint under load and watch each second as it happens, within limits that keep shared systems safe, or export the test to k6. Press **E** to edit the map itself: rename and add parts, draw arrows, move things around; **Save** shows the diff of your YAML before writing it, and only the lines you changed are touched. On your own project, a chip at the top right of the map lists where the map and the code differ, and adds what is missing.
 
 Reference: [manifest](docs/manifest.md) · [testing](docs/testing.md) · [drift and CI](docs/drift-and-ci.md) · [diagnostic codes](docs/diagnostics.md) · [security model](docs/security.md) · [demo manifest](examples/demo-shop/systemscope.yaml)
 
@@ -64,7 +65,7 @@ A small local runner reads your manifest, calls your services and streams result
 | M4 "map my repo" | the scanner, the drift check and the agent skill | done: routes for 26 frameworks across JavaScript, TypeScript, Python, Go, Java, Kotlin, Ruby, PHP, C# and Rust |
 | M5 "edit it" | edit the map in the browser and save it back to YAML | done: edits keep every other byte of the file, with a diff before saving, safe writes and conflict handling |
 | M6 "flows" | multi-step flow tests with a waterfall and replay | done: flows run from the page, the CLI and CI, wait for results that come later, and show on the map step by step |
-| M7 "load" | load tests and k6 export | planned |
+| M7 "load" | load tests and k6 export | done: loads at a rate or with virtual users, in a thread of their own, live second by second, capped by environment, never in production, and exported to k6 for bigger runs |
 | M8 "live" | OpenTelemetry live mode | planned |
 
 ## Contributing

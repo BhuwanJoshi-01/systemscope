@@ -19,7 +19,7 @@ tests:
 | `contract` | that answers match what the endpoint declares |
 | `latency` | how fast an endpoint is, against its budget |
 | `flow` | that a journey works from start to end: each call in turn, with values passed on and results that come later waited for |
-| `load` | coming in a later milestone; until then it is skipped, and says so |
+| `load` | how an endpoint holds up under load: calls at a steady rate, or virtual users, for a while |
 
 ### Health
 
@@ -99,6 +99,53 @@ tests:
 
 Calls that change data ask once for the whole flow, like any other run.
 
+### Load
+
+Puts one endpoint under load for a while, then judges the timings like a latency test.
+
+```yaml
+tests:
+  catalogue-load:
+    type: load
+    target: api.products.list
+    profile: { rps: 50, duration: 15s, rampUp: 3s }
+    thresholds: { p95: 150ms, errorRate: 1% }
+    env: [local]
+```
+
+**The profile** says how much load, and for how long:
+
+| field | meaning |
+|---|---|
+| `rps` | calls started each second, whether or not earlier ones have answered |
+| `vus` | virtual users instead: each makes a call, waits for the answer, then makes the next |
+| `duration` | how long the load lasts, ramp-up included |
+| `rampUp` | grow from nothing to the full rate, or start the users one by one, over this long |
+| `maxVus` | with `rps`, the most calls allowed in flight at once; a call due while all are busy is dropped and counted |
+
+Set `rps` or `vus`, not both. A rate is the better test of a service: its timings count from when each call was *due*, so a service that slows down cannot hide it by slowing the load down too.
+
+The call is the endpoint's, filled in as the Console fills it: its example `params`, `query`, `headers` and `body`, then the test's own, and its sign-in. It is prepared once, before the load starts; a placeholder that cannot be filled in stops the test before any call.
+
+**Judging** works as for latency tests: `thresholds` are hard limits; without them the budget applies, with its 25% warning band. Failed calls are a share of the calls that finished, against `errorRate`; without one, any failed call fails the test.
+
+**Where a load may run**, and how hard:
+
+| environment | allowed | at most |
+|---|---|---|
+| `kind: local` | always, unless `allowLoad: false` | 2,000 calls a second, 500 at once, 10 minutes |
+| any other kind | on hosts on this machine or a private network, or anywhere with `allowLoad: true`; asked about every time | 50 calls a second, 20 at once, 2 minutes |
+| `kind: production` | never: export the test to k6 instead | |
+
+An environment's `limits: { rps, concurrency, duration }` can lower these caps, never raise them. A test over a cap is blocked, and says which cap, before any call is made.
+
+**Warnings** say when the numbers deserve doubt, even when the test passes:
+
+- a load over the endpoint's own `limits` (its rate limit), when most calls would be refused;
+- seconds in which the generator itself fell behind. The load runs in a thread of its own, but past a few thousand calls a second one machine is the limit: export the test to k6.
+
+**A load test runs only when it is picked** (by id, `--type load` or a tag), never with "every test" or **Run smoke tests**: a load is never a side effect.
+
 ### Options every test takes
 
 | option | meaning |
@@ -118,14 +165,26 @@ Calls that change data ask once for the whole flow, like any other run.
 
 As each check finishes, the part of the map it was about takes its colour: **green** when its latest checks passed, **red** when one failed, **amber** when one was blocked. Hover the light on a card to see what was checked and what it answered. Each environment keeps its own colours, so switching environments shows how that one did. Checked cards also show the p95 of their health checks, and the Endpoints table a **Measured** p95 for each endpoint, both coloured against the budget.
 
-The **Tests** page lists every test by kind with its latest result in the chosen environment. Run one, every test, or the tests with one tag; pick a test to see each of its steps: what was checked, what came back, which check failed and why, and for latency tests p50, p95 and p99 against their limits. Test runs in the Runs panel open there too.
+The **Tests** page lists every test by kind with its latest result in the chosen environment. Run one, every test, or the tests with one tag; pick a test to see each of its steps: what was checked, what came back, which check failed and why, and for latency and load tests p50, p95 and p99 against their limits. Test runs in the Runs panel open there too. **Run every test** leaves load tests out; each runs from its own button.
+
+The **Load** page shows each load test before it runs:
+- what it asks for;
+- what it is judged on;
+- whether the chosen environment allows it, and the caps there.
+
+While a load runs, two charts follow it second by second:
+- **calls a second:** sent against the target rate, and failed;
+- **time per call:** p95 and p50, against the limit.
+
+One crosshair runs through both. The arrow keys read out each second, and the same numbers are in a table. **Stop** ends a run early: calls in flight get two seconds to finish, then the run ends as cancelled. **Export k6** saves the test as a k6 script.
 
 ### From the command line
 
 ```bash
 systemscope trust                 # once: shows what the workspace may reach, then trusts it
-systemscope test                  # every test, in the default environment
+systemscope test                  # every test but load tests, in the default environment
 systemscope test smoke checkout   # only these tests
+systemscope test catalogue-load   # a load test runs when it is picked
 systemscope test --tag ci --env staging
 systemscope test --smoke          # what "Run smoke" runs
 ```
@@ -136,7 +195,7 @@ Until the first npm release, run it from a clone with `pnpm ss test`. When the m
 |---|---|
 | `-e, --env <env>` | where to test; by default the environment marked `default: true`, the only one, or `local` |
 | `-t, --tag <tags>` | only tests with one of these tags; repeat it or separate with commas |
-| `--type <types>` | only tests of these types |
+| `--type <types>` | only tests of these types; `--type load` picks every load test |
 | `--smoke` | the smoke tests, as above |
 | `--format github` | also print GitHub Actions annotations, on the line of the manifest that defines each failing test |
 | `--junit <file>` | also write a JUnit XML report; `-` prints only the report |
@@ -168,7 +227,27 @@ CI machines have no SystemScope settings, so trust the repository for the run:
 
 ### From the runner's API
 
-`POST /api/tests/run` with `{ "env": "local", "tags": ["ci"] }` (or `ids`, `types`, or `"preset": "smoke"`) answers 202 with the tests it started; each test's run streams step by step on `/api/stream`. Add `?wait=1` to get the finished runs instead. A suite with calls that change data answers 428 once, for the whole suite.
+`POST /api/tests/run` with `{ "env": "local", "tags": ["ci"] }` (or `ids`, `types`, or `"preset": "smoke"`) answers 202 with the tests it started; each test's run streams step by step on `/api/stream`. Add `?wait=1` to get the finished runs instead. A suite with calls that change data answers 428 once, for the whole suite, and so does a load anywhere but this machine.
+
+A load test sends each second as a `run.progress` event on the stream, as it ends. `POST /api/runs/:id/cancel` stops a running load test.
+
+### Exporting to k6
+
+For loads bigger than the runner allows, or where it refuses to run them, such as production, export the test to [k6](https://k6.io):
+
+```bash
+systemscope export k6 -o load.js              # every load test, for the default environment
+systemscope export k6 catalogue-load --env production
+k6 run -e SHOP_PASSWORD=… load.js
+```
+
+The script has:
+- a scenario for each test: an arrival rate, or virtual users, with its ramp-up;
+- thresholds that pass and fail as SystemScope judges;
+- a check on every call;
+- sign-ins done once, in `setup()`.
+
+**Secrets never enter it:** `${env:NAME}` becomes `__ENV.NAME`, and the script's first lines say which `-e NAME=…` to pass. Anything that cannot be carried over is said at the top of the script and by the command, for example a load of a whole flow, or values from flow steps. On the runner, `GET /api/export/k6?env=local&tests=a,b` returns the same script.
 
 ## Results
 
