@@ -6,6 +6,7 @@ import {
   type Reach,
   type RunRecord,
   type RunSummary,
+  type StatsPayload,
   type TestRunRequest,
   type TrustPayload,
 } from '@systemscope/spec';
@@ -22,6 +23,7 @@ import { TestRunner } from '../engine/tests.ts';
 import { ConfirmationStore, decide, UnlockStore } from '../guards/policy.ts';
 import type { SendOptions } from '../http/client.ts';
 import type { LoadedManifest } from '../manifest/load.ts';
+import { StatsBook } from '../runs/stats.ts';
 import { EventLog, ensureDataDir, RunStore } from '../runs/store.ts';
 import { Redactor } from '../secrets/redact.ts';
 import { TotpLedger } from '../secrets/totp-ledger.ts';
@@ -72,6 +74,8 @@ export class NoManifestError extends Error {
  */
 export class CallService {
   readonly redactor = new Redactor();
+  /** How fast each part and endpoint has been lately, fed by every finished run. */
+  readonly stats = new StatsBook();
   readonly #o: CallServiceOptions;
   readonly #ledger = new TotpLedger();
   readonly #unlocks = new UnlockStore();
@@ -259,6 +263,24 @@ export class CallService {
 
   isUnlocked(env: string): boolean {
     return this.#unlocks.isUnlocked(env);
+  }
+
+  /** The recent speed of each part and endpoint in one environment, against its budget. */
+  statsFor(env: string): StatsPayload {
+    return this.stats.payload(env, this.#loaded().graph);
+  }
+
+  /** Reads the newest stored runs back into the stats, oldest first. Returns how many. */
+  async rebuildStats(limit = 200): Promise<number> {
+    const summaries = (await this.#store?.list(limit)) ?? [];
+    let count = 0;
+    for (const summary of [...summaries].reverse()) {
+      const run = await this.#store?.get(summary.id);
+      if (!run) continue;
+      this.stats.record(run);
+      count += 1;
+    }
+    return count;
   }
 
   async runs(limit = 50): Promise<RunSummary[]> {

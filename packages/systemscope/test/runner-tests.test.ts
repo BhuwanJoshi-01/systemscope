@@ -8,6 +8,7 @@ import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { createApp } from '../src/runner/app.ts';
 import { CallService, parseTestRunRequest } from '../src/runner/calls.ts';
 import { EventHub } from '../src/runner/events.ts';
+import { followStats } from '../src/runner/server.ts';
 import { createSessions } from '../src/runner/session.ts';
 import { Workspace } from '../src/runner/workspace.ts';
 import { TrustStore } from '../src/trust/store.ts';
@@ -21,6 +22,8 @@ let project: string;
 let workspace: Workspace;
 let hub: EventHub;
 let app: ReturnType<typeof createApp>;
+let calls: CallService;
+let stopStats: () => void;
 let cookie = '';
 /** Milliseconds the fake API waits before answering. */
 let delay = 0;
@@ -66,13 +69,14 @@ beforeAll(async () => {
   hub = new EventHub();
   workspace = new Workspace(join(project, 'systemscope.yaml'), hub, { debounceMs: 20 });
   await workspace.load();
-  const calls = new CallService({
+  calls = new CallService({
     workspace,
     trust: new TrustStore(join(project, 'config', 'trust.json')),
     allowFiles: [],
     hub,
     dataDir: join(project, '.systemscope'),
   });
+  stopStats = followStats(hub, calls.stats);
   app = createApp({
     port: PORT,
     manifestPath: join(project, 'systemscope.yaml'),
@@ -86,6 +90,7 @@ beforeAll(async () => {
 });
 
 afterAll(async () => {
+  stopStats();
   workspace.close();
   api.closeAllConnections();
   await new Promise((resolve) => api.close(resolve));
@@ -212,5 +217,42 @@ describe('parseTestRunRequest', () => {
     [{ env: 'local', confirm: 3 }, '"confirm" must be text.'],
   ])('refuses %j', (body, message) => {
     expect(parseTestRunRequest(body)).toBe(message);
+  });
+});
+
+describe('speed stats', () => {
+  const statsUpdates = () => hub.since(0).filter((event) => event.type === 'stats.updated').length;
+
+  it('keeps the speed of each part and endpoint, and says when it moved', async () => {
+    const before = statsUpdates();
+    await post('/api/tests/run?wait=1', { env: 'local', ids: ['up', 'ping'] });
+    await vi.waitFor(() => expect(statsUpdates()).toBeGreaterThan(before), { timeout: 3_000 });
+    const res = await app.request(`${ORIGIN}/api/stats?env=local`, { headers: { cookie } });
+    expect(res.status).toBe(200);
+    const body = (await res.json()) as {
+      env: string;
+      nodes: Record<string, { source: string; count: number }>;
+      endpoints: Record<string, { source: string }>;
+    };
+    expect(body.env).toBe('local');
+    expect(body.nodes.api).toMatchObject({ source: 'health checks' });
+    expect(body.nodes.api?.count).toBeGreaterThan(0);
+    expect(body.endpoints['api.health']).toMatchObject({ source: 'calls' });
+  });
+
+  it('asks which environment', async () => {
+    const res = await app.request(`${ORIGIN}/api/stats`, { headers: { cookie } });
+    expect(res.status).toBe(400);
+  });
+
+  it('rebuilds the stats from stored runs when the runner starts again', async () => {
+    const fresh = new CallService({
+      workspace,
+      trust: new TrustStore(join(project, 'config', 'trust.json')),
+      allowFiles: [],
+      dataDir: join(project, '.systemscope'),
+    });
+    expect(await fresh.rebuildStats()).toBeGreaterThan(0);
+    expect(fresh.statsFor('local').nodes.api).toMatchObject({ source: 'health checks' });
   });
 });

@@ -84,6 +84,12 @@ export function registerCallRoutes(app: Hono, calls: CallService): void {
     return c.json({ env: input.env, unlocked: false });
   });
 
+  app.get('/api/stats', (c) => {
+    const env = c.req.query('env');
+    if (!env) return c.json({ error: 'Say which environment: ?env=local.' }, 400);
+    return c.json(calls.statsFor(env));
+  });
+
   app.get('/api/runs', async (c) => {
     const limit = Math.min(Math.max(Number(c.req.query('limit') ?? 50) || 50, 1), 500);
     return c.json({ runs: await calls.runs(limit) });
