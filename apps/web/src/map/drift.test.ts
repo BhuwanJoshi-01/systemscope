@@ -1,6 +1,6 @@
-import type { DriftItem } from '@systemscope/spec';
+import type { DriftItem, LiveFinding } from '@systemscope/spec';
 import { describe, expect, it } from 'vitest';
-import { shownPath, trayCount, traySections } from './drift.ts';
+import { LIVE_SECTION, liveSection, shownPath, trayCount, traySections } from './drift.ts';
 
 let made = 0;
 const item = (over: Partial<DriftItem>): DriftItem => ({
@@ -84,5 +84,64 @@ describe('the differences tray', () => {
   it('counts the lines it shows, and the errors among them', () => {
     expect(trayCount(traySections(ITEMS))).toEqual({ total: 4, errors: 3 });
     expect(trayCount(traySections([ITEMS[3] as DriftItem]))).toEqual({ total: 0, errors: 0 });
+  });
+});
+
+describe('what live traffic showed, in the tray', () => {
+  const finding: LiveFinding = {
+    kind: 'edge',
+    key: 'edge:api->search',
+    label: 'api → search',
+    node: 'api',
+    message: 'api calls search, but the map has no arrow between them.',
+    count: 12,
+    lastAt: '2026-11-29T10:00:00.000Z',
+    suggestion: {
+      file: 'systemscope.yaml',
+      under: 'nodes.api.uses',
+      yaml: '- { to: search, protocol: http }',
+      add: {
+        path: ['nodes', 'api', 'uses'],
+        value: { to: 'search', protocol: 'http' },
+        append: true,
+      },
+    },
+  };
+
+  it('makes a section of the same rows, saying how often each was seen', () => {
+    const section = liveSection([
+      finding,
+      { ...finding, key: 'service:x', label: 'x', count: 1, suggestion: undefined },
+    ]);
+    expect(section?.title).toBe(LIVE_SECTION);
+    expect(section?.items).toEqual([
+      {
+        key: 'live:edge:api->search',
+        node: 'api',
+        label: 'api → search',
+        at: 'seen 12 times',
+        severity: 'info',
+        paste: {
+          yaml: '- { to: search, protocol: http }',
+          under: 'nodes.api.uses',
+          file: 'systemscope.yaml',
+        },
+        add: finding.suggestion?.add,
+        message: finding.message,
+      },
+      {
+        key: 'live:service:x',
+        node: 'api',
+        label: 'x',
+        at: 'seen 1 time',
+        severity: 'info',
+        message: finding.message,
+      },
+    ]);
+    expect(trayCount(section ? [section] : [])).toEqual({ total: 2, errors: 0 });
+  });
+
+  it('makes no section when live traffic showed nothing missing', () => {
+    expect(liveSection([])).toBeUndefined();
   });
 });
