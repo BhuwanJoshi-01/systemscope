@@ -3,6 +3,7 @@ import { VERSION } from '../version.ts';
 import { registerCallRoutes } from './call-routes.ts';
 import type { CallService } from './calls.ts';
 import { registerDriftRoutes } from './drift-routes.ts';
+import { registerEditRoutes } from './edit-routes.ts';
 import { EventHub } from './events.ts';
 import { loopbackOnly, securityHeaders } from './security.ts';
 import { createSessions, type Sessions, sameOriginWrites, sessionAuth } from './session.ts';
@@ -53,6 +54,7 @@ export function createApp(ctx: RunnerContext): Hono {
 
   if (ctx.calls) registerCallRoutes(app, ctx.calls);
   if (ctx.workspace && ctx.drift !== false) registerDriftRoutes(app, ctx.workspace);
+  if (ctx.workspace) registerEditRoutes(app, ctx.workspace);
 
   // Everything that is not the API is the web UI.
   const ui = staticHandler(ctx.uiDir);
