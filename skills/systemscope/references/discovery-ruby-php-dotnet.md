@@ -1,6 +1,6 @@
-# Discovery: Ruby, PHP and .NET
+# Discovery: Ruby, PHP, Elixir and .NET
 
-The scanner reads `Gemfile` and `Gemfile.lock`, `composer.json` and `*.csproj` files for **tech and versions**, **Rails** routes from `config/routes.rb` and the files it draws, **Laravel** routes, and **ASP.NET Core** routes: Minimal APIs (`MapGet`…, `MapMethods`, `MapGroup`, route-mapping extension methods, `UsePathBase`) and attribute-routed controllers (`[Route]` with `[controller]`, `[action]` and `[area]`, `[HttpGet("{id:int}")]`, `~/` absolute routes). Conventional MVC routes (`MapControllerRoute`) are not read: check those by hand.
+The scanner reads `Gemfile` and `Gemfile.lock`, `composer.json`, `mix.exs` and `mix.lock`, and `*.csproj` files for **tech and versions**, **Rails** routes from `config/routes.rb` and the files it draws, **Laravel** routes, **Phoenix** routes, and **ASP.NET Core** routes: Minimal APIs (`MapGet`…, `MapMethods`, `MapGroup`, route-mapping extension methods, `UsePathBase`) and attribute-routed controllers (`[Route]` with `[controller]`, `[action]` and `[area]`, `[HttpGet("{id:int}")]`, `~/` absolute routes). Conventional MVC routes (`MapControllerRoute`) are not read: check those by hand.
 
 ## Ruby on Rails
 
@@ -8,6 +8,13 @@ The scanner reads `Gemfile` and `Gemfile.lock`, `composer.json` and `*.csproj` f
 - The scanner reads all of this, `concern`s, `member` and `collection` blocks, `mount` and `draw(:name)` included, and leaves out `new` and `edit` in API-only apps. It cannot follow routes made in a loop (`%w(...).each { |path| get path }`) or by gems such as Devise: check those by hand.
 - `rails routes` lists them all, but it boots the app: run it only if the user agrees.
 - Arrows: `config/database.yml` (database), `config/cable.yml` and Sidekiq settings (Redis), `ActiveJob` classes and `perform_later` (queue), `Faraday` or `Net::HTTP` (http).
+
+## Elixir: Phoenix
+
+- Routes are in the router, `lib/<app>_web/router.ex`. `resources "/orders", OrderController` makes `GET /orders`, `GET /orders/{id}`, `POST /orders`, `PATCH` and `PUT /orders/{id}`, `DELETE /orders/{id}`, plus `new` and `edit`; `only:`, `except:` and `singleton: true` change them, and nested `resources` add `/orders/{order_id}/items`. `scope "/api"` adds a prefix; `pipe_through` and pipelines add none.
+- The scanner reads all of this, `live` routes (a `GET`) and `forward` included. It does not guess a path built at runtime (`"/#{@version}/items"`): check those by hand.
+- `mix phx.routes` lists them all, but it compiles the app: run it only if the user agrees.
+- Arrows: `Ecto` repos and `config/*.exs` (database: Postgrex, MyXQL), `Redix` (Redis), `Oban` (jobs in Postgres), `Broadway` producers (RabbitMQ, Kafka), `Req`, `Tesla` or `Finch` (http).
 
 ## PHP: Laravel
 

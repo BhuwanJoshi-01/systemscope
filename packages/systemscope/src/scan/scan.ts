@@ -19,6 +19,7 @@ import { JvmRoutesDetector } from './routes-jvm.ts';
 import { LaravelRoutesDetector } from './routes-laravel.ts';
 import { NextRoutesDetector } from './routes-next.ts';
 import { NuxtRoutesDetector } from './routes-nuxt.ts';
+import { PhoenixRoutesDetector } from './routes-phoenix.ts';
 import { PythonRoutesDetector } from './routes-python.ts';
 import { RailsRoutesDetector } from './routes-rails.ts';
 import { RustRoutesDetector } from './routes-rust.ts';
@@ -91,6 +92,7 @@ export async function scanProject(root: string, options: ScanOptions = {}): Prom
     new NuxtRoutesDetector(),
     new RailsRoutesDetector(),
     new LaravelRoutesDetector(),
+    new PhoenixRoutesDetector(),
   ];
   const detectors = [
     tech,

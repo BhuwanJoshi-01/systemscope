@@ -29,6 +29,9 @@ What changed in each SystemScope release. Versions follow [semantic versioning](
   Services their environment names. Values in an environment are never kept.
 - `init --scan` and `check` use Kubernetes workloads as they use Compose services. The addresses
   Ingresses give are offered in a comment, for the environment they belong to.
+- `scan` reads Elixir projects (`mix.exs`, `mix.lock`) and Phoenix routes: scopes, verbs, `live`,
+  `forward`, and `resources` with `only`, `except`, `singleton` and nesting. `check` compares
+  Phoenix apps with the map.
 - gRPC services are checked with the standard health service (`grpc.health.v1`), over HTTP/2, with
   no package needed. A server without that service still counts as up.
 - MongoDB is checked by saying `hello`, not only by opening a connection: the result says what part
