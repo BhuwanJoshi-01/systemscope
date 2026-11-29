@@ -157,7 +157,8 @@ export function railsRoutes(
     found.push({
       method,
       path: shown,
-      canonical: canonicalize(plain, 'express'),
+      // Rails's own dialect: `*path` is the rest of the path, a catch-all.
+      canonical: canonicalize(plain, 'rails'),
       framework: 'rails',
       evidence: `${statement.file}:${statement.line}`,
       confidence: 'confirmed',

@@ -2,8 +2,9 @@ import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { canonicalize } from '@systemscope/spec';
 import { afterAll, describe, expect, it } from 'vitest';
-import { statementsOf } from '../src/scan/routes-rails.ts';
+import { railsRoutes, statementsOf } from '../src/scan/routes-rails.ts';
 import { scanProject } from '../src/scan/scan.ts';
 
 const FIXTURES = fileURLToPath(new URL('./fixtures/scan/', import.meta.url));
@@ -91,5 +92,17 @@ describe('Rails', () => {
       { text: 'resources :orders, only: [:show, :index]', line: 1, file: 'routes.rb' },
       { text: 'get "a#b"', line: 4, file: 'routes.rb' },
     ]);
+  });
+
+  it('reads a glob as the rest of the path, as a map endpoint with {*path} is', () => {
+    const routes = railsRoutes(
+      'config/routes.rb',
+      "Rails.application.routes.draw do\n  get 'files/*path', to: 'files#show'\nend\n",
+      new Map(),
+      false,
+    );
+    expect(routes.map((r) => [r.path, r.canonical])).toEqual([['/files/{*path}', '/files/{*}']]);
+    // The same canonical path as the map's own endpoint, so check matches them.
+    expect(canonicalize('/files/{*path}', 'openapi')).toBe('/files/{*}');
   });
 });
