@@ -2,7 +2,7 @@ import { createInterface } from 'node:readline/promises';
 import { Command, CommanderError, Option } from 'commander';
 import { checkCommand } from './cli/check.ts';
 import { demoCommand } from './cli/demo.ts';
-import { exportK6Command, exportMermaidCommand } from './cli/export.ts';
+import { exportK6Command, exportMermaidCommand, exportStaticCommand } from './cli/export.ts';
 import { initCommand } from './cli/init.ts';
 import { stdoutOutput } from './cli/output.ts';
 import { scanCommand } from './cli/scan.ts';
@@ -240,6 +240,19 @@ export function createProgram(setExit: (code: ExitCode) => void = () => {}): Com
     .option('--markdown', 'wrap it in a ```mermaid block, ready to paste into a README')
     .action(async (options) => {
       setExit(await exportMermaidCommand(options, stdoutOutput()));
+    });
+  exporting
+    .command('static')
+    .description('write the map as a folder any web host can serve: read-only, it calls nothing')
+    .option(
+      '-m, --manifest <path>',
+      'manifest file or project folder (default: the current folder)',
+    )
+    .requiredOption('-o, --out <folder>', 'the folder to write: new, empty, or an earlier export')
+    .option('--with-addresses', "keep each environment's URLs and hosts")
+    .option('--with-issues', 'keep the known issues')
+    .action(async (options) => {
+      setExit(await exportStaticCommand(options, stdoutOutput()));
     });
 
   return program;
