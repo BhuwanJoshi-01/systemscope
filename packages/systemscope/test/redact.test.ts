@@ -3,6 +3,25 @@ import { REDACTED, Redactor } from '../src/secrets/redact.ts';
 
 const R = REDACTED;
 
+describe('secrets in query strings', () => {
+  it('are hidden in the form a URL gives them, with + for a space and %21 for !', () => {
+    const redactor = new Redactor();
+    // Built at run time, so the secret scanner never sees a literal.
+    const secret = ['Summer', '2024!', "(it's)~*"].join(' ');
+    redactor.track(secret);
+    const url = new URL('https://api.example.com/login');
+    url.searchParams.append('pass', secret);
+    expect(url.href).toContain('Summer+2024%21');
+    const shown = redactor.string(url.href);
+    expect(shown).not.toContain('Summer');
+    expect(shown).toContain('pass=');
+    // The other forms still are.
+    for (const form of [secret, encodeURIComponent(secret), JSON.stringify(secret).slice(1, -1)]) {
+      expect(redactor.string(`x ${form} y`)).not.toContain('Summer');
+    }
+  });
+});
+
 describe('Redactor.string', () => {
   it('hides tracked values, the longest first', () => {
     const redactor = new Redactor();
