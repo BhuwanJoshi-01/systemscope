@@ -267,6 +267,7 @@ export const NUGET: Record<string, string> = {
 /** Rust crates. */
 export const CARGO: Record<string, string> = {
   axum: 'axum',
+  'actix-web': 'actix',
   'tokio-postgres': 'postgresql',
   postgres: 'postgresql',
   mysql_async: 'mysql',

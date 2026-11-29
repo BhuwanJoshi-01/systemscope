@@ -187,6 +187,7 @@ export const TECH_CATALOG: Record<string, TechInfo> = {
   ),
   'net-http': t('net/http', 'framework', "Go's standard library HTTP server and router."),
   axum: t('axum', 'framework', 'An HTTP framework for Rust, built on Tokio.'),
+  actix: t('actix-web', 'framework', 'A fast, actor-based HTTP framework for Rust.'),
   celery: t('Celery', 'queue', 'A Python task queue that runs background jobs.', {
     icon: 'celery',
   }),
