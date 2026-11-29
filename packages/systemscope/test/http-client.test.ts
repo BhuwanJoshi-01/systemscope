@@ -1,7 +1,7 @@
 import { createServer, type Server } from 'node:http';
 import type { AddressInfo, LookupFunction } from 'node:net';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { HttpError, sendOnce } from '../src/http/client.ts';
+import { HttpError, pinnedLookup, sendOnce } from '../src/http/client.ts';
 
 let server: Server;
 let base: string;
@@ -170,5 +170,27 @@ describe('DNS guard', () => {
     );
     expect(error.code).toBe('blocked-address');
     expect(error.message).toContain('friendly.example points at 169.254.169.254');
+  });
+});
+
+describe('pinnedLookup', () => {
+  it('answers the host it was given with the addresses found before, and no other host', async () => {
+    const lookup = pinnedLookup('api.internal', [
+      { address: '10.0.0.7', family: 4 },
+      { address: 'fd12::7', family: 6 },
+    ]);
+    const all = await new Promise((resolve, reject) =>
+      lookup('api.internal', { all: true }, (error, addresses) =>
+        error ? reject(error) : resolve(addresses),
+      ),
+    );
+    expect(all).toEqual([
+      { address: '10.0.0.7', family: 4 },
+      { address: 'fd12::7', family: 6 },
+    ]);
+    const other = await new Promise<NodeJS.ErrnoException | null>((resolve) =>
+      lookup('elsewhere.example', {}, (error) => resolve(error)),
+    );
+    expect(other?.code).toBe('ENOTFOUND');
   });
 });

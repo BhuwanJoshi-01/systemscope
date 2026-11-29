@@ -196,6 +196,36 @@ export function isPrivateAddress(address: string): boolean {
   return false;
 }
 
+/** True for a host that is this machine by its very name: localhost, or a loopback address. */
+export function isThisMachine(raw: string): boolean {
+  const host = normalizeHost(raw);
+  if (host === 'localhost' || host.endsWith('.localhost')) return true;
+  const kind = isIP(host);
+  if (kind === 4) return host.startsWith('127.');
+  if (kind === 6) return host === '::1' || host === '0:0:0:0:0:0:0:1';
+  return false;
+}
+
+/**
+ * A host's addresses, looked up once, and whether all of them are on this machine or a private
+ * network. A load then connects only to these addresses: a name that answered with a private
+ * address cannot answer with a public one once the load has started.
+ */
+export async function resolveForLoad(
+  raw: string,
+  lookup: (host: string) => Promise<{ address: string; family: number }[]> = (host) =>
+    dnsLookup(host, { all: true }),
+): Promise<{ addresses: { address: string; family: number }[]; private: boolean }> {
+  const host = normalizeHost(raw);
+  const kind = isIP(host);
+  const addresses = kind ? [{ address: host, family: kind }] : await lookup(host).catch(() => []);
+  const local = host === 'localhost' || host.endsWith('.localhost');
+  return {
+    addresses,
+    private: addresses.length > 0 && (local || addresses.every((a) => isPrivateAddress(a.address))),
+  };
+}
+
 /**
  * True when every host is on this machine or a private network: `localhost`, a private
  * address, or a name that resolves only to those, such as a Compose service. A name that does

@@ -3,7 +3,9 @@ import {
   HostAllowlist,
   isBlockedAddress,
   isBlockedHost,
+  isThisMachine,
   normalizeHost,
+  resolveForLoad,
 } from '../src/guards/hosts.ts';
 
 const allow = new HostAllowlist([
@@ -118,5 +120,35 @@ describe('isBlockedAddress', () => {
   it('normalizes hosts', () => {
     expect(normalizeHost('[::1]')).toBe('::1');
     expect(normalizeHost('API.Example.COM.')).toBe('api.example.com');
+  });
+});
+
+describe('where a load goes', () => {
+  it('knows this machine by its very name or address', () => {
+    for (const host of ['localhost', 'api.localhost', '127.0.0.1', '127.8.9.1', '[::1]', '::1']) {
+      expect(isThisMachine(host), host).toBe(true);
+    }
+    for (const host of ['10.0.0.5', '192.168.1.10', 'api', 'loadtarget.example', '0.0.0.0']) {
+      expect(isThisMachine(host), host).toBe(false);
+    }
+  });
+
+  it('looks a host up once, and says whether all of it is private', async () => {
+    const answers: Record<string, { address: string; family: number }[]> = {
+      api: [{ address: '172.18.0.4', family: 4 }],
+      mixed: [
+        { address: '10.0.0.5', family: 4 },
+        { address: '93.184.216.34', family: 4 },
+      ],
+      gone: [],
+    };
+    const lookup = async (host: string) => answers[host] ?? [];
+    expect(await resolveForLoad('api', lookup)).toEqual({ addresses: answers.api, private: true });
+    expect((await resolveForLoad('mixed', lookup)).private).toBe(false);
+    expect((await resolveForLoad('gone', lookup)).private).toBe(false);
+    expect(await resolveForLoad('127.0.0.1', lookup)).toEqual({
+      addresses: [{ address: '127.0.0.1', family: 4 }],
+      private: true,
+    });
   });
 });

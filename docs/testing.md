@@ -133,11 +133,13 @@ The call is the endpoint's, filled in as the Console fills it: its example `para
 
 | environment | allowed | at most |
 |---|---|---|
-| `kind: local` | always, unless `allowLoad: false` | 2,000 calls a second, 500 at once, 10 minutes |
-| any other kind | on hosts on this machine or a private network, or anywhere with `allowLoad: true`; asked about every time | 50 calls a second, 20 at once, 2 minutes |
+| `kind: local`, its hosts on this machine or a private network | always, unless `allowLoad: false`; asked about first unless the address is this machine's own (`localhost`, `127.0.0.1`) | 2,000 calls a second, 500 at once, 10 minutes |
+| any other kind, or `kind: local` with a host elsewhere | on hosts on this machine or a private network, or anywhere with `allowLoad: true`; asked about every time | 50 calls a second, 20 at once, 2 minutes |
 | `kind: production` | never: export the test to k6 instead | |
 
 An environment's `limits: { rps, concurrency, duration }` can lower these caps, never raise them. A test over a cap is blocked, and says which cap, before any call is made.
+
+A load's host is looked up once, before it starts, and the load connects only to the addresses found then: a name cannot point at one host while it is checked and another while the load runs.
 
 **Warnings** say when the numbers deserve doubt, even when the test passes:
 

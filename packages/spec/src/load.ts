@@ -47,7 +47,9 @@ export function loadPermission(
   if (policy.allowLoad === false) {
     return { allowed: false, reason: `${name} does not allow load tests (allowLoad: false).` };
   }
-  const local = env.kind === 'local';
+  // The manifest says what kind an environment is: a load counts as local only when its
+  // hosts really are on this machine or a private network too.
+  const local = env.kind === 'local' && privateHosts;
   if (!local && policy.allowLoad === 'auto' && !privateHosts) {
     return {
       allowed: false,

@@ -60,6 +60,8 @@ beforeAll(async () => {
       `  shared: { kind: staging, urls: { api: "${base}" } }`,
       `  frozen: { kind: staging, readOnly: true, urls: { api: "${base}" } }`,
       `  prod: { kind: production, urls: { api: "${base}" } }`,
+      // Called local, but its address is a name: it could be any host at all.
+      '  named: { kind: local, urls: { api: "http://loadtarget.example:8080" } }',
       'flows:',
       '  buy:',
       '    label: Buy something',
@@ -216,6 +218,12 @@ describe('running tests over the API', () => {
       confirm: asked.body.confirmId,
     });
     expect(runsOf(ran.body)[0]?.status).toBe('passed');
+  });
+
+  it('asks before a load an environment called local sends to a host it only names', async () => {
+    const asked = await post('/api/tests/run', { env: 'named', ids: ['steady'] });
+    expect(asked.status).toBe(428);
+    expect(asked.body.reason).toContain('under load');
   });
 
   it('stops a load test on request, answering all the while', async () => {

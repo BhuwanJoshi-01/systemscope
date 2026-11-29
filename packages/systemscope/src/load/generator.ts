@@ -11,6 +11,8 @@ export interface LoadRequest {
   headers: Record<string, string>;
   body?: string;
   tls?: { insecure?: boolean; ca?: string };
+  /** The only addresses the load may connect to, found and checked before it started. */
+  addresses?: { address: string; family: number }[];
 }
 
 /** Virtual users calling back to back (closed), or calls started at a rate (open). */
