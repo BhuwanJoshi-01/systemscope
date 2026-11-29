@@ -119,7 +119,7 @@ describe('drift between the map and the code', () => {
 
   it('notes parts it cannot check, and code folders that are gone', async () => {
     const items = await drift(
-      `${IN_SYNC}  worker:\n    kind: worker\n    tech: [python, fastapi]\n    code: worker\n    endpoints:\n      ping: { method: GET, path: /ping }\n  billing:\n    kind: service\n    endpoints:\n      pay: { method: POST, path: /pay }\n  old:\n    kind: service\n    tech: [express]\n    code: services/old\n`,
+      `${IN_SYNC}  worker:\n    kind: worker\n    tech: [elixir, phoenix]\n    code: worker\n    endpoints:\n      ping: { method: GET, path: /ping }\n  billing:\n    kind: service\n    endpoints:\n      pay: { method: POST, path: /pay }\n  old:\n    kind: service\n    tech: [express]\n    code: services/old\n`,
     );
     expect(items.map((i) => [i.kind, i.severity, i.node, i.message])).toEqual([
       ['code-folder-missing', 'error', 'old', "old's code folder services/old does not exist."],

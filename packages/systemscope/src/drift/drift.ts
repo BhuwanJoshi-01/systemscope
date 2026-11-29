@@ -13,7 +13,14 @@ import {
 import type { LoadedManifest } from '../manifest/load.ts';
 
 /** Frameworks whose routes the scanner can find: nodes built with them can be checked. */
-export const ROUTE_FRAMEWORKS: ReadonlySet<string> = new Set(['express', 'hono', 'koa']);
+export const ROUTE_FRAMEWORKS: ReadonlySet<string> = new Set([
+  'express',
+  'hono',
+  'koa',
+  'fastapi',
+  'flask',
+  'django',
+]);
 
 /** What drift found, and how much of the system it could compare. */
 export interface DriftReport {
