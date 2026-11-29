@@ -1,8 +1,28 @@
-import { readFile } from 'node:fs/promises';
+import { open, realpath } from 'node:fs/promises';
 import { dirname, isAbsolute, relative, resolve } from 'node:path';
 import { type Diagnostic, diagnostic, suggestKey } from '@systemscope/spec';
 import { glob, isDynamicPattern } from 'tinyglobby';
+import { isInside } from '../secrets/resolve.ts';
 import { attachPosition, locate, parseYaml, type YamlFile } from './yaml.ts';
+
+/** Far bigger than any manifest: a file larger than this is not one. */
+export const MAX_MANIFEST_FILE_BYTES = 4 * 1024 * 1024;
+
+/**
+ * Reads a manifest file: only a regular file, and only up to 4 MB. A manifest could name a
+ * device such as `/dev/zero`, which never ends, or a file far too big to be a manifest.
+ */
+export async function readManifestFile(path: string): Promise<string> {
+  const handle = await open(path, 'r');
+  try {
+    const info = await handle.stat();
+    if (!info.isFile()) throw new Error('it is not a regular file');
+    if (info.size > MAX_MANIFEST_FILE_BYTES) throw new Error('it is larger than 4 MB');
+    return await handle.readFile('utf8');
+  } finally {
+    await handle.close();
+  }
+}
 
 /** Sections merged across files by key. */
 export const MERGED_SECTIONS = [
@@ -61,9 +81,12 @@ function where(file: YamlFile, root: string, path: (string | number)[]): string 
  */
 export async function loadWithIncludes(
   rootPath: string,
-  read: ReadText = (p) => readFile(p, 'utf8'),
+  read: ReadText = readManifestFile,
 ): Promise<IncludeResult> {
   const root = resolve(rootPath);
+  // Included files stay in the root manifest's folder, as it really is: like secret files, a
+  // manifest may not reach out of its own folder, through `..`, an absolute path or a link.
+  const folder = await realpath(dirname(root)).catch(() => dirname(root));
   const result: IncludeResult = { value: {}, files: [], provenance: new Map(), diagnostics: [] };
   const loaded = new Set<string>();
   const stack: string[] = [];
@@ -177,7 +200,15 @@ export async function loadWithIncludes(
         if (typeof pattern !== 'string') continue; // the schema reports the type
         const base = dirname(path);
         const targets = isDynamicPattern(pattern)
-          ? (await glob(pattern, { cwd: base, absolute: true, onlyFiles: true })).sort()
+          ? (
+              await glob(pattern, {
+                cwd: base,
+                absolute: true,
+                onlyFiles: true,
+                // A link inside the folder could lead the search anywhere on the disk.
+                followSymbolicLinks: false,
+              })
+            ).sort()
           : [isAbsolute(pattern) ? pattern : resolve(base, pattern)];
         if (targets.length === 0) {
           result.diagnostics.push(
@@ -207,12 +238,31 @@ export async function loadWithIncludes(
             continue;
           }
           if (loaded.has(target)) continue; // already merged through another include
-          try {
-            await read(target);
-          } catch {
+          const real = await realpath(target).catch(() => undefined);
+          if (real !== undefined && !isInside(folder, real)) {
             result.diagnostics.push(
               attachPosition(
-                diagnostic('SS110', ['include', i], `Included file "${pattern}" was not found.`),
+                diagnostic(
+                  'SS116',
+                  ['include', i],
+                  `"${pattern}" leads out of the manifest's folder, so it is not read.`,
+                  { hint: "Keep included files in the manifest's folder or below it." },
+                ),
+                file,
+              ),
+            );
+            continue;
+          }
+          try {
+            await read(target);
+          } catch (error) {
+            const missing = (error as NodeJS.ErrnoException).code === 'ENOENT';
+            const why = missing
+              ? 'was not found'
+              : `could not be read: ${(error as Error).message}`;
+            result.diagnostics.push(
+              attachPosition(
+                diagnostic('SS110', ['include', i], `Included file "${pattern}" ${why}.`),
                 file,
               ),
             );

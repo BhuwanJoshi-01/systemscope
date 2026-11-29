@@ -1,8 +1,12 @@
-import { mkdirSync, mkdtempSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { fileForPath, loadWithIncludes } from '../src/manifest/includes.ts';
+import {
+  fileForPath,
+  loadWithIncludes,
+  MAX_MANIFEST_FILE_BYTES,
+} from '../src/manifest/includes.ts';
 
 function project(files: Record<string, string>): string {
   const dir = mkdtempSync(join(tmpdir(), 'ss-includes-'));
@@ -106,5 +110,54 @@ describe('loadWithIncludes', () => {
       code: 'SS100',
       file: join(dir, 'systemscope.yaml'),
     });
+  });
+});
+
+describe('what may be included', () => {
+  const outside = 'nodes:\n  stolen:\n    kind: service\n';
+  const codes = (result: Awaited<ReturnType<typeof loadWithIncludes>>) =>
+    result.diagnostics.map((d) => d.code);
+
+  it('only files in the manifest folder: never through .., an absolute path or a link', async () => {
+    const dir = project({
+      'outside.yaml': outside,
+      'map/parts/ok.yaml': 'nodes:\n  api:\n    kind: service\n',
+    });
+    symlinkSync(join(dir, 'outside.yaml'), join(dir, 'map', 'linked.yaml'));
+    writeFileSync(
+      join(dir, 'map', 'systemscope.yaml'),
+      `version: 1\nname: shop\ninclude: [../outside.yaml, ${join(dir, 'outside.yaml')}, linked.yaml, parts/../parts/ok.yaml]\n`,
+    );
+    const result = await loadWithIncludes(join(dir, 'map', 'systemscope.yaml'));
+    expect(codes(result).filter((c) => c === 'SS116')).toHaveLength(3);
+    expect(Object.keys((result.value as { nodes: object }).nodes)).toEqual(['api']);
+  });
+
+  it('never follows a link while matching a pattern', async () => {
+    const dir = project({ 'elsewhere/x.yaml': outside });
+    mkdirSync(join(dir, 'map'));
+    symlinkSync(join(dir, 'elsewhere'), join(dir, 'map', 'more'));
+    writeFileSync(
+      join(dir, 'map', 'systemscope.yaml'),
+      'version: 1\nname: shop\ninclude: ["more/**/*.yaml"]\n',
+    );
+    const result = await loadWithIncludes(join(dir, 'map', 'systemscope.yaml'));
+    expect((result.value as { nodes?: object }).nodes).toBeUndefined();
+  });
+
+  it('reads only regular files, up to 4 MB', async () => {
+    const dir = project({
+      'big.yaml': `# ${'x'.repeat(MAX_MANIFEST_FILE_BYTES)}\n`,
+      'systemscope.yaml': 'version: 1\nname: shop\ninclude: [big.yaml]\n',
+    });
+    const big = await loadWithIncludes(join(dir, 'systemscope.yaml'));
+    expect(big.diagnostics.map((d) => d.message)).toContain(
+      'Included file "big.yaml" could not be read: it is larger than 4 MB.',
+    );
+    // A manifest that is a device, such as /dev/zero, which never ends.
+    const device = project({});
+    symlinkSync('/dev/zero', join(device, 'systemscope.yaml'));
+    const zero = await loadWithIncludes(join(device, 'systemscope.yaml'));
+    expect(zero.diagnostics[0]?.message).toContain('it is not a regular file');
   });
 });
