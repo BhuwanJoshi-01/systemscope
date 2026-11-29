@@ -4,6 +4,7 @@ import {
   type Placeholder,
   renderDeep,
   type SecretSource,
+  type TemplateFn,
 } from '@systemscope/spec';
 
 /** Placeholders that could not be filled in, all listed. */
@@ -29,14 +30,42 @@ export interface RenderContext {
   uuid?: () => string;
 }
 
+/** The value of a function such as `${uuid()}`, made fresh each time it is asked for. */
+export function fnValue(fn: TemplateFn, now: () => Date, uuid: () => string): unknown {
+  switch (fn) {
+    case 'uuid':
+      return uuid();
+    case 'now':
+      return now().toISOString();
+    case 'timestamp':
+      return now().getTime();
+    case 'randomEmail':
+      return `ss-${uuid().slice(0, 8)}@example.com`;
+  }
+}
+
+/** Why a value saved by a flow step is missing, as the flow runner says it. */
+export function missingStepValue(
+  steps: RenderContext['steps'],
+  placeholder: { step: string; name: string; raw: string },
+): string | undefined {
+  const saved = steps?.[placeholder.step];
+  if (saved && Object.hasOwn(saved, placeholder.name)) return undefined;
+  return saved
+    ? `Step ${placeholder.step} did not save ${placeholder.name}.`
+    : `Step ${placeholder.step} has not run yet, so ${placeholder.raw} has no value.`;
+}
+
 /**
- * Fills in every placeholder inside a JSON-like value. Secrets are resolved first, one at a time
- * and each only once (a TOTP code must never be asked for twice), then the value is rendered.
- * A string that is exactly one placeholder keeps its value's type, so `${vars.port}` stays a
- * number. Everything that cannot be filled in is reported together.
+ * Checks every placeholder's syntax and resolves the secrets among them, one at a time and each
+ * only once (a TOTP code must never be asked for twice). Then gives back what fills in each
+ * placeholder; what cannot be filled in goes into `problems`.
  */
-export async function render(value: unknown, ctx: RenderContext): Promise<unknown> {
-  const problems: string[] = [];
+export async function resolverFor(
+  value: unknown,
+  ctx: RenderContext,
+  problems: string[],
+): Promise<(placeholder: Placeholder) => unknown> {
   const found = collectPlaceholders(value, (_path, error) => problems.push(error.message));
   if (problems.length > 0) throw new RenderError(problems);
 
@@ -49,7 +78,7 @@ export async function render(value: unknown, ctx: RenderContext): Promise<unknow
 
   const now = ctx.now ?? (() => new Date());
   const uuid = ctx.uuid ?? randomUUID;
-  const resolve = (placeholder: Placeholder): unknown => {
+  return (placeholder: Placeholder): unknown => {
     switch (placeholder.type) {
       case 'secret':
         return secrets.get(placeholder.raw);
@@ -58,13 +87,9 @@ export async function render(value: unknown, ctx: RenderContext): Promise<unknow
         problems.push(`There is no variable vars.${placeholder.name} in this environment.`);
         return '';
       case 'step': {
-        const saved = ctx.steps?.[placeholder.step];
-        if (saved && Object.hasOwn(saved, placeholder.name)) return saved[placeholder.name];
-        problems.push(
-          saved
-            ? `Step ${placeholder.step} did not save ${placeholder.name}.`
-            : `Step ${placeholder.step} has not run yet, so ${placeholder.raw} has no value.`,
-        );
+        const missing = missingStepValue(ctx.steps, placeholder);
+        if (missing === undefined) return ctx.steps?.[placeholder.step]?.[placeholder.name];
+        problems.push(missing);
         return '';
       }
       case 'var':
@@ -76,18 +101,20 @@ export async function render(value: unknown, ctx: RenderContext): Promise<unknow
         );
         return '';
       case 'fn':
-        switch (placeholder.fn) {
-          case 'uuid':
-            return uuid();
-          case 'now':
-            return now().toISOString();
-          case 'timestamp':
-            return now().getTime();
-          case 'randomEmail':
-            return `ss-${uuid().slice(0, 8)}@example.com`;
-        }
+        return fnValue(placeholder.fn, now, uuid);
     }
   };
+}
+
+/**
+ * Fills in every placeholder inside a JSON-like value. Secrets are resolved first, one at a time
+ * and each only once (a TOTP code must never be asked for twice), then the value is rendered.
+ * A string that is exactly one placeholder keeps its value's type, so `${vars.port}` stays a
+ * number. Everything that cannot be filled in is reported together.
+ */
+export async function render(value: unknown, ctx: RenderContext): Promise<unknown> {
+  const problems: string[] = [];
+  const resolve = await resolverFor(value, ctx, problems);
   const result = renderDeep(value, resolve);
   if (problems.length > 0) throw new RenderError(problems);
   return result;
