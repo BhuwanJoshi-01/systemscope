@@ -10,6 +10,7 @@ import { loadManifest } from '../src/manifest/load.ts';
 import { healthRoute } from '../src/scan/starter.ts';
 
 const EXPRESS = fileURLToPath(new URL('./fixtures/scan/express/', import.meta.url));
+const COMPOSE = fileURLToPath(new URL('./fixtures/scan/compose/', import.meta.url));
 const made: string[] = [];
 afterEach(async () => {
   for (const dir of made.splice(0)) await rm(dir, { recursive: true, force: true });
@@ -37,6 +38,40 @@ async function project(files: Record<string, string>): Promise<string> {
 }
 
 describe('systemscope init --scan', () => {
+  it('names what Docker Compose runs as Compose does, with arrows and local addresses', async () => {
+    const dir = await mkdtemp(join(tmpdir(), 'ss-init-compose-'));
+    made.push(dir);
+    await cp(COMPOSE, dir, { recursive: true });
+    expect(await initCommand(dir, { scan: true, cwd: dir, name: 'shop' }, output())).toBe(
+      ExitCode.Ok,
+    );
+    const loaded = await loadManifest(dir);
+    expect(loaded.diagnostics.filter((d) => d.severity === 'error')).toEqual([]);
+    const nodes = loaded.manifest?.nodes ?? {};
+    expect(Object.keys(nodes).sort()).toEqual(['api', 'bullmq', 'cache', 'db', 'search', 'worker']);
+    // The code's Postgres client points at the database Compose runs, by Compose's name.
+    expect(nodes.api?.uses?.map((use) => [use.to, use.protocol, use.evidence])).toEqual([
+      ['db', 'sql', 'api/package.json'],
+      ['cache', 'redis', 'docker-compose.yml:5'],
+      ['search', 'http', 'docker-compose.yml:5'],
+    ]);
+    expect(nodes.db).toMatchObject({
+      kind: 'database',
+      tech: ['postgresql'],
+      evidence: 'docker-compose.yml:33',
+    });
+    expect(nodes.worker?.uses?.map((use) => use.to)).toEqual(['bullmq', 'cache']);
+    expect(loaded.manifest?.environments?.local).toMatchObject({
+      kind: 'local',
+      default: true,
+      urls: { api: 'http://127.0.0.1:4001' },
+      connections: { cache: 'redis://127.0.0.1:6380', db: 'postgres://127.0.0.1:5432' },
+    });
+    const yaml = await readFile(join(dir, 'systemscope.yaml'), 'utf8');
+    expect(yaml).toContain('  # Compose also runs web: add it here if it is part of the system.');
+    expect(yaml).not.toContain('also-secret');
+  });
+
   it('writes a valid map of the code that check passes at once', async () => {
     const dir = await mkdtemp(join(tmpdir(), 'ss-init-scan-'));
     made.push(dir);
