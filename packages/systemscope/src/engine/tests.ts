@@ -163,10 +163,16 @@ export class TestRunner {
     this.#files = files;
   }
 
-  /** The manifest's tests that match the filter, in manifest order. */
+  /**
+   * The manifest's tests that match the filter, in manifest order. A load test is heavy, so
+   * "every test" leaves it out: it runs only when picked by id, by type or by tag.
+   */
   select(filter: TestFilter = {}): [string, TestSpec][] {
+    const picked =
+      filter.ids !== undefined || filter.types !== undefined || filter.tags !== undefined;
     return Object.entries(this.#manifest.tests ?? {}).filter(
       ([id, test]) =>
+        (picked || test.type !== 'load') &&
         (!filter.ids || filter.ids.includes(id)) &&
         (!filter.types || filter.types.includes(test.type)) &&
         (!filter.tags || (test.tags ?? []).some((tag) => filter.tags?.includes(tag))),
@@ -176,9 +182,10 @@ export class TestRunner {
   /**
    * What "Run smoke" runs: the tests tagged smoke, or, when none are, a health check of every
    * node and a smoke test of every GET that needs no parameters, so it works with no tests set up.
+   * A quick check never puts anything under load, whatever its tags.
    */
   smokeSuite(): [string, TestSpec][] {
-    const tagged = this.select({ tags: ['smoke'] });
+    const tagged = this.select({ tags: ['smoke'] }).filter(([, test]) => test.type !== 'load');
     if (tagged.length > 0) return tagged;
     return [
       ['health', { type: 'health', label: 'Every part answers' }],
