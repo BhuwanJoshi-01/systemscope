@@ -1,5 +1,6 @@
 import {
   FlaskConical,
+  Gauge,
   Layers,
   type LucideIcon,
   Network,
@@ -17,6 +18,7 @@ const ICONS: Record<PageId, LucideIcon> = {
   console: SquareTerminal,
   flows: Workflow,
   tests: FlaskConical,
+  load: Gauge,
   stack: Layers,
   issues: TriangleAlert,
   settings: Settings,

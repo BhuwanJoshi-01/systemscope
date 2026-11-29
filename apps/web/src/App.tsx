@@ -9,6 +9,7 @@ import { EditControls } from './edit/EditControls.tsx';
 import { useDraft } from './edit/store.ts';
 import { FlowsPage } from './flows/FlowsPage.tsx';
 import { Inspector } from './inspector/Inspector.tsx';
+import { LoadPage } from './load/LoadPage.tsx';
 import { MapView } from './map/MapView.tsx';
 import { EmptyState } from './pages/EmptyState.tsx';
 import { EndpointsPage } from './pages/EndpointsPage.tsx';
@@ -45,6 +46,10 @@ const PLACEHOLDERS: Record<PageId, { title: string; body: ReactNode }> = {
   tests: {
     title: 'No tests yet',
     body: 'Health, smoke, latency, flow and load tests will appear here.',
+  },
+  load: {
+    title: 'No load tests yet',
+    body: 'Load tests, run second by second against their limits, will appear here.',
   },
   stack: {
     title: 'No stack yet',
@@ -141,6 +146,8 @@ export function App() {
         <FlowsPage graph={graph} manifest={data.manifest} />
       ) : page === 'tests' && data?.manifest ? (
         <TestsPage manifest={data.manifest} />
+      ) : page === 'load' && graph && data?.manifest ? (
+        <LoadPage graph={graph} manifest={data.manifest} />
       ) : page === 'stack' && graph ? (
         <StackPage graph={graph} />
       ) : page === 'issues' && graph ? (

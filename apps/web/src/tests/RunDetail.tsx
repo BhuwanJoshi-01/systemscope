@@ -5,6 +5,7 @@ import {
   type StepRecord,
   type StoredLatency,
 } from '@systemscope/spec';
+import { LoadNumbers } from '../load/LoadNumbers.tsx';
 import { STATUS_COLOR } from '../runs/RunsPanel.tsx';
 import { timeAgo } from '../ui/time.ts';
 
@@ -124,6 +125,7 @@ function StepOutcome({ step }: { step: StepRecord }) {
       ))}
       {step.probe?.note ? <p className="m-0 text-[12px] text-text-3">{step.probe.note}</p> : null}
       {step.latency ? <LatencyNumbers latency={step.latency} /> : null}
+      {step.load ? <LoadNumbers load={step.load} /> : null}
     </div>
   );
 }
