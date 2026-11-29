@@ -277,7 +277,13 @@ The script has:
 - a check on every call;
 - sign-ins done once, in `setup()`.
 
-**Secrets never enter it:** `${env:NAME}` becomes `__ENV.NAME`, and the script's first lines say which `-e NAME=…` to pass. Anything that cannot be carried over is said at the top of the script and by the command, for example a load of a whole flow (which runs on the runner), or values from flow steps. On the runner, `GET /api/export/k6?env=local&tests=a,b` returns the same script.
+**A load of a whole flow becomes a function that runs its steps in order.**
+- **What carries over:** what a step extracts is saved for the steps after it, waits sleep, and `until` polls with its interval and number of tries.
+- **Where a run stops:** at the first step whose status is not what `expect` says (below 400 when it says nothing). Other checks in `expect` are not carried over, and the script says which.
+- **How runs are judged:** by k6's `iteration_duration` against the run's budget, and a `runs_failed` rate against `errorRate`, as SystemScope judges runs.
+- **`until` waits:** for plain values and for `eq`, `ne`, `gt`, `gte`, `lt`, `lte`, `in` and `exists` checks. The script says when an `until` waits for something it cannot express.
+
+**Secrets never enter it:** `${env:NAME}` becomes `__ENV.NAME`, and the script's first lines say which `-e NAME=…` to pass. Anything that cannot be carried over is said at the top of the script and by the command. On the runner, `GET /api/export/k6?env=local&tests=a,b` returns the same script.
 
 ## Results
 
