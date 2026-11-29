@@ -70,7 +70,24 @@ export function parseYaml(path: string, source: string): YamlFile {
   }
   let value: unknown;
   if (diagnostics.length === 0) {
-    value = doc.toJS({ maxAliasCount: 100 });
+    try {
+      value = doc.toJS({ maxAliasCount: 100 });
+    } catch (error) {
+      // Anchors used over and over again build a value far bigger than the file: the YAML
+      // library stops, and so does loading, with a problem to fix rather than a crash.
+      const bomb = /alias count/i.test((error as Error).message);
+      diagnostics.push({
+        ...diagnostic(
+          'SS100',
+          [],
+          bomb
+            ? 'This YAML uses its anchors (*name) so often that it would expand to a huge value.'
+            : `This YAML could not be read: ${(error as Error).message}`,
+          { hint: 'Repeat the values instead, or use each anchor only a few times.' },
+        ),
+        file: path,
+      });
+    }
   }
   return { path, source, doc, lineCounter, value, diagnostics };
 }

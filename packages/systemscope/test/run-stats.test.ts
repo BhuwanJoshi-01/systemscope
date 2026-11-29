@@ -154,3 +154,16 @@ describe('StatsBook', () => {
     expect(book.payload('local', graph, NOW)).toEqual({ env: 'local', nodes: {}, endpoints: {} });
   });
 });
+
+describe('stored runs that are not as they should be', () => {
+  it('records a call whose answer has no timings without failing', () => {
+    const book = new StatsBook();
+    const odd = {
+      id: 'odd',
+      endpoint: 'api.list',
+      status: 'passed',
+      response: {},
+    } as unknown as StepRecord;
+    expect(() => book.record(run([odd]))).not.toThrow();
+  });
+});
