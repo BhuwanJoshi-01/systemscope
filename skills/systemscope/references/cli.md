@@ -7,7 +7,7 @@ Every command takes the manifest file or the project folder as its argument, or 
 | command | what it does | exit codes |
 |---|---|---|
 | `scan [path] [--json] [--out file]` | Reads the code: modules, languages, tech with packages and versions, runtimes, routes. Deterministic: the same files give the same bytes. | 0, 2 when the path is not a folder |
-| `init [dir] [--scan] [--name] [--force]` | Writes `systemscope.yaml`. With `--scan`, from a scan of the code; otherwise a commented template. | 0, 2 when the file exists (use `--force`) |
+| `init [dir] [--scan] [--out path] [--name] [--force]` | Writes `systemscope.yaml`. With `--scan`, from a scan of the code; otherwise a commented template. With `--out`, writes it to that file or folder instead, with `project.root` pointing back at the code, and leaves the code's folder alone. | 0, 2 when the file exists (use `--force`) |
 | `validate [path] [--json] [--format github] [--strict]` | Checks the manifest. Every problem has a code, a `file:line:col` and a hint. | 0 valid, 1 warnings with `--strict`, 2 errors |
 | `check [path] [--json] [--format github\|markdown] [--strict] [--update-baseline]` | Validates, scans, and compares the map with the code. No calls, no secrets: safe in CI and on pull requests from forks. | 0 matches, 1 drift, 2 invalid manifest |
 | `serve [path] [--port] [--no-open]` | Opens the live map in the browser, on 127.0.0.1 only. | runs until stopped |
