@@ -243,6 +243,13 @@ export interface TestSuitePayload {
   tests: string[];
 }
 
+/** GET /api/export/k6: load tests as a k6 script, what it leaves out, and a name to save it as. */
+export interface K6ExportPayload {
+  script: string;
+  notes: string[];
+  filename: string;
+}
+
 /** GET /api/drift: what the code has that the map lacks, and the other way round, still open. */
 export interface DriftPayload {
   /** The manifest version it was compared with. */
