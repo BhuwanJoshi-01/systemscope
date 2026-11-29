@@ -4,6 +4,8 @@ export type DriftKind =
   | 'endpoint-missing-in-map'
   /** An endpoint is on the map but not in the code. */
   | 'endpoint-missing-in-code'
+  /** A part calls another, or an outside service, but the map has no arrow between them. */
+  | 'edge-missing-in-map'
   /** A node's `code` folder does not exist. */
   | 'code-folder-missing'
   /** Evidence points at a file that is gone. */

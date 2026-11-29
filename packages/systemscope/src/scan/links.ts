@@ -11,33 +11,57 @@ export interface CallLink {
   match: 'exact' | 'suffix';
 }
 
-/** Whether `path` ends with `tail` on a segment boundary, with a real segment in `tail`. */
-function endsWith(path: string, tail: string): boolean {
-  if (tail === '/' || !path.endsWith(tail)) return false;
-  return tail.split('/').some((segment) => segment !== '' && !segment.startsWith('{'));
-}
+const parts = (canonical: string) => canonical.split('/').filter(Boolean);
+const isParam = (segment: string) => segment.startsWith('{');
 
-const segments = (path: string) => path.split('/').filter(Boolean).length;
+/**
+ * How well a call's segments fit a route's, position by position: an equal segment scores 2, a
+ * value the call writes out where the route has a parameter scores 1, a route catch-all takes the
+ * rest. Undefined when they do not fit, or when no written-out segment is equal.
+ */
+function fit(route: readonly string[], call: readonly string[]): number | undefined {
+  let score = 0;
+  let equal = 0;
+  for (let i = 0; i < route.length; i++) {
+    const own = route[i] ?? '';
+    if (own === '{*}') return equal > 0 || i > 0 ? score + 1 : undefined;
+    const given = call[i];
+    if (given === undefined) return undefined;
+    if (own === given && !isParam(own)) {
+      score += 2;
+      equal += 1;
+    } else if (isParam(own)) score += 1;
+    else return undefined;
+  }
+  return route.length === call.length && equal > 0 ? score : undefined;
+}
 
 /**
  * Matches each call with the routes that answer it: the same method (or one that answers every
- * method), and the same path, or one ending with the other. An exact match beats a suffix one,
- * and a longer shared end beats a shorter; a call can match routes in several places.
+ * method), and paths that fit segment by segment, or whose ends fit: a prefix may sit in the
+ * call's base, or a proxy may take it off. The best fit wins, and a call can match routes in
+ * several places.
  */
 export function linkCalls(routes: readonly ScanRoute[], calls: readonly ScanCall[]): CallLink[] {
   const links: CallLink[] = [];
   for (const call of calls) {
+    const given = parts(call.canonical);
     let best: CallLink[] = [];
     let bestScore = 0;
     for (const route of routes) {
       if (route.method !== 'ALL' && call.method !== 'ALL' && route.method !== call.method) continue;
+      const own = parts(route.canonical);
       let score = 0;
       let match: CallLink['match'] = 'suffix';
-      if (route.canonical === call.canonical) {
-        score = 1000 + segments(route.canonical);
+      const whole = fit(own, given);
+      if (whole !== undefined) {
+        score = 1000 + whole;
         match = 'exact';
-      } else if (endsWith(route.canonical, call.canonical)) score = segments(call.canonical);
-      else if (endsWith(call.canonical, route.canonical)) score = segments(route.canonical);
+      } else if (own.length > given.length) {
+        score = fit(own.slice(own.length - given.length), given) ?? 0;
+      } else if (given.length > own.length) {
+        score = fit(own, given.slice(given.length - own.length)) ?? 0;
+      }
       if (score === 0 || score < bestScore) continue;
       if (score > bestScore) {
         best = [];

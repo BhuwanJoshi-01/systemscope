@@ -146,6 +146,7 @@ export async function checkCommand(
 const TITLE: Record<DriftItem['kind'], string> = {
   'endpoint-missing-in-map': 'Not on the map',
   'endpoint-missing-in-code': 'Not in the code',
+  'edge-missing-in-map': 'Arrow not on the map',
   'code-folder-missing': 'Code folder missing',
   'evidence-stale': 'Stale evidence',
   unverifiable: 'Not checked',

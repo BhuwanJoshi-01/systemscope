@@ -6,11 +6,14 @@ import {
   endpointId,
   fingerprint,
   type Graph,
+  type GraphNode,
   type Manifest,
+  type ScanCall,
   type ScanResult,
   type ScanRoute,
 } from '@systemscope/spec';
 import type { LoadedManifest } from '../manifest/load.ts';
+import { linkCalls } from '../scan/links.ts';
 
 /** A map endpoint, as drift compares it. */
 export interface MappedEndpoint {
@@ -334,6 +337,62 @@ export async function computeDrift(input: DriftInput): Promise<DriftReport> {
         at: where(['nodes', node.id, 'endpoints', id]),
       });
     }
+  }
+
+  // Arrows: calls one part makes to another's routes, or to a host an outside service names.
+  const nodeOf = (evidence: string) => {
+    const file = evidence.replace(/:\d+$/, '');
+    return owners.find((node) => isInside(node.node.code ?? '', file));
+  };
+  const arrows = new Map<
+    string,
+    { from: GraphNode; to: GraphNode; call: ScanCall; sure: boolean }
+  >();
+  const remember = (
+    from: GraphNode | undefined,
+    to: GraphNode | undefined,
+    call: ScanCall,
+    sure: boolean,
+  ) => {
+    if (!from || !to || from.id === to.id) return;
+    const key = `${from.id}\0${to.id}`;
+    const seen = arrows.get(key);
+    if (!seen || (sure && !seen.sure)) arrows.set(key, { from, to, call, sure });
+  };
+  for (const link of linkCalls(scan.routes, scan.calls)) {
+    const sure =
+      link.match === 'exact' &&
+      link.call.confidence === 'confirmed' &&
+      link.route.confidence === 'confirmed';
+    remember(nodeOf(link.call.evidence), nodeOf(link.route.evidence), link.call, sure);
+  }
+  const byHost = new Map<string, GraphNode>();
+  for (const node of graph.nodes.values()) {
+    for (const host of node.node.hosts ?? []) byHost.set(host.toLowerCase(), node);
+  }
+  for (const call of scan.calls) {
+    const host = /^(?:https?|wss?):\/\/([^/:?#]+)/.exec(call.base ?? '')?.[1]?.toLowerCase();
+    const target = host ? byHost.get(host) : undefined;
+    remember(nodeOf(call.evidence), target, call, call.confidence === 'confirmed');
+  }
+  for (const { from, to, call, sure } of arrows.values()) {
+    if (graph.edges.some((edge) => edge.from === from.id && edge.to === to.id)) continue;
+    const [file, line] = call.evidence.split(/:(?=\d+$)/);
+    const home = manifestFile(['nodes', from.id]);
+    const what = `${call.method === 'ALL' ? '' : `${call.method} `}${call.path}`;
+    items.push({
+      kind: 'edge-missing-in-map',
+      severity: sure ? 'error' : 'warning',
+      fingerprint: fingerprint('edge-missing-in-map', from.id, to.id),
+      message: `${from.label} calls ${to.label} (${what}), but the map has no arrow from ${from.id} to ${to.id}.`,
+      node: from.id,
+      at: { file: file ?? call.evidence, ...(line ? { line: Number(line) } : {}) },
+      suggestion: {
+        file: relative(root, home.file) || home.file,
+        under: `nodes.${from.id}.uses`,
+        yaml: `- { to: ${to.id}, protocol: ${call.protocol}, evidence: "${call.evidence}", confidence: ${sure ? 'confirmed' : 'inferred'} }`,
+      },
+    });
   }
 
   if (unclaimed > 0 && owners.length > 0) {
