@@ -129,6 +129,10 @@ export interface StepRecord {
   /** Each `expect` check and whether it passed. */
   checks?: CheckResult[];
   extracted?: Record<string, unknown>;
+  /** For a flow's hop: the arrow it walks, such as `api -> jobs`. Described, not called. */
+  hop?: string;
+  /** How many times the step was called before its `until` matched (or gave up). */
+  attempts?: number;
   error?: string;
 }
 

@@ -36,6 +36,8 @@ export interface CallRequest extends CallSpec {
   /** The id of a "Send it?" question the person answered yes to. */
   confirm?: string;
   timeoutMs?: number;
+  /** `${steps.id.name}`: values saved by earlier steps of a flow. */
+  steps?: Readonly<Record<string, Readonly<Record<string, unknown>>>>;
 }
 
 export type CallOutcome =
@@ -196,7 +198,10 @@ export class CallEngine {
 
       let auth = await signIn();
       const build = async () => {
-        const parts = (await render(plan.parts, renderWith(auth.values))) as typeof plan.parts;
+        const parts = (await render(plan.parts, {
+          ...renderWith(auth.values),
+          ...(request.steps ? { steps: request.steps } : {}),
+        })) as typeof plan.parts;
         return withAuth(assembleRequest(plan.method, parts), auth.added);
       };
       let http = await build();
