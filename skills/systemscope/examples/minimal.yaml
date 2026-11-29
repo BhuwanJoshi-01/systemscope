@@ -1,0 +1,32 @@
+# The smallest useful map: one service and its database.
+version: 1
+name: notes
+
+nodes:
+  api:
+    kind: service
+    tech: [python, fastapi]
+    code: .
+    health: { path: /health }
+    endpoints:
+      health: { method: GET, path: /health, auth: none, evidence: "app/main.py:12", confidence: confirmed }
+      notes.list: { method: GET, path: /notes, auth: none, evidence: "app/notes.py:20", confidence: confirmed }
+      notes.create: { method: POST, path: /notes, auth: none, touches: [db], evidence: "app/notes.py:31", confidence: confirmed }
+    uses:
+      - { to: db, protocol: sql, mode: readwrite, evidence: "app/db.py:5", confidence: confirmed }
+  db:
+    kind: database
+    tech: [postgresql]
+    evidence: "docker-compose.yml:9"
+    confidence: confirmed
+
+environments:
+  local:
+    kind: local
+    default: true
+    urls: { api: "http://127.0.0.1:8000" }
+    connections: { db: "${env:DATABASE_URL}" }
+
+tests:
+  up: { type: health, tags: [smoke, ci] }
+  smoke: { type: smoke, target: api, tags: [smoke, ci] }
