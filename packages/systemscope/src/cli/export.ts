@@ -11,6 +11,12 @@ import { resolveUiDir } from '../runner/static.ts';
 import { formatText, type Output, paint } from './output.ts';
 import { pickEnvironment } from './test.ts';
 
+/** A path as people read it: short inside the current folder, whole anywhere else. */
+export function shownPath(cwd: string, path: string): string {
+  const near = relative(cwd, path);
+  return near === '' ? '.' : near.startsWith('..') ? path : near;
+}
+
 export interface ExportK6Options {
   manifest?: string;
   env?: string;
@@ -64,7 +70,7 @@ export async function exportK6Command(
   }
   const path = resolve(cwd, options.out);
   await writeFile(path, script);
-  const shown = relative(cwd, path) || path;
+  const shown = shownPath(cwd, path);
   const count = chosen.length === 1 ? '1 load test' : `${chosen.length} load tests`;
   out.write(`${paint(out, 'green', '✔')} Wrote ${shown}: ${count} for ${picked.env}.\n`);
   for (const note of notes) out.write(`  ${paint(out, 'yellow', '!')} ${note}\n`);
@@ -115,7 +121,7 @@ export async function exportMermaidCommand(
   const path = resolve(cwd, options.out);
   await writeFile(path, text);
   const parts = loaded.graph.nodes.size === 1 ? '1 part' : `${loaded.graph.nodes.size} parts`;
-  out.write(`${paint(out, 'green', '✔')} Wrote ${relative(cwd, path) || path}: ${parts}.\n`);
+  out.write(`${paint(out, 'green', '✔')} Wrote ${shownPath(cwd, path)}: ${parts}.\n`);
   return ExitCode.Ok;
 }
 
@@ -181,9 +187,7 @@ export async function exportStaticCommand(
     throw error;
   }
   const parts = loaded.graph.nodes.size === 1 ? '1 part' : `${loaded.graph.nodes.size} parts`;
-  // Inside the current folder, a short path; elsewhere, the whole one.
-  const near = relative(cwd, folder);
-  const shown = near === '' ? '.' : near.startsWith('..') ? folder : near;
+  const shown = shownPath(cwd, folder);
   out.write(
     `${paint(out, 'green', '✔')} Wrote the ${loaded.manifest.name} map to ${shown}: ${parts}, ${written.files} files, ${size(written.bytes)}.\n`,
   );

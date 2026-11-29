@@ -7,6 +7,7 @@ import {
   type ExportMermaidOptions,
   exportK6Command,
   exportMermaidCommand,
+  shownPath,
 } from '../src/cli/export.ts';
 import { ExitCode } from '../src/exit-codes.ts';
 
@@ -148,5 +149,14 @@ describe('systemscope export mermaid', () => {
     const broken = await chart({}, `${MANIFEST}\n  bad: { type: load, target: api.nowhere }`);
     expect(broken.code).toBe(ExitCode.Usage);
     expect(broken.text).toContain('Fix the problems in the manifest before exporting.');
+  });
+});
+
+describe('paths in what the exports say', () => {
+  it('are short inside the current folder, and whole anywhere else', () => {
+    expect(shownPath('/work/shop', '/work/shop/k6.js')).toBe('k6.js');
+    expect(shownPath('/work/shop', '/work/shop')).toBe('.');
+    expect(shownPath('/work/shop', '/tmp/out/k6.js')).toBe('/tmp/out/k6.js');
+    expect(shownPath('/work/shop', '/work/shopping/k6.js')).toBe('/work/shopping/k6.js');
   });
 });
