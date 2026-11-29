@@ -43,8 +43,11 @@ A repository can commit links where SystemScope keeps its own files: `.systemsco
 - **Stored runs are read only from real folders**, never through a link, and a file too big to be a run is skipped.
 - **A run that cannot be stored or logged still finishes.** SystemScope says once why it could not write, rather than stopping the run or the runner.
 - A manifest kept behind a link that **you** made stays one: saving an edit writes the file it leads to.
+- **`systemscope init` writes the manifest only where there is no link**, with or without `--force`: a link named `systemscope.yaml`, even one that leads nowhere yet, could send it into a file your shell reads. It adds to `.gitignore` only when that is not a link, and names the map after `package.json` only when that holds a real package name.
+- **`systemscope skill install` refuses a `.claude` or `.claude/skills` that is a link** in a project, where `--force` would otherwise delete, and the copy write, wherever the repository chose. Your own folders, with `--scope user` or `--dir`, may be links you made.
+- **The drift baseline stays beside the manifest** (SS115 for an absolute path or one that climbs out), and is never read or written through a link.
 
-Tests: `files-own.test.ts`, `run-store.test.ts` (a linked data folder, `.gitignore`, event log and runs folder, with what they lead to left untouched), `edit-write.test.ts` (a linked backup folder full of YAML keeps every file), `runner-layout.test.ts` (a linked layout file is not read or written), `call-engine.test.ts` (a run that cannot be stored still finishes).
+Tests: `files-own.test.ts`, `run-store.test.ts` (a linked data folder, `.gitignore`, event log and runs folder, with what they lead to left untouched), `edit-write.test.ts` (a linked backup folder full of YAML keeps every file), `runner-layout.test.ts` (a linked layout file is not read or written), `call-engine.test.ts` (a run that cannot be stored still finishes), `init-command.test.ts` (a dangling link to a shell file, with a name made to run in a shell), `skill.test.ts`, `cli-check.test.ts` and `validate-graph.test.ts` (the baseline).
 
 ### Calls to places they should not go
 
