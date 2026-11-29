@@ -7,6 +7,7 @@ import { stdoutOutput } from './cli/output.ts';
 import { scanCommand } from './cli/scan.ts';
 import { schemaCommand } from './cli/schema.ts';
 import { serveCommand } from './cli/serve.ts';
+import { skillInstallCommand } from './cli/skill.ts';
 import { testCommand } from './cli/test.ts';
 import { trustCommand } from './cli/trust.ts';
 import { validateCommand } from './cli/validate.ts';
@@ -161,6 +162,23 @@ export function createProgram(setExit: (code: ExitCode) => void = () => {}): Com
     .option('-o, --out <file>', 'also write the JSON to this file')
     .action(async (path: string | undefined, options) => {
       setExit(await scanCommand(path, options, stdoutOutput()));
+    });
+
+  const skill = program
+    .command('skill')
+    .description('the agent skill that maps a repository: SKILL.md and its references');
+  skill
+    .command('install')
+    .description("copy the skill where agents find it (this project's .claude/skills by default)")
+    .addOption(
+      new Option('--scope <scope>', 'this project, or your own skills folder')
+        .choices(['project', 'user'])
+        .default('project'),
+    )
+    .option('--dir <dir>', 'another skills folder, for agents that look elsewhere')
+    .option('--force', 'replace an installed copy')
+    .action(async (options) => {
+      setExit(await skillInstallCommand(options, stdoutOutput()));
     });
 
   program
