@@ -1,0 +1,111 @@
+# Changelog
+
+What changed in each SystemScope release. Versions follow [semantic versioning](https://semver.org).
+
+## 0.1.0 (unreleased)
+
+The first release. You describe a system in one `systemscope.yaml` file, see it as a map, test it
+from the same map, and keep the map true to the code.
+
+### The map
+
+- A live, n8n-style map of a system's parts: 16 kinds, from frontends and services to databases,
+  queues and outside services. It shows them in their groups, with the protocol on every arrow
+  and each part's tech and logo. The map follows the file as you save it.
+- Pages for endpoints, the tech stack (a card per technology), known issues and settings, an
+  inspector for whatever is selected, and a command palette (Ctrl+K) that finds anything.
+- Large maps stay quick: with 500 parts and 900 arrows, the first part is on screen in about
+  1.5 seconds and panning stays smooth. Far out, parts become name-only chips.
+- Dark and light themes. Every page passes WCAG 2.1 AA checks, and motion stops when the system
+  asks for reduced motion.
+- `systemscope demo`: a made-up shop with stand-in services, to try everything without a system
+  of your own.
+
+### The manifest
+
+- Parts, endpoints, arrows, groups, environments, sign-in profiles, flows, tests, issues and
+  speed budgets, in one file or split with `include:`.
+- `systemscope validate` reports every problem with its file, line, column, a code and a hint.
+- A JSON Schema gives editors autocomplete (`systemscope schema`).
+- Secrets are only ever placeholders (`${env:…}`, `${file:…}`, `${totp:…}`), resolved by the
+  runner when a call needs them.
+
+### Calling and testing
+
+- A console to call any endpoint, with DNS, connect, TLS, first-byte and download times, copy as
+  curl, and save as a test.
+- Health, smoke, contract, latency, flow and load tests, run from the page or with
+  `systemscope test`, with JSON, JUnit and GitHub annotations for CI.
+- Probes for HTTP, TCP, WebSocket, Redis, Postgres and MySQL.
+- Sign-in profiles: bearer tokens, API keys, basic auth, cookies, OAuth2 client credentials, and
+  login steps with a fresh one-time code (TOTP) when a second factor is needed.
+- Each part turns green, yellow or red on the map, with its speed against its budget.
+
+### Flows
+
+- Journeys through the system, step by step: each step can use what earlier ones returned, and
+  wait for results that arrive later.
+- A timing waterfall, replay at 1×, 5× or 20×, and the flow drawn on the map.
+
+### Load
+
+- Load tests at a steady rate or with virtual users, in a thread of their own, shown second by
+  second, with a stop button that stops within 2 seconds.
+- Limits by environment: 2,000 requests a second on your own machine, 50 on shared ones (only
+  when allowed), and never in production.
+- `systemscope export k6` writes load tests as a k6 script for bigger runs.
+
+### Live mode
+
+- Services send OpenTelemetry traces to the runner (OTLP over HTTP: protobuf or JSON, gzipped or
+  not), and every call moves along its arrow as it happens.
+- Calls from tests and flows carry a `traceparent`, so a flow's waterfall shows what each service
+  did for each step.
+- What the traffic shows that the map lacks comes up in the map's tray, with the line to add.
+- `systemscope demo --live` shows it with nothing else running. `serve --otlp-listen` takes spans
+  from services in containers.
+
+### Keeping the map true
+
+- `systemscope scan` reports a project's languages, tech and versions, routes in 26 frameworks,
+  and the calls between parts.
+- `systemscope init --scan` writes a first map from that.
+- `systemscope check` compares the map with the code, with no calls and no secrets, so it is safe
+  in CI. Only confirmed facts fail it, and a baseline lets an existing project adopt it.
+- The map's tray lists the differences, with an Add button for each.
+
+### Editing in the browser
+
+- Add, rename, connect and move parts on the map. Saving shows the YAML diff first, and touches
+  only the lines you changed.
+- Writes are atomic, with backups. When the file changed on disk meanwhile, you choose whose
+  change to keep.
+
+### Agent skill
+
+- `skills/systemscope` teaches an AI agent to map a repository: scan, read the code, write the
+  manifest with evidence for every fact, and check it.
+- It has references for each stack and for OpenTelemetry. `systemscope skill install` puts it
+  where agents look.
+
+### Sharing
+
+- `systemscope export mermaid` draws the map as a Mermaid chart for a README. The command palette
+  copies the same chart.
+
+### Safety
+
+- The runner listens on 127.0.0.1 only, refuses other host names, and needs a session that only
+  the link it prints can start.
+- A workspace makes no calls until you trust it. Trust lives in your own settings folder, never
+  in the repository.
+- Secrets go only to the hosts of the environment they belong to. Redirects and DNS answers are
+  checked again, and cloud metadata addresses are blocked.
+- Production is locked and read-only. Calls that change data ask first, away from your own
+  machine. Secrets are hidden in everything stored or shown.
+
+### Packaging
+
+- One npm package, `systemscope`, for Node.js 22.19 or newer. It carries the web UI, the demo and
+  the agent skill, and lists the licenses of the components the UI bundles. CI installs the
+  packed package in an empty folder and runs it.

@@ -70,6 +70,10 @@ A small local runner reads your manifest, calls your services and streams result
 | M7 "load" | load tests and k6 export | done: loads at a rate or with virtual users, in a thread of their own, live second by second, capped by environment, never in production, and exported to k6 for bigger runs |
 | M8 "live" | OpenTelemetry live mode | done: spans over OTLP (protobuf, JSON, gzip) move along the map's arrows, flow steps show their real spans, and what traffic shows the map lacks is one click from the map |
 
+## Changes
+
+What each release brings is in [CHANGELOG.md](CHANGELOG.md).
+
 ## Contributing
 
 See [CONTRIBUTING.md](CONTRIBUTING.md). Security reports: [SECURITY.md](SECURITY.md).
