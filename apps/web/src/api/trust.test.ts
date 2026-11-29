@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { describeReach } from './trust.ts';
 
 const reach = (hosts: number, hidden: number, files: number, envVars: number) => ({
+  projectRoot: '/work/shop',
   hosts: Array.from({ length: hosts }, (_, i) => `h${i}`),
   hiddenAddresses: Array.from({ length: hidden }, (_, i) => `a${i}`),
   files: Array.from({ length: files }, (_, i) => `f${i}`),

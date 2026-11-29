@@ -171,6 +171,12 @@ export type RunSummary = Omit<RunRecord, 'steps'> & { steps: number };
 
 /** Everything a workspace could reach once trusted: what the trust prompt shows. */
 export interface Reach {
+  /**
+   * The project folder: files are read only inside it, or from your own allowFiles. It comes
+   * from the manifest (`project.root`), so trusting a manifest trusts this folder, and a new one
+   * asks again.
+   */
+  projectRoot: string;
   /** Hosts calls may go to, as `host` or `host:port`, sorted. */
   hosts: string[];
   /** Addresses that only a placeholder reveals, such as `db (local): ${env:DATABASE_URL}`. */

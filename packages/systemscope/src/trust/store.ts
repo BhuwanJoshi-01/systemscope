@@ -29,6 +29,11 @@ function isReach(value: unknown): value is Reach {
   );
 }
 
+/*
+ * Entries saved before the project folder was part of trust have no projectRoot. They are kept,
+ * but cover nothing, so those workspaces ask once more.
+ */
+
 /**
  * Which workspaces the user trusts, kept in the user's config folder and never in a project.
  * A workspace stays trusted while its reach stays within what the user agreed to; anything new
@@ -77,11 +82,15 @@ export class TrustStore {
   async trust(manifestPath: string, reach: Reach): Promise<TrustEntry> {
     const key = await this.#key(manifestPath);
     const entries = await this.list();
-    const previous = entries.find((entry) => entry.manifest === key)?.reach;
+    // File names mean files inside the project folder: once the folder moves, what was agreed
+    // before does not carry over to it.
+    const found = entries.find((entry) => entry.manifest === key)?.reach;
+    const previous = found?.projectRoot === reach.projectRoot ? found : undefined;
     const entry: TrustEntry = {
       manifest: key,
       reach: previous
         ? {
+            projectRoot: reach.projectRoot,
             hosts: union(previous.hosts, reach.hosts),
             hiddenAddresses: union(previous.hiddenAddresses, reach.hiddenAddresses),
             files: union(previous.files, reach.files),

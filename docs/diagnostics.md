@@ -22,6 +22,7 @@ Severity: **error** stops the manifest from loading, **warning** loads but deser
 | SS111 | error | **Include cycle.** File A includes B, which includes A again. | Remove one of the includes so files form a tree. |
 | SS112 | error | **Defined in two files.** The same node, flow, test or other entry exists in two manifest files. | Keep one definition. The message names the other file and line. |
 | SS113 | warning | **Section not allowed in an included file.** `name`, `version`, `project`, `drift`, `redact` and `live` only count in the root manifest. | Move the section to the root manifest. |
+| SS114 | error | **Project folder too wide.** `project.root` is the whole disk, your home folder or a folder above it. Files are only read inside the project folder, and `check` scans it, so it must be the project itself. A symlink that leads there counts too. | Set `project.root` to the folder with the code, such as `.` or `../my-project`. |
 
 ## References and consistency (2xx)
 

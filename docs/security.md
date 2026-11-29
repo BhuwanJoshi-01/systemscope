@@ -27,11 +27,12 @@ Tests: `trust-store.test.ts`, `trust-reach.test.ts`, the `untrusted` cases in `c
 A placeholder such as `${file:../../.ssh/id_rsa}`, or a symlink inside the project that points outside it, tries to read files the project has no business reading.
 
 - **The project folder is a boundary.** Paths are resolved with `realpath`, so symlinks are followed before the check.
+- **A manifest names its project folder (`project.root`), so the folder is part of what you trust.** The trust prompt shows it, and a manifest that moves it asks again: the same file names there are other files. A folder that holds the whole disk or your home folder is refused outright (SS114), even through a symlink, so a manifest cannot make "inside the project" mean everything.
 - **Files outside the project** are read only when **you** list them under `allowFiles` in `~/.config/systemscope/config.json`. A manifest can never allow them.
 - Files are opened with `O_NOFOLLOW`, so a symlink swapped in after the check is refused too. Secret files are capped at 1 MB.
 - **Schema files for contract tests** (`openapi:<file>#/<pointer>`) are read only from inside the project, never through `allowFiles`, and only once a call was allowed, so an untrusted workspace has none read. `$ref`s to other files are followed the same way, up to 50 files of at most 10 MB each, and **remote `$ref`s are never fetched**.
 
-Tests: `secrets-resolve.test.ts` (paths that climb out, absolute paths, `~`, symlinks pointing out, `allowFiles`), `environment-vars.test.ts`, `schema.test.ts` (schema files outside the project, symlinks out, remote `$ref`s, risky patterns, size).
+Tests: `secrets-resolve.test.ts` (paths that climb out, absolute paths, `~`, symlinks pointing out, `allowFiles`), `load.test.ts` (project folders that are too wide, directly or through a symlink), `trust-reach.test.ts` and `trust-store.test.ts` (a moved project folder asks again, and keeps nothing agreed before), `environment-vars.test.ts`, `schema.test.ts` (schema files outside the project, symlinks out, remote `$ref`s, risky patterns, size).
 
 ### Calls to places they should not go
 

@@ -1,8 +1,8 @@
-import { mkdirSync, mkdtempSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { findManifest, loadManifest } from '../src/manifest/load.ts';
+import { findManifest, loadManifest, tooWideRoot } from '../src/manifest/load.ts';
 
 function project(files: Record<string, string>): string {
   const dir = mkdtempSync(join(tmpdir(), 'ss-load-'));
@@ -108,5 +108,45 @@ describe('loadManifest', () => {
     const dir = mkdtempSync(join(tmpdir(), 'ss-empty-'));
     const [d] = (await loadManifest(join(dir, 'systemscope.yaml'))).diagnostics;
     expect(d?.hint).toContain('systemscope init');
+  });
+});
+
+describe('the project folder', () => {
+  const manifest = (root: string) =>
+    `version: 1\nname: shop\nproject:\n  root: ${root}\nnodes: {}\n`;
+
+  it('may sit beside the manifest or above it, inside your home folder', async () => {
+    const home = project({ 'code/shop/maps/systemscope.yaml': manifest('..') });
+    const loaded = await loadManifest(join(home, 'code/shop/maps'), undefined, { homeDir: home });
+    expect(loaded.diagnostics.filter((d) => d.code === 'SS114')).toEqual([]);
+    expect(loaded.projectRoot).toBe(join(home, 'code/shop'));
+  });
+
+  it.each([
+    ['the whole disk', '/'],
+    ['your home folder', '../..'],
+    ['the folder above it', '../../..'],
+  ])('is refused when it is %s', async (_what, root) => {
+    const home = project({ 'code/shop/systemscope.yaml': manifest(root) });
+    const loaded = await loadManifest(join(home, 'code/shop'), undefined, { homeDir: home });
+    const refused = loaded.diagnostics.find((d) => d.code === 'SS114');
+    expect(refused?.severity).toBe('error');
+    expect(refused?.line).toBe(4);
+    expect(loaded.manifest).toBeUndefined();
+  });
+
+  it('is refused when a symlink in the project leads to your home folder', async () => {
+    const home = project({ 'code/shop/systemscope.yaml': manifest('./everything') });
+    symlinkSync(home, join(home, 'code/shop/everything'));
+    const loaded = await loadManifest(join(home, 'code/shop'), undefined, { homeDir: home });
+    expect(loaded.diagnostics.map((d) => d.code)).toContain('SS114');
+  });
+
+  it('says which folder is too wide', async () => {
+    expect(await tooWideRoot('/', '/home/me')).toBe('/');
+    expect(await tooWideRoot('/home', '/home/me')).toBe('/home');
+    expect(await tooWideRoot('/home/me', '/home/me')).toBe('/home/me');
+    expect(await tooWideRoot('/home/me/code', '/home/me')).toBeUndefined();
+    expect(await tooWideRoot('/srv/app', '/home/me')).toBeUndefined();
   });
 });
