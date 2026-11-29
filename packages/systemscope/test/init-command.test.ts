@@ -2,7 +2,7 @@ import { existsSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { ensureGitignore, initCommand, starterManifest } from '../src/cli/init.ts';
+import { ensureGitignore, initCommand, projectRootFrom, starterManifest } from '../src/cli/init.ts';
 import type { Output } from '../src/cli/output.ts';
 import { ExitCode } from '../src/exit-codes.ts';
 import { loadManifest } from '../src/manifest/load.ts';
@@ -58,6 +58,13 @@ describe('initCommand', () => {
     expect(readFileSync(join(dir, 'maps/private/.gitignore'), 'utf8')).toContain('.systemscope/');
     expect(out.text()).toContain('Created maps/private/systemscope.yaml for "code".');
     expect(out.text()).toContain('Its project.root points at the code in code.');
+  });
+
+  it('points at the code relatively, unless the two share nothing but the root', () => {
+    expect(projectRootFrom('/home/me/code', '/home/me/code')).toBeUndefined();
+    expect(projectRootFrom('/home/me/maps/shop', '/home/me/code/shop')).toBe('../../code/shop');
+    expect(projectRootFrom('/home/me/maps', '/home/me/maps/shop')).toBe('shop');
+    expect(projectRootFrom('/home/me/maps/shop', '/srv/code/shop')).toBe('/srv/code/shop');
   });
 
   it('takes a file name for --out as given', async () => {
