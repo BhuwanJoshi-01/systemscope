@@ -1,0 +1,86 @@
+# Keeping the map honest: drift and CI
+
+A map is only useful while it is true. `systemscope check` compares `systemscope.yaml` with the code and reports where they disagree: **drift**. It makes no network calls and reads no secrets, so it is safe to run on every pull request, including pull requests from forks.
+
+```bash
+systemscope check                    # in the folder of systemscope.yaml
+systemscope check --format github    # annotations on the pull request
+```
+
+```
+✖ GET /users/{id} is in api's code but not on the map.  api/src/users.ts:4
+    add under nodes.api.endpoints in systemscope.yaml:
+      users.get: { method: GET, path: "/users/{id}", evidence: "api/src/users.ts:4", confidence: confirmed }
+✖ POST /orders is on the map but not in api's code.  systemscope.yaml:11:7
+
+✖ 2 errors: 1 part and 3 routes compared.
+```
+
+## What is compared
+
+`check` first validates the manifest, then scans the project's code (see `systemscope scan`), then compares:
+
+- **Routes.** Each route the scanner finds belongs to the node whose `code:` folder holds its file. Routes missing from the map, and endpoints missing from the code, are drift.
+- **Code folders.** A node's `code:` folder must exist.
+- **Evidence.** `evidence:` that points at a file which is gone is stale.
+
+A part is compared only when the scanner can read it: it needs a `code:` folder, and its framework needs a route detector. Today that means Express, Hono and Koa; more are coming. Other parts get a note saying why they were not checked, and never fail.
+
+## What fails
+
+| finding | when it is an error | otherwise |
+|---|---|---|
+| in the code, not on the map | the route was found with every mount followed | a warning |
+| on the map, not in the code | the endpoint is written by hand or `confidence: confirmed` | a warning, for `confidence: inferred` |
+| a missing `code:` folder | always | |
+| stale evidence | | a warning |
+| a part that cannot be checked | | a note |
+
+`check` exits with **0** when nothing fails, **1** for drift (warnings too with `--strict`), and **2** when the manifest itself has errors.
+
+## Adopting it in an existing repository
+
+A big repository may start with a lot of drift. Record what is known today, and fail only on what is new:
+
+```bash
+systemscope check --update-baseline   # writes systemscope.baseline.json
+git add systemscope.baseline.json
+```
+
+From then on, drift in the baseline is counted, not reported. Fix it at your own pace; each item has a stable **fingerprint** that does not change when code moves around.
+
+To leave something out for good, list it under `drift.ignore` as a fingerprint or a glob of code paths:
+
+```yaml
+drift:
+  ignore:
+    - "tools/**"          # internal tools are not part of the map
+    - "3f9a1c0d2b7e"      # a fingerprint from check --json
+  baseline: ci/systemscope.baseline.json   # optional: where the baseline lives
+```
+
+## Output formats
+
+| format | for |
+|---|---|
+| `text` (default) | people |
+| `--format github` | GitHub Actions annotations, on the code line for routes missing from the map and on the manifest line for everything else |
+| `--format markdown` | a pull request comment: a table, and the YAML to add |
+| `--json` | other tools: every item with its fingerprint, position and suggestion |
+
+## In GitHub Actions
+
+```yaml
+name: map
+on: [pull_request]
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22 }
+      - run: npx systemscope check --format github
+```
+
+Until the first npm release, run it from a clone of SystemScope with `pnpm ss check <path>`.

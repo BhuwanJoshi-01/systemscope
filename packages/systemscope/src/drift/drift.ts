@@ -15,6 +15,15 @@ import type { LoadedManifest } from '../manifest/load.ts';
 /** Frameworks whose routes the scanner can find: nodes built with them can be checked. */
 export const ROUTE_FRAMEWORKS: ReadonlySet<string> = new Set(['express', 'hono', 'koa']);
 
+/** What drift found, and how much of the system it could compare. */
+export interface DriftReport {
+  items: DriftItem[];
+  /** Parts whose routes were compared. */
+  nodes: number;
+  /** Routes in the code that were compared with the map. */
+  routes: number;
+}
+
 export interface DriftInput {
   loaded: LoadedManifest & { manifest: Manifest; graph: Graph };
   scan: ScanResult;
@@ -44,7 +53,7 @@ function yamlLine(id: string, route: ScanRoute): string {
  * holds them; only nodes the scanner can read are compared. A confirmed fact on one side with
  * nothing on the other is an error; an inferred one is a warning.
  */
-export async function computeDrift(input: DriftInput): Promise<DriftItem[]> {
+export async function computeDrift(input: DriftInput): Promise<DriftReport> {
   const { loaded, scan } = input;
   const { manifest, graph } = loaded;
   const root = loaded.projectRoot;
@@ -66,6 +75,8 @@ export async function computeDrift(input: DriftInput): Promise<DriftItem[]> {
     };
   };
   const items: DriftItem[] = [];
+  let comparedNodes = 0;
+  let comparedRoutes = 0;
 
   // Routes by the node that owns them: the deepest `code` folder that holds their file.
   const owners = [...graph.nodes.values()]
@@ -119,6 +130,9 @@ export async function computeDrift(input: DriftInput): Promise<DriftItem[]> {
       }
       continue;
     }
+
+    comparedNodes += 1;
+    comparedRoutes += found.length;
 
     // In the code, not on the map.
     const onMap = new Set(
@@ -212,10 +226,11 @@ export async function computeDrift(input: DriftInput): Promise<DriftItem[]> {
   }
 
   const order = { error: 0, warning: 1, info: 2 };
-  return items.sort(
+  items.sort(
     (a, b) =>
       order[a.severity] - order[b.severity] ||
       (a.node ?? '').localeCompare(b.node ?? '') ||
       a.message.localeCompare(b.message),
   );
+  return { items, nodes: comparedNodes, routes: comparedRoutes };
 }

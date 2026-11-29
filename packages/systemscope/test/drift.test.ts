@@ -45,10 +45,11 @@ async function drift(manifest: string, extra: Record<string, string> = {}): Prom
   const loaded = await loadManifest(dir);
   if (!loaded.manifest || !loaded.graph) throw new Error(JSON.stringify(loaded.diagnostics));
   const scan = await scanProject(dir);
-  return computeDrift({
+  const report = await computeDrift({
     loaded: { ...loaded, manifest: loaded.manifest, graph: loaded.graph },
     scan,
   });
+  return report.items;
 }
 
 const IN_SYNC = [
