@@ -2,9 +2,9 @@ import { mkdtemp, readFile, rm, symlink, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
+import { LAYOUT_FILE } from '../src/layout/file.ts';
 import { createApp } from '../src/runner/app.ts';
 import { EventHub } from '../src/runner/events.ts';
-import { LAYOUT_FILE } from '../src/runner/layout-routes.ts';
 import { createSessions } from '../src/runner/session.ts';
 import { Workspace } from '../src/runner/workspace.ts';
 
