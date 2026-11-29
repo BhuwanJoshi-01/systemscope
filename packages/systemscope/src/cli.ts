@@ -3,6 +3,7 @@ import { Command, CommanderError, Option } from 'commander';
 import { demoCommand } from './cli/demo.ts';
 import { initCommand } from './cli/init.ts';
 import { stdoutOutput } from './cli/output.ts';
+import { scanCommand } from './cli/scan.ts';
 import { schemaCommand } from './cli/schema.ts';
 import { serveCommand } from './cli/serve.ts';
 import { testCommand } from './cli/test.ts';
@@ -132,6 +133,16 @@ export function createProgram(setExit: (code: ExitCode) => void = () => {}): Com
     .option('--revoke', 'stop trusting it')
     .action(async (path: string | undefined, options) => {
       setExit(await trustCommand(path, options, stdoutOutput(), terminalQuestion()));
+    });
+
+  program
+    .command('scan')
+    .description("look through a project's code and report what it is made of")
+    .argument('[path]', 'project folder (default: the current folder)')
+    .option('--json', 'print the scan as JSON')
+    .option('-o, --out <file>', 'also write the JSON to this file')
+    .action(async (path: string | undefined, options) => {
+      setExit(await scanCommand(path, options, stdoutOutput()));
     });
 
   program

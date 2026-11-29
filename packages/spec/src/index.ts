@@ -17,6 +17,7 @@ export * from './jsonpath.ts';
 export * from './refs.ts';
 export * from './route-match.ts';
 export * from './routes.ts';
+export * from './scan.ts';
 export * from './schema/index.ts';
 export * from './schema-diagnostics.ts';
 export * from './schema-docs.ts';
