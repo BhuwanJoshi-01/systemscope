@@ -79,17 +79,83 @@ export interface CrossLink<Owner> {
   link: CallLink;
   from: Owner;
   to: Owner;
+  /** True when several parts answer the call alike and its base named this one: a guess. */
+  named: boolean;
+}
+
+/** Words in a base that say nothing about which part it means. */
+const VAGUE = new Set([
+  'url',
+  'uri',
+  'urls',
+  'base',
+  'host',
+  'hosts',
+  'env',
+  'http',
+  'https',
+  'endpoint',
+  'endpoints',
+  'origin',
+  'root',
+  'server',
+  'service',
+  'services',
+  'process',
+  'import',
+  'meta',
+  'vite',
+  'next',
+  'public',
+  'config',
+  'settings',
+  'window',
+  'location',
+  'prefix',
+  'path',
+  'the',
+]);
+
+/** The words of a name: `asrUrl`, `ASR_URL` and `workers/asr` all say `asr`. */
+function wordsOf(text: string): string[] {
+  return text
+    .replace(/([a-z0-9])([A-Z])/g, '$1 $2')
+    .toLowerCase()
+    .split(/[^a-z0-9]+/)
+    .filter((word) => word.length >= 3 && !VAGUE.has(word));
+}
+
+/** Two words agree when one starts the other: `lang` and `language`, `asr` and `asr`. */
+const agree = (a: string, b: string) => a.startsWith(b) || b.startsWith(a);
+
+/** The one part, of those that answer a call alike, that the call's base names. */
+function namedBy<Owner>(
+  base: string | undefined,
+  candidates: readonly Owner[],
+  namesOf: (owner: Owner) => readonly string[],
+): Owner | undefined {
+  const said = wordsOf(base ?? '');
+  if (said.length === 0) return undefined;
+  const hits = candidates.filter((candidate) =>
+    namesOf(candidate).some((name) =>
+      wordsOf(name).some((word) => said.some((other) => agree(word, other))),
+    ),
+  );
+  return hits.length === 1 ? hits[0] : undefined;
 }
 
 /**
- * The links that show one part calling another. A call whose best fits include a route of its
- * own part is taken to call its own part, as a smoke script calls its own service's `/health`;
- * a call whose best fits are routes of several other parts is ambiguous. Neither draws an arrow:
- * a wrong arrow is worse than a missing one, which a person adds.
+ * The links that show one part calling another. When the best fits of a call are routes of
+ * several parts, its base may name one of them: `${env.asrUrl}/transcribe` goes to the ASR
+ * worker even when the language server has `/transcribe` too, as a guess. Otherwise it draws no
+ * arrow: a smoke script calling its own service's `/health` would be taken for a call to every
+ * other service with one, and a wrong arrow is worse than a missing one, which a person adds.
+ * `namesOf` gives the names of a part: its id, its folder.
  */
 export function crossLinks<Owner>(
   links: readonly CallLink[],
   ownerOf: (file: string) => Owner | undefined,
+  namesOf: (owner: Owner) => readonly string[] = () => [],
 ): CrossLink<Owner>[] {
   const byCall = new Map<ScanCall, CallLink[]>();
   for (const link of links) {
@@ -102,10 +168,15 @@ export function crossLinks<Owner>(
   for (const [call, fits] of byCall) {
     const from = ownerOf(file(call.evidence));
     if (from === undefined) continue;
-    const targets = new Set(fits.map((link) => ownerOf(file(link.route.evidence))));
-    const [to] = targets;
-    if (targets.size !== 1 || to === undefined || to === from) continue;
-    for (const link of fits) result.push({ link, from, to });
+    const owners = fits.map((link) => ownerOf(file(link.route.evidence)));
+    const targets = [...new Set(owners)];
+    const known = targets.filter((owner): owner is Owner => owner !== undefined);
+    const named = targets.length > 1 ? namedBy(call.base, known, namesOf) : undefined;
+    const to = targets.length === 1 ? targets[0] : named;
+    if (to === undefined || to === from) continue;
+    fits.forEach((link, i) => {
+      if (owners[i] === to) result.push({ link, from, to, named: named !== undefined });
+    });
   }
   return result;
 }
@@ -132,9 +203,10 @@ export function folderLinks(
   ownerOf: (file: string) => string | undefined,
 ): FolderLink[] {
   const arrows = new Map<string, FolderLink>();
-  for (const { link, from, to } of crossLinks(links, ownerOf)) {
+  for (const { link, from, to, named } of crossLinks(links, ownerOf, (folder) => [folder])) {
     const key = `${from}\0${to}\0${link.call.protocol}`;
     const sure =
+      !named &&
       link.match === 'exact' &&
       link.call.confidence === 'confirmed' &&
       link.route.confidence === 'confirmed';

@@ -111,6 +111,41 @@ describe('linking calls to routes', () => {
     ]);
   });
 
+  it('lets the base of a call pick between parts that answer it alike, as a guess', () => {
+    const owner = (file: string) => file.split('/')[0];
+    const routes = [
+      route('POST', '/transcribe', 'asr/main.py:9'),
+      route('POST', '/transcribe', 'lang/main.py:30'),
+      route('GET', '/health', 'api/app.ts:3'),
+      route('GET', '/health', 'asr/main.py:4'),
+    ];
+    const based = (path: string, evidence: string, base: string): ScanCall => ({
+      ...call(path === '/health' ? 'GET' : 'POST', path, evidence),
+      base,
+    });
+    const calls = [
+      based('/transcribe', 'api/services/asr.ts:43', '${env.asrUrl}'),
+      // Nothing in `BASE` says which of the two it is.
+      based('/transcribe', 'api/services/both.ts:8', '${BASE}'),
+      // The API has /health too, but the base names the ASR worker.
+      based('/health', 'api/scripts/check.mjs:2', '${process.env.ASR_URL}'),
+      based('/transcribe', 'api/services/mt.ts:61', '${env.langUrl}'),
+    ];
+    const cross = crossLinks(linkCalls(routes, calls), owner, (folder) => [folder]);
+    expect(cross.map(({ link, from, to, named }) => [from, to, named, link.call.evidence])).toEqual(
+      [
+        ['api', 'asr', true, 'api/services/asr.ts:43'],
+        ['api', 'asr', true, 'api/scripts/check.mjs:2'],
+        ['api', 'lang', true, 'api/services/mt.ts:61'],
+      ],
+    );
+    const arrows = folderLinks(linkCalls(routes, calls), owner);
+    expect(arrows.map((a) => [a.from, a.to, a.confidence, a.calls])).toEqual([
+      ['api', 'asr', 'inferred', 2],
+      ['api', 'lang', 'inferred', 1],
+    ]);
+  });
+
   it('gives init --scan the arrows between a web app and the API it calls', async () => {
     const dir = await mkdtemp(join(tmpdir(), 'ss-links-'));
     made.push(dir);

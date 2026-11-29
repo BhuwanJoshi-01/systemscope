@@ -359,8 +359,11 @@ export async function computeDrift(input: DriftInput): Promise<DriftReport> {
     const seen = arrows.get(key);
     if (!seen || (sure && !seen.sure)) arrows.set(key, { from, to, call, sure });
   };
-  for (const { link, from, to } of crossLinks(linkCalls(scan.routes, scan.calls), nodeOf)) {
+  const links = linkCalls(scan.routes, scan.calls);
+  const namesOf = (node: GraphNode) => [node.id, node.node.code ?? ''];
+  for (const { link, from, to, named } of crossLinks(links, nodeOf, namesOf)) {
     const sure =
+      !named &&
       link.match === 'exact' &&
       link.call.confidence === 'confirmed' &&
       link.route.confidence === 'confirmed';
