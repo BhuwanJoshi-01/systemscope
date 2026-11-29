@@ -5,8 +5,9 @@
  */
 
 import type { CheckResult } from './assert.ts';
-import type { Diagnostic } from './diagnostics.ts';
+import type { Diagnostic, ManifestPath } from './diagnostics.ts';
 import type { DriftItem } from './drift.ts';
+import type { EditOp } from './edit.ts';
 import type { Manifest } from './schema/manifest.ts';
 import type { LatencySummary, Verdict } from './stats.ts';
 
@@ -243,6 +244,38 @@ export interface DriftPayload {
   baselined: number;
   ignored: number;
   compared: { nodes: number; routes: number };
+}
+
+/** POST /api/manifest/preview and PUT /api/manifest: edits made against a version of the manifest. */
+export interface EditRequest {
+  baseVersion: string;
+  edits: EditOp[];
+}
+
+/** POST /api/manifest/preview: what saving would change, file by file. Nothing is written. */
+export interface EditPreview {
+  /** The version the edits were planned against: the latest, when others changed it meanwhile. */
+  base: string;
+  /** The files that change, from the manifest's folder, with their text before and after. */
+  files: { file: string; before: string; after: string }[];
+  /** Errors the edits would cause. A save with any is refused. */
+  problems: Diagnostic[];
+}
+
+/** PUT /api/manifest: the edits are written. */
+export interface EditSaved {
+  /** The manifest's version now. */
+  version: string;
+  files: string[];
+}
+
+/** 409 from an edit: someone else changed what the edits change, or the files moved on. */
+export interface EditConflict {
+  error: string;
+  /** The manifest's version now. */
+  version: string;
+  /** The paths both sides changed. */
+  conflicts: ManifestPath[];
 }
 
 export interface RunnerEventMap {
