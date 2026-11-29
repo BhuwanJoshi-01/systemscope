@@ -82,9 +82,10 @@ A click in the Console, a test or an agent could change data in production or in
 
 - **Production is locked and read-only by default.** Locked environments need their name typed to unlock, for 15 minutes. Read-only environments refuse calls that can change data, even when unlocked.
 - **Calls that can change data ask first** everywhere except local environments. The answer works once, only for that exact call, and only for 2 minutes.
+- **A load counts as local only when it really is.** A manifest says what kind each environment is, so `kind: local` alone is not trusted: a load gets the local limits only when its host is on this machine or a private network, and it is asked about first unless its address is this machine's own. The host is looked up once, and the load connects only to the addresses found then.
 - **The guards live in the runner**, so the UI, the command line and agents get the same answers.
 
-Tests: `guards-policy.test.ts`, the confirmation and lock cases in `call-engine.test.ts`, `e2e/console.spec.ts`.
+Tests: `load.test.ts` (an environment called local with a public host), `runner-tests.test.ts` (asking before a load to a named host), `guards-hosts.test.ts` and `http-client.test.ts` (looked up once, pinned), `guards-policy.test.ts`, the confirmation and lock cases in `call-engine.test.ts`, `e2e/console.spec.ts`.
 
 ### Other web pages in your browser
 
