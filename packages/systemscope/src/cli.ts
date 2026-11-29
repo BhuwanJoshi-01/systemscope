@@ -87,6 +87,10 @@ export function createProgram(setExit: (code: ExitCode) => void = () => {}): Com
     )
     .option('--force', 'overwrite an existing systemscope.yaml')
     .option('--scan', 'write it from a scan of the code: services, endpoints and datastores')
+    .option(
+      '--out <path>',
+      'write the manifest here instead (a file or a folder); its project.root points back at the code',
+    )
     .action(async (dir: string | undefined, options) => {
       setExit(await initCommand(dir, options, stdoutOutput()));
     });

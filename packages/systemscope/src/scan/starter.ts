@@ -76,6 +76,19 @@ function protocolFor(id: string, kind: string): string {
 }
 
 /** A YAML scalar: plain when that is safe, otherwise a double-quoted (JSON) string. */
+/**
+ * The `project:` lines of a manifest kept away from its code: `root` is the code's folder, from
+ * the manifest's folder. None when the manifest sits with the code.
+ */
+export function projectLines(root: string | undefined): string[] {
+  if (!root) return [];
+  return [
+    '# The code this map describes, from the folder of this file.',
+    'project:',
+    `  root: ${scalar(root)}`,
+  ];
+}
+
 function scalar(text: string): string {
   const plain =
     /^[A-Za-z0-9_./-][A-Za-z0-9_ ./-]*$/.test(text) &&
@@ -178,6 +191,7 @@ export function starterFromScan(
   scan: ScanResult,
   name: string,
   schema: string = SCHEMA_URL,
+  root?: string,
 ): Starter {
   const modules = scan.modules.filter((m) => m.path === '.' || !isTestPath(`${m.path}/x`));
   const folders = modules.map((m) => m.path).sort((a, b) => b.length - a.length);
@@ -280,6 +294,7 @@ export function starterFromScan(
     '',
     'version: 1',
     `name: ${scalar(name)}`,
+    ...projectLines(root),
     '',
     'nodes:',
   ];
