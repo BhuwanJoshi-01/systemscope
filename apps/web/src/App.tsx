@@ -2,9 +2,11 @@ import { type ReactNode, useEffect } from 'react';
 import { OfflineError, SessionError } from './api/client.ts';
 import { useRunnerEvents } from './api/events.ts';
 import { useTrust } from './api/trust.ts';
-import { useGraph, useWorkspace } from './api/workspace.ts';
+import { useWorkspace } from './api/workspace.ts';
 import { ConsolePage } from './console/ConsolePage.tsx';
 import { useDemo } from './demo/demo.ts';
+import { EditControls } from './edit/EditControls.tsx';
+import { useDraft } from './edit/store.ts';
 import { Inspector } from './inspector/Inspector.tsx';
 import { MapView } from './map/MapView.tsx';
 import { EmptyState } from './pages/EmptyState.tsx';
@@ -59,7 +61,8 @@ export function App() {
   const workspace = useWorkspace();
   const demo = useDemo((s) => s.reason);
   useRunnerEvents(workspace.isSuccess && demo === null);
-  const graph = useGraph(workspace.data);
+  // While editing, the page shows the manifest with the unsaved changes.
+  const { workspace: draft, graph } = useDraft(workspace.data);
   // Only a runner can call anything, and only for a manifest that loaded.
   const trust = useTrust(demo === null && workspace.data?.manifest !== undefined);
   // With no runner behind the page (a static copy of the UI, or the dev server on its own),
@@ -79,7 +82,7 @@ export function App() {
     );
   }
 
-  const data = workspace.data;
+  const data = draft;
   const name = data?.manifest?.name ?? (workspace.isLoading ? 'Loading…' : 'SystemScope');
   const placeholder = PLACEHOLDERS[page];
   return (
@@ -89,7 +92,13 @@ export function App() {
       status={<StatusPill />}
       controls={
         data?.manifest ? (
-          <EnvironmentPicker manifest={data.manifest} manifestPath={data.path} />
+          <>
+            <EditControls
+              workspace={workspace.data}
+              available={demo === null && workspace.data?.stale === false}
+            />
+            <EnvironmentPicker manifest={data.manifest} manifestPath={data.path} />
+          </>
         ) : null
       }
       action={<RunSmoke enabled={demo === null && data?.manifest !== undefined} />}

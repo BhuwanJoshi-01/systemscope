@@ -3,11 +3,14 @@ import {
   formatMs,
   type Graph,
   type Issue,
+  NODE_KINDS,
   severityRank,
   techInfo,
   toMs,
 } from '@systemscope/spec';
 import { useNodeSpeed } from '../api/stats.ts';
+import { EditableText, fieldEdit } from '../edit/EditableText.tsx';
+import { useEdit } from '../edit/store.ts';
 import { useSelection } from '../state/selection.ts';
 import { describeBudget, Facts, FactsSection, MethodBadge, Section, Tag } from '../ui/parts.tsx';
 import { MeasuredSpeed } from '../ui/speed.tsx';
@@ -29,6 +32,8 @@ const LAYER_NAMES = {
 /** Everything the manifest says about one node. */
 export function NodeInspector({ graph, id, issues }: Props) {
   const select = useSelection((s) => s.select);
+  const editing = useEdit((s) => s.editing);
+  const push = useEdit((s) => s.push);
   const speed = useNodeSpeed(id);
   const node = graph.nodes.get(id);
   if (!node) return <p className="text-text-3">This node is no longer in the manifest.</p>;
@@ -44,14 +49,59 @@ export function NodeInspector({ graph, id, issues }: Props) {
   return (
     <div>
       <header className="mb-3">
-        <h2 className="m-0 text-[17px] font-semibold leading-tight">{node.label}</h2>
+        {editing ? (
+          <EditableText
+            label="Label"
+            value={node.label}
+            placeholder={id}
+            className="text-[17px] font-semibold leading-tight"
+            onCommit={(text) => {
+              const edit = fieldEdit(['nodes', id, 'label'], text, spec.label, id);
+              if (edit) push(edit);
+            }}
+          />
+        ) : (
+          <h2 className="m-0 text-[17px] font-semibold leading-tight">{node.label}</h2>
+        )}
         <div className="mt-1 flex flex-wrap items-center gap-1.5 text-text-3">
-          <Tag>{node.kind}</Tag>
+          {editing ? (
+            <select
+              aria-label="Kind"
+              value={spec.kind}
+              onChange={(event) =>
+                push({ op: 'set', path: ['nodes', id, 'kind'], value: event.target.value })
+              }
+              className="rounded-md border border-dashed border-line bg-bg px-1 py-0.5 text-[12px] text-text-2 hover:border-line-strong focus:border-solid focus:border-accent focus:outline-none"
+            >
+              {NODE_KINDS.map((kind) => (
+                <option key={kind} value={kind}>
+                  {kind}
+                </option>
+              ))}
+            </select>
+          ) : (
+            <Tag>{node.kind}</Tag>
+          )}
           <Tag>{LAYER_NAMES[node.layer]}</Tag>
           {spec.confidence === 'inferred' && <Tag tone="warn">inferred</Tag>}
           {node.label !== id && <code className="text-[11px]">{id}</code>}
         </div>
-        {spec.description && <p className="mb-0 mt-2 text-text-2">{spec.description}</p>}
+        {editing ? (
+          <div className="mt-2 text-text-2">
+            <EditableText
+              multiline
+              label="Description"
+              value={spec.description ?? ''}
+              placeholder="What this part does"
+              onCommit={(text) => {
+                const edit = fieldEdit(['nodes', id, 'description'], text, spec.description);
+                if (edit) push(edit);
+              }}
+            />
+          </div>
+        ) : (
+          spec.description && <p className="mb-0 mt-2 text-text-2">{spec.description}</p>
+        )}
       </header>
 
       {(spec.tech ?? []).length > 0 && (
