@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import type { ManifestPath } from './diagnostics.ts';
+import type { Addition } from './drift.ts';
 
 /**
  * One change to a manifest, as the map's edit mode makes it and the runner writes it back to
@@ -149,3 +150,25 @@ export const EditRequestSchema = z.strictObject({
     .min(1)
     .max(500),
 });
+
+/**
+ * The edit that makes an addition on a manifest as it is now: an item appended to its list (made
+ * when missing), or an entry set in its map. When the map itself is missing, such as the first
+ * endpoint of a part, the map is set with the entry in it, so additions never replace each other.
+ */
+export function additionEdit(current: unknown, addition: Addition): EditOp {
+  if (addition.append) return { op: 'append', path: addition.path, value: addition.value };
+  const parent = addition.path.slice(0, -1);
+  const key = addition.path.at(-1);
+  let here: unknown = current;
+  for (const step of parent) {
+    here =
+      here !== null && typeof here === 'object'
+        ? (here as Record<string, unknown>)[step]
+        : undefined;
+  }
+  if (here === undefined && typeof key === 'string') {
+    return { op: 'set', path: parent, value: { [key]: addition.value } };
+  }
+  return { op: 'set', path: addition.path, value: addition.value };
+}

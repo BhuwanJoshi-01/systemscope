@@ -1,3 +1,12 @@
+import type { ManifestPath } from './diagnostics.ts';
+
+/** Something to add to a manifest: an entry of a map at `path`, or with `append`, an item of the list at `path`. */
+export interface Addition {
+  path: ManifestPath;
+  value: unknown;
+  append?: true;
+}
+
 /** Ways the map and the code can disagree. */
 export type DriftKind =
   /** A route is in the code but not on the map. */
@@ -29,7 +38,13 @@ export interface DriftItem {
   /** Where it is: the code for something missing from the map, the manifest otherwise. */
   at?: { file: string; line?: number; column?: number };
   /** What to add to the map, and where. */
-  suggestion?: { file: string; under: string; yaml: string };
+  suggestion?: {
+    file: string;
+    under: string;
+    yaml: string;
+    /** The same as data, for the map's edit mode: see `additionEdit`. */
+    add?: Addition;
+  };
 }
 
 /** FNV-1a, 64 bits, as hex: a short, stable fingerprint that runs in the browser too. */
