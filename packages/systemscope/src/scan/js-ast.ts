@@ -69,3 +69,10 @@ export function walk(node: Node, visit: (node: Node) => void): void {
     if (value && typeof value === 'object') walk(value, visit);
   }
 }
+
+/** Express and Koa write parameters as `:id`; the manifest writes `{id}`. */
+export function displayPath(path: string): string {
+  return path
+    .replace(/:([A-Za-z_$][\w$]*)(?:\((?:[^()]|\([^()]*\))*\))?\??/g, '{$1}')
+    .replace(/\/\*$/, '/{*}');
+}

@@ -3,6 +3,7 @@ import { parse } from '@babel/parser';
 import { canonicalize, joinRoute, type ScanRoute } from '@systemscope/spec';
 import { isTestPath } from './files.ts';
 import {
+  displayPath,
   isCall,
   isFunction,
   isMember,
@@ -637,13 +638,6 @@ export function resolveModule(
     ...EXTENSIONS.map((extension) => `${base}/index${extension}`),
   ];
   return candidates.find((candidate) => files.has(candidate));
-}
-
-/** Express and Koa write parameters as `:id`; the manifest writes `{id}`. */
-function displayPath(path: string): string {
-  return path
-    .replace(/:([A-Za-z_$][\w$]*)(?:\((?:[^()]|\([^()]*\))*\))?\??/g, '{$1}')
-    .replace(/\/\*$/, '/{*}');
 }
 
 /** What a name in a file turns out to be, following imports and re-exports. */
