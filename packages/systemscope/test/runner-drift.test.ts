@@ -16,23 +16,27 @@ afterEach(async () => {
   for (const dir of made.splice(0)) await rm(dir, { recursive: true, force: true });
 });
 
-async function runner(files: Record<string, string>, drift?: false) {
+async function runner(
+  files: Record<string, string>,
+  options: { drift?: false; manifest?: string } = {},
+) {
+  const manifest = options.manifest ?? 'systemscope.yaml';
   const dir = await mkdtemp(join(tmpdir(), 'ss-runner-drift-'));
   made.push(dir);
   for (const [path, text] of Object.entries(files)) {
     await mkdir(dirname(join(dir, path)), { recursive: true });
     await writeFile(join(dir, path), text);
   }
-  const workspace = new Workspace(join(dir, 'systemscope.yaml'), new EventHub());
+  const workspace = new Workspace(join(dir, manifest), new EventHub());
   open.push(workspace);
   await workspace.load();
   const sessions = createSessions(PORT, 'drift-token');
   const app = createApp({
     port: PORT,
-    manifestPath: join(dir, 'systemscope.yaml'),
+    manifestPath: join(dir, manifest),
     sessions,
     workspace,
-    ...(drift === false ? { drift } : {}),
+    ...(options.drift === false ? { drift: false } : {}),
   });
   const login = await app.request(`http://127.0.0.1:${PORT}/?token=drift-token`);
   const cookie = (login.headers.get('set-cookie') ?? '').split(';')[0] ?? '';
@@ -71,6 +75,7 @@ describe('GET /api/drift', () => {
     expect(res.status).toBe(200);
     const body = (await res.json()) as DriftPayload;
     expect(body.compared).toEqual({ nodes: 1, routes: 2 });
+    expect(body.manifestDir).toBe('');
     expect(body.items.map((i) => [i.kind, i.severity, i.suggestion?.yaml])).toEqual([
       [
         'endpoint-missing-in-map',
@@ -102,8 +107,21 @@ describe('GET /api/drift', () => {
   });
 
   it('is not there for a project with no code, like the demo', async () => {
-    const { get } = await runner({ 'systemscope.yaml': MAP }, false);
+    const { get } = await runner({ 'systemscope.yaml': MAP }, { drift: false });
     expect((await get('/api/drift')).status).toBe(404);
+  });
+
+  it('says where a map kept outside the project is, from the project root', async () => {
+    const outside = MAP.replace('nodes:', 'project:\n  root: ../code\nnodes:');
+    const { get } = await runner(
+      { 'code/api/src/app.ts': CODE['api/src/app.ts'], 'maps/systemscope.yaml': outside },
+      { manifest: 'maps/systemscope.yaml' },
+    );
+    const body = (await (await get('/api/drift')).json()) as DriftPayload;
+    expect(body.manifestDir).toBe('../maps');
+    expect(body.items.map((i) => [i.at?.file, i.suggestion?.file])).toEqual([
+      ['api/src/app.ts', '../maps/systemscope.yaml'],
+    ]);
   });
 
   it('refuses to compare a manifest that has problems', async () => {

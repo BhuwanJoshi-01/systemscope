@@ -233,8 +233,13 @@ export interface TestSuitePayload {
 export interface DriftPayload {
   /** The manifest version it was compared with. */
   version: string;
-  /** Open items: not ignored, not in the baseline. */
+  /** Open items: not ignored, not in the baseline. Their paths are from the project root. */
   items: DriftItem[];
+  /**
+   * The manifest's folder, from the project root: `''` when the manifest is at the root, and
+   * something like `../maps` for a map kept outside the project. Manifest files show from there.
+   */
+  manifestDir: string;
   baselined: number;
   ignored: number;
   compared: { nodes: number; routes: number };
