@@ -29,6 +29,8 @@ What changed in each SystemScope release. Versions follow [semantic versioning](
   Services their environment names. Values in an environment are never kept.
 - `init --scan` and `check` use Kubernetes workloads as they use Compose services. The addresses
   Ingresses give are offered in a comment, for the environment they belong to.
+- gRPC services are checked with the standard health service (`grpc.health.v1`), over HTTP/2, with
+  no package needed. A server without that service still counts as up.
 - MongoDB is checked by saying `hello`, not only by opening a connection: the result says what part
   the server plays, such as the primary of a replica set, and its version. It needs no package.
 - The map's comparison with the code scans in a thread of its own, and stops after 2 minutes:
