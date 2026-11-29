@@ -8,6 +8,7 @@ import {
 } from '@systemscope/spec';
 import { Map as MapIcon, Play } from 'lucide-react';
 import { useEffect, useState } from 'react';
+import { useLiveTrace } from '../api/live.ts';
 import { useRun, useRuns } from '../api/runs.ts';
 import { useDemo } from '../demo/demo.ts';
 import { useRoute } from '../router.ts';
@@ -17,6 +18,7 @@ import { useTests } from '../state/tests.ts';
 import { MethodBadge } from '../ui/parts.tsx';
 import { timeAgo } from '../ui/time.ts';
 import { rowState, SPEEDS, useReplay } from './replay.ts';
+import { stepSpans } from './spans.ts';
 import { waterfall } from './waterfall.ts';
 
 /** What a step does, as its definition says: the call it makes, the hop it describes, the wait. */
@@ -114,7 +116,16 @@ export function FlowsPage({ graph, manifest }: { graph: Graph; manifest: Manifes
     !(latest && Date.parse(latest.startedAt) >= asked.at - 2000);
 
   const timeline = run.data ? waterfall(run.data.steps) : undefined;
-  const replay = useReplay(timeline?.totalMs ?? 0);
+  // What the services did for each step, from live mode. Spans keep coming for a little while
+  // after the run: exporters send in batches, and a worker may finish after the last step.
+  const finishedAt = run.data?.finishedAt ? Date.parse(run.data.finishedAt) : undefined;
+  const recent = finishedAt === undefined || Date.now() - finishedAt < 30_000;
+  const trace = useLiveTrace(run.data?.traceId, recent ? 1000 : false);
+  const caused =
+    timeline && run.data ? stepSpans(run.data, trace.data ?? [], timeline.totalMs) : undefined;
+  const scale = caused?.scale ?? 1;
+  const totalMs = caused?.totalMs ?? timeline?.totalMs ?? 0;
+  const replay = useReplay(totalMs);
   const { reset } = replay;
   // A new run, or another flow's, starts without a replay.
   const shown = run.data?.id;
@@ -221,7 +232,7 @@ export function FlowsPage({ graph, manifest }: { graph: Graph; manifest: Manifes
               ))}
               {replay.at !== undefined ? (
                 <span className="tabular-nums">
-                  {formatMs(replay.at * timeline.totalMs)} of {formatMs(timeline.totalMs)}
+                  {formatMs(replay.at * totalMs)} of {formatMs(totalMs)}
                 </span>
               ) : null}
             </div>
@@ -229,7 +240,10 @@ export function FlowsPage({ graph, manifest }: { graph: Graph; manifest: Manifes
           <ol className="m-0 list-none rounded-lg border border-line p-0" data-testid="waterfall">
             {numbered.map(({ step, number }) => {
               const row = timeline?.rows[number - 1];
-              const state = row ? rowState(row.start, row.width, replay.at) : 'idle';
+              const start = (row?.start ?? 0) * scale;
+              const width = (row?.width ?? 0) * scale;
+              const state = row ? rowState(start, width, replay.at) : 'idle';
+              const spans = caused?.rows.get(number - 1) ?? [];
               return (
                 <li
                   key={number}
@@ -240,7 +254,9 @@ export function FlowsPage({ graph, manifest }: { graph: Graph; manifest: Manifes
                   <StepDefinition step={step} graph={graph} />
                   <span className="relative h-4" aria-hidden={!row}>
                     <span className="absolute inset-x-0 top-1/2 h-px bg-line" />
-                    {row ? <Bar {...row} dim={state === 'waiting'} /> : null}
+                    {row ? (
+                      <Bar {...row} start={start} width={width} dim={state === 'waiting'} />
+                    ) : null}
                     {replay.at !== undefined ? (
                       <span
                         className="absolute inset-y-[-8px] w-px bg-accent"
@@ -262,6 +278,49 @@ export function FlowsPage({ graph, manifest }: { graph: Graph; manifest: Manifes
                   </span>
                   {row?.step.error && row.step.status !== 'skipped' ? (
                     <p className="col-span-4 m-0 pl-10 text-[12px] text-err">{row.step.error}</p>
+                  ) : null}
+                  {spans.length > 0 ? (
+                    <ol
+                      aria-label={`What the services did for step ${number}`}
+                      data-testid="step-spans"
+                      className="col-span-4 m-0 list-none p-0"
+                    >
+                      {spans.map((each) => {
+                        const spanState = rowState(each.start, each.width, replay.at);
+                        const failed = each.span.status === 'error';
+                        return (
+                          <li
+                            key={each.span.spanId}
+                            className="grid grid-cols-[28px_minmax(0,1.2fr)_minmax(0,1fr)_72px] items-center gap-3 py-[3px] text-[12px]"
+                          >
+                            <span aria-hidden />
+                            <span
+                              className="min-w-0 truncate"
+                              style={{ paddingLeft: `${(each.depth - 1) * 14}px` }}
+                            >
+                              <span className="text-text-3">{each.span.service}</span>{' '}
+                              <span className={failed ? 'text-err' : 'text-text-2'}>
+                                {each.span.name}
+                              </span>
+                            </span>
+                            <span className="relative h-3" aria-hidden>
+                              <span
+                                className="absolute top-1/2 h-1.5 -translate-y-1/2 rounded-sm"
+                                style={{
+                                  left: `${each.start * 100}%`,
+                                  width: `max(2px, ${each.width * 100}%)`,
+                                  background: failed ? 'var(--err)' : 'var(--info)',
+                                  opacity: spanState === 'waiting' ? 0.3 : 0.85,
+                                }}
+                              />
+                            </span>
+                            <span className="text-right tabular-nums text-text-3">
+                              {formatMs(each.span.durationMs)}
+                            </span>
+                          </li>
+                        );
+                      })}
+                    </ol>
                   ) : null}
                 </li>
               );
