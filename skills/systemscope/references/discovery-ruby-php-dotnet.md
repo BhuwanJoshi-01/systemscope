@@ -1,6 +1,6 @@
 # Discovery: Ruby, PHP and .NET
 
-The scanner reads `Gemfile` and `Gemfile.lock`, `composer.json` and `*.csproj` files for **tech and versions**, and **Rails** routes from `config/routes.rb` and the files it draws. Laravel and ASP.NET routes are not scanned yet: read them yourself and mark them `confirmed` with their `file:line`.
+The scanner reads `Gemfile` and `Gemfile.lock`, `composer.json` and `*.csproj` files for **tech and versions**, **Rails** routes from `config/routes.rb` and the files it draws, and **Laravel** routes. ASP.NET routes are not scanned yet: read them yourself and mark them `confirmed` with their `file:line`.
 
 ## Ruby on Rails
 
@@ -12,6 +12,7 @@ The scanner reads `Gemfile` and `Gemfile.lock`, `composer.json` and `*.csproj` f
 ## PHP: Laravel
 
 - Routes are in `routes/api.php` (prefixed with `/api`) and `routes/web.php`: `Route::get('/x', ...)`, `Route::apiResource('orders', OrderController::class)` (index, store, show, update, destroy), `Route::prefix('v1')->group(...)`.
+- The scanner reads `Route::` chains (verbs, `match`, `any`, `view`, `redirect`, resources with `only` and `except`, nested `photos.comments`), groups with closures, `prefix` or `['prefix' => …]`, `require`d files, and the files `bootstrap/app.php` (`withRouting`, `apiPrefix`, `health`) or `RouteServiceProvider` load with their prefixes. Paths built in loops or from interpolated strings cannot be read: check those by hand.
 - `php artisan route:list` lists them, but it boots the app: ask first.
 - Arrows: `config/database.php` and `.env.example` names (database), `config/queue.php` (queue), `Http::get` or Guzzle (http).
 
