@@ -21,7 +21,9 @@ test('lists the tests by kind and runs one, showing every step', async ({ page }
   for (const kind of ['Health', 'Smoke', 'Contract', 'Latency', 'Flow', 'Load']) {
     await expect(page.getByRole('heading', { name: kind, level: 2 })).toBeVisible();
   }
-  await expect(page.getByText(/come in a later version/)).toHaveCount(2);
+  // Every kind can run now; a load only on its own.
+  await expect(page.getByText(/come in a later version/)).toHaveCount(0);
+  await expect(page.getByText(/never with every test/)).toHaveCount(1);
 
   const contract = row(page, 'product-contract');
   await contract.getByRole('button', { name: 'Run product-contract' }).click();
