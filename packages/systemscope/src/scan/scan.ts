@@ -12,6 +12,7 @@ import {
 } from './languages.ts';
 import { GoRoutesDetector } from './routes-go.ts';
 import { JsRoutesDetector } from './routes-js.ts';
+import { JvmRoutesDetector } from './routes-jvm.ts';
 import { NextRoutesDetector } from './routes-next.ts';
 import { NuxtRoutesDetector } from './routes-nuxt.ts';
 import { PythonRoutesDetector } from './routes-python.ts';
@@ -71,6 +72,7 @@ export async function scanProject(root: string, options: ScanOptions = {}): Prom
   const jsRoutes = new JsRoutesDetector();
   const pythonRoutes = new PythonRoutesDetector();
   const goRoutes = new GoRoutesDetector();
+  const jvmRoutes = new JvmRoutesDetector();
   const fileRouters = [
     new NextRoutesDetector(),
     new SvelteKitRoutesDetector(),
@@ -81,6 +83,7 @@ export async function scanProject(root: string, options: ScanOptions = {}): Prom
     jsRoutes,
     pythonRoutes,
     goRoutes,
+    jvmRoutes,
     ...fileRouters,
     ...(options.detectors ?? []),
   ];
@@ -164,6 +167,7 @@ export async function scanProject(root: string, options: ScanOptions = {}): Prom
       ...jsRoutes.routes(),
       ...pythonRoutes.routes(),
       ...goRoutes.routes(),
+      ...jvmRoutes.routes(),
       ...fileRouters.flatMap((detector) => detector.routes()),
     ].sort(
       (a, b) =>
