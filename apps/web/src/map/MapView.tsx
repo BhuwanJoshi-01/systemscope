@@ -175,7 +175,7 @@ function MapCanvas({
   const pinned = useMemo(() => issuesByNode(issues), [issues]);
   // Parts people placed by hand, saved next to the manifest, and the ones moving right now.
   const live = useRunner();
-  const saved = useSavedLayout(live);
+  const saved = useSavedLayout();
   const saveLayout = useSaveLayout();
   const [moving, setMoving] = useState<MapPositions>({});
   const placed = useMemo(() => ({ ...(saved.data?.nodes ?? {}), ...moving }), [saved.data, moving]);
