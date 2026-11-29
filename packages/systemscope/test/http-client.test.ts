@@ -175,10 +175,12 @@ describe('DNS guard', () => {
 
 describe('pinnedLookup', () => {
   it('answers the host it was given with the addresses found before, and no other host', async () => {
-    const lookup = pinnedLookup('api.internal', [
-      { address: '10.0.0.7', family: 4 },
-      { address: 'fd12::7', family: 6 },
-    ]);
+    const lookup = pinnedLookup({
+      'api.internal': [
+        { address: '10.0.0.7', family: 4 },
+        { address: 'fd12::7', family: 6 },
+      ],
+    });
     const all = await new Promise((resolve, reject) =>
       lookup('api.internal', { all: true }, (error, addresses) =>
         error ? reject(error) : resolve(addresses),
@@ -192,5 +194,23 @@ describe('pinnedLookup', () => {
       lookup('elsewhere.example', {}, (error) => resolve(error)),
     );
     expect(other?.code).toBe('ENOTFOUND');
+    const inherited = await new Promise<NodeJS.ErrnoException | null>((resolve) =>
+      lookup('constructor', {}, (error) => resolve(error)),
+    );
+    expect(inherited?.code).toBe('ENOTFOUND');
+  });
+
+  it('answers each of several hosts with its own addresses', async () => {
+    const lookup = pinnedLookup({
+      'api.internal': [{ address: '10.0.0.7', family: 4 }],
+      'reco.internal': [{ address: '10.0.0.9', family: 4 }],
+    });
+    const one = (host: string) =>
+      new Promise<string>((resolve, reject) =>
+        lookup(host, {}, (error, address) => (error ? reject(error) : resolve(address as string))),
+      );
+    expect(await one('api.internal')).toBe('10.0.0.7');
+    expect(await one('reco.internal')).toBe('10.0.0.9');
+    await expect(one('search.internal')).rejects.toMatchObject({ code: 'ENOTFOUND' });
   });
 });

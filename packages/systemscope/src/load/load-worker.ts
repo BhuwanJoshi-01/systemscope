@@ -23,7 +23,7 @@ try {
     options,
     (second) => post({ kind: 'second', second }),
     cancel.signal,
-    guardedLookup(request.addresses ? pinnedLookup(host, request.addresses) : undefined),
+    guardedLookup(request.addresses ? pinnedLookup({ [host]: request.addresses }) : undefined),
   );
   post({ kind: 'done', cancelled: result.cancelled, durationMs: result.durationMs });
 } catch (error) {

@@ -102,15 +102,15 @@ const agents = {
 const BLOCKED = 'EBLOCKED';
 
 /**
- * A lookup that answers one host with the addresses found before, and refuses every other: a
- * load connects only where it was checked to go, whatever DNS says while it runs.
+ * A lookup that answers each host it was given with the addresses found before, and refuses
+ * every other: a load connects only where it was checked to go, whatever DNS says while it runs.
  */
 export function pinnedLookup(
-  host: string,
-  addresses: readonly { address: string; family: number }[],
+  hosts: Readonly<Record<string, readonly { address: string; family: number }[]>>,
 ): LookupFunction {
   return (hostname, options, callback) => {
-    if (hostname !== host || addresses.length === 0) {
+    const addresses = Object.hasOwn(hosts, hostname) ? (hosts[hostname] ?? []) : [];
+    if (addresses.length === 0) {
       const refusal = Object.assign(new Error(`${hostname} was not checked for this load.`), {
         code: 'ENOTFOUND',
       });
