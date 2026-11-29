@@ -1,5 +1,7 @@
 /** Helpers for reading the trees @babel/parser makes of JavaScript and TypeScript. */
 
+import type { NormalizedRoute } from '@systemscope/spec';
+
 // The parser's tree is walked generically; every step checks `type`.
 // biome-ignore lint/suspicious/noExplicitAny: Babel's AST is checked by `type` at every step.
 export type Node = any;
@@ -68,6 +70,29 @@ export function walk(node: Node, visit: (node: Node) => void): void {
     const value = node[key];
     if (value && typeof value === 'object') walk(value, visit);
   }
+}
+
+/**
+ * True for a path written in Express 5's syntax: `*name` for the rest of the path, or `{…}` for
+ * a part that may be left out. A brace right after a parameter (`:id{[0-9]+}`) is Hono's pattern
+ * for that parameter, not a group.
+ */
+export function hasExpress5Syntax(path: string): boolean {
+  if (/\*[A-Za-z_$]/.test(path)) return true;
+  return path.replace(/:[A-Za-z_$][\w$]*\{[^{}]*\}/g, '').includes('{');
+}
+
+/**
+ * A normalised route as the manifest writes it, its parameters named: `/users/{}` with `id` is
+ * `/users/{id}`, and a catch-all is `{*name}`.
+ */
+export function namedPath(route: NormalizedRoute): string {
+  let at = 0;
+  return route.path.replace(/\{\*?\}/g, (slot) => {
+    const name = route.params[at++] ?? 'value';
+    if (slot === '{*}') return `{*${name === '*' ? 'rest' : name}}`;
+    return `{${name}}`;
+  });
 }
 
 /** Express and Koa write parameters as `:id`; the manifest writes `{id}`. */
