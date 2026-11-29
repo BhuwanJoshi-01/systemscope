@@ -1,6 +1,6 @@
 # Discovery: Ruby, PHP and .NET
 
-The scanner reads `Gemfile` and `Gemfile.lock`, `composer.json` and `*.csproj` files for **tech and versions**, **Rails** routes from `config/routes.rb` and the files it draws, and **Laravel** routes. ASP.NET routes are not scanned yet: read them yourself and mark them `confirmed` with their `file:line`.
+The scanner reads `Gemfile` and `Gemfile.lock`, `composer.json` and `*.csproj` files for **tech and versions**, **Rails** routes from `config/routes.rb` and the files it draws, **Laravel** routes, and **ASP.NET Core** routes: Minimal APIs (`MapGet`…, `MapMethods`, `MapGroup`, route-mapping extension methods, `UsePathBase`) and attribute-routed controllers (`[Route]` with `[controller]`, `[action]` and `[area]`, `[HttpGet("{id:int}")]`, `~/` absolute routes). Conventional MVC routes (`MapControllerRoute`) are not read: check those by hand.
 
 ## Ruby on Rails
 
