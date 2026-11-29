@@ -63,7 +63,9 @@ export function formatRun(run: RunRecord, out: Output, width = 0): string {
   const label = run.label !== id ? `${paint(out, 'dim', run.label)}  ` : '';
   const duration = run.durationMs !== undefined ? paint(out, 'dim', formatMs(run.durationMs)) : '';
   const bad = run.steps.filter(isBad);
-  const skipped = run.steps.filter((s) => s.status === 'skipped');
+  // A flow's hops are described, not called: they are not skipped work.
+  const hops = run.steps.filter((s) => s.hop !== undefined && s.status === 'skipped' && !s.error);
+  const skipped = run.steps.filter((s) => s.status === 'skipped' && !hops.includes(s));
   const passed = run.steps.filter((s) => s.status === 'passed');
 
   let detail: string;
@@ -78,8 +80,12 @@ export function formatRun(run: RunRecord, out: Output, width = 0): string {
     detail = `skipped: ${skipped[0]?.error ?? 'nothing to check'}`;
   } else {
     const timing = run.steps.length === 1 && passed[0] ? latencyText(passed[0]) : undefined;
-    detail =
-      timing ?? `${passed.length} passed${skipped.length > 0 ? `, ${skipped.length} skipped` : ''}`;
+    const counts = [
+      `${passed.length} passed`,
+      skipped.length > 0 ? `${skipped.length} skipped` : '',
+      hops.length > 0 ? `${hops.length} ${hops.length === 1 ? 'hop' : 'hops'} described` : '',
+    ];
+    detail = timing ?? counts.filter(Boolean).join(', ');
   }
 
   const lines = [
