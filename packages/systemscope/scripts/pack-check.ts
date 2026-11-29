@@ -34,6 +34,7 @@ const REQUIRED = [
   'dist/bin.js',
   'dist/index.js',
   'dist/load-worker.js',
+  'dist/scan-worker.js',
   'dist/web/index.html',
   'dist/web/THIRD-PARTY-LICENSES.md',
   'dist/demo/systemscope.yaml',
@@ -43,7 +44,7 @@ const REQUIRED = [
 const work = mkdtempSync(join(tmpdir(), 'systemscope-pack-'));
 // SystemScope's own settings (trust) go here, never to the user's real settings folder.
 const env = { ...process.env, SYSTEMSCOPE_CONFIG_DIR: join(work, 'config'), NO_COLOR: '1' };
-let demo: ChildProcess | undefined;
+let runner: ChildProcess | undefined;
 
 function check(what: string, ok: boolean, detail = ''): void {
   if (!ok) throw new Error(`${what}${detail ? `: ${detail}` : ''}`);
@@ -76,15 +77,22 @@ function freePort(): Promise<number> {
   });
 }
 
-/** Starts `systemscope demo` and resolves once it answers, with its port and its copy's folder. */
-async function startDemo(cwd: string): Promise<{ base: string; copy: string }> {
+/**
+ * Starts the installed CLI's `demo` or `serve` and resolves once it answers, with its address
+ * and everything it printed so far.
+ */
+async function startRunner(
+  command: 'demo' | 'serve',
+  cwd: string,
+  ready: (output: string) => boolean,
+): Promise<{ base: string; output: string }> {
   const port = await freePort();
   const child = spawn(
     join(work, 'app', 'node_modules', '.bin', 'systemscope'),
-    ['demo', '--no-open', '--port', String(port)],
+    [command, '--no-open', '--port', String(port)],
     { cwd, env: { ...env, SYSTEMSCOPE_TOKEN: 'pack-check' }, stdio: ['ignore', 'pipe', 'pipe'] },
   );
-  demo = child;
+  runner = child;
   let output = '';
   child.stdout?.on('data', (chunk) => {
     output += chunk;
@@ -94,22 +102,21 @@ async function startDemo(cwd: string): Promise<{ base: string; copy: string }> {
   });
   const base = `http://127.0.0.1:${port}`;
   for (let tries = 0; tries < 60; tries += 1) {
-    if (child.exitCode !== null) throw new Error(`systemscope demo exited early\n${output}`);
+    if (child.exitCode !== null) throw new Error(`systemscope ${command} exited early\n${output}`);
     const up = await fetch(`${base}/api/health`).then(
       (response) => response.ok,
       () => false,
     );
-    const copy = /A fresh copy of the demo is in (\S+)/.exec(output)?.[1];
-    if (up && copy) return { base, copy };
+    if (up && ready(output)) return { base, output };
     await new Promise((resolve) => setTimeout(resolve, 500));
   }
-  throw new Error(`systemscope demo did not answer in 30 seconds\n${output}`);
+  throw new Error(`systemscope ${command} did not answer in 30 seconds\n${output}`);
 }
 
-/** Stops the demo as Ctrl+C would, and resolves with its exit code. */
-function stopDemo(): Promise<number | null> {
-  const child = demo;
-  demo = undefined;
+/** Stops the runner as Ctrl+C would, and resolves with its exit code. */
+function stopRunner(): Promise<number | null> {
+  const child = runner;
+  runner = undefined;
   if (!child || child.exitCode !== null) return Promise.resolve(child?.exitCode ?? null);
   return new Promise((resolve) => {
     const timer = setTimeout(() => child.kill('SIGKILL'), 10_000);
@@ -200,7 +207,27 @@ async function main(): Promise<void> {
     existsSync(join(shop, '.claude', 'skills', 'systemscope', 'SKILL.md')),
   );
 
-  const { base, copy } = await startDemo(app);
+  // The shop's map, served from the package: its code is compared in the packaged scan worker.
+  const served = await startRunner('serve', shop, () => true);
+  const login = await fetch(`${served.base}/?token=pack-check`, { redirect: 'manual' });
+  const cookie = (login.headers.get('set-cookie') ?? '').split(';')[0] ?? '';
+  const drift = (await (
+    await fetch(`${served.base}/api/drift`, { headers: { cookie } })
+  ).json()) as {
+    compared?: { routes?: number };
+  };
+  check(
+    'serve compares the map with the code, in the packaged scan worker',
+    drift.compared?.routes === 3,
+    JSON.stringify(drift),
+  );
+  await stopRunner();
+
+  const started = await startRunner('demo', app, (output) =>
+    /A fresh copy of the demo is in \S+/.test(output),
+  );
+  const base = started.base;
+  const copy = /A fresh copy of the demo is in (\S+)/.exec(started.output)?.[1] ?? '';
   const page = await (await fetch(`${base}/`)).text();
   check(
     'demo serves the web UI from the package',
@@ -211,7 +238,7 @@ async function main(): Promise<void> {
   check('the smoke tests pass against the demo', true);
   systemscope(['test', '-m', copy, '--trust', 'catalogue-load'], app);
   check('a load test runs in the packaged worker', true);
-  check('the demo stops on Ctrl+C', (await stopDemo()) === 0);
+  check('the demo stops on Ctrl+C', (await stopRunner()) === 0);
   check('and removes its copy', !existsSync(copy), copy);
 }
 
@@ -222,7 +249,7 @@ try {
   console.error(`\n✖ ${error instanceof Error ? error.message : String(error)}`);
   process.exitCode = 1;
 } finally {
-  await stopDemo();
+  await stopRunner();
   if (process.env.KEEP) console.log(`Kept ${work}`);
   else rmSync(work, { recursive: true, force: true });
 }
