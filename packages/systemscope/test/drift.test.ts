@@ -72,6 +72,57 @@ describe('drift between the map and the code', () => {
     expect(await drift(IN_SYNC)).toEqual([]);
   });
 
+  it('reports a service Compose runs that the map has no node for, with the node to add', async () => {
+    const compose = [
+      'services:',
+      '  api: { build: ./api, ports: ["3000:3000"] }',
+      '  db: { image: "postgres:16" }',
+      '  cache: { image: "redis:7" }',
+      '  adminer: { image: adminer }',
+      '',
+    ].join('\n');
+    const withDb = IN_SYNC.replace(
+      'nodes:\n',
+      'nodes:\n  store: { kind: database, tech: [postgresql] }\n',
+    );
+    const items = await drift(withDb, { 'docker-compose.yml': compose });
+    // api is on the map by its folder, and db by its tech; cache and adminer are not.
+    expect(items).toEqual([
+      {
+        kind: 'node-missing-in-map',
+        severity: 'warning',
+        fingerprint: expect.any(String),
+        message: 'docker-compose.yml runs cache (redis:7), but the map has no node for it.',
+        at: { file: 'docker-compose.yml', line: 4 },
+        suggestion: {
+          file: 'systemscope.yaml',
+          under: 'nodes',
+          yaml: 'cache: { kind: cache, tech: [redis], evidence: "docker-compose.yml:4", confidence: inferred }',
+          add: {
+            path: ['nodes', 'cache'],
+            value: {
+              kind: 'cache',
+              tech: ['redis'],
+              evidence: 'docker-compose.yml:4',
+              confidence: 'inferred',
+            },
+          },
+        },
+      },
+      expect.objectContaining({
+        kind: 'node-missing-in-map',
+        severity: 'info',
+        message: 'docker-compose.yml runs adminer (adminer), but the map has no node for it.',
+      }),
+    ]);
+    // A node of the same name counts, whatever its tech.
+    const named = withDb.replace(
+      'nodes:\n',
+      'nodes:\n  cache: { kind: cache }\n  adminer: { kind: service }\n',
+    );
+    expect(await drift(named, { 'docker-compose.yml': compose })).toEqual([]);
+  });
+
   it('reports a route missing from the map at its line, with YAML to add', async () => {
     const items = await drift(
       IN_SYNC.replace('      users.get: { method: GET, path: "/users/{id}" }\n', ''),

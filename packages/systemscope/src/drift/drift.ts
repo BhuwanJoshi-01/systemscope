@@ -15,6 +15,7 @@ import {
 } from '@systemscope/spec';
 import type { LoadedManifest } from '../manifest/load.ts';
 import { crossLinks, linkCalls } from '../scan/links.ts';
+import { idFrom, nodeKindFor } from '../scan/starter.ts';
 
 /** A map endpoint, as drift compares it. */
 export interface MappedEndpoint {
@@ -439,6 +440,46 @@ export async function computeDrift(input: DriftInput): Promise<DriftReport> {
       severity: 'info',
       fingerprint: fingerprint('unverifiable', 'unclaimed-routes'),
       message: `${unclaimed} route${unclaimed === 1 ? ' is' : 's are'} in folders no node's code: points at, so ${unclaimed === 1 ? 'it was' : 'they were'} not compared.`,
+    });
+  }
+
+  // Each service Docker Compose runs needs a node: one with its name or label, the folder it is
+  // built from, or the tech its image is. A datastore or a service built here that has none is a
+  // warning; any other image, often a tool such as an admin page, only a note.
+  const nodes = [...graph.nodes.values()];
+  for (const service of scan.services ?? []) {
+    const name = service.name.toLowerCase();
+    const onMap = nodes.some(
+      (node) =>
+        node.id.toLowerCase() === name ||
+        node.label.toLowerCase() === name ||
+        (service.build !== undefined && node.node.code === service.build) ||
+        (service.tech !== undefined && (node.node.tech ?? []).includes(service.tech)),
+    );
+    if (onMap) continue;
+    const kind = service.build ? 'service' : (nodeKindFor(service.tech) ?? 'service');
+    const known = service.build !== undefined || nodeKindFor(service.tech) !== undefined;
+    const [file, line] = service.evidence.split(/:(?=\d+$)/);
+    const id = idFrom(service.name);
+    const value = {
+      kind,
+      ...(service.tech ? { tech: [service.tech] } : {}),
+      ...(service.build ? { code: service.build } : {}),
+      evidence: service.evidence,
+      confidence: 'inferred',
+    };
+    items.push({
+      kind: 'node-missing-in-map',
+      severity: known ? 'warning' : 'info',
+      fingerprint: fingerprint('node-missing-in-map', file ?? service.evidence, service.name),
+      message: `${file} runs ${service.name}${service.image ? ` (${service.image})` : ''}, but the map has no node for it.`,
+      at: { file: file ?? service.evidence, ...(line ? { line: Number(line) } : {}) },
+      suggestion: {
+        file: relative(root, loaded.path) || loaded.path,
+        under: 'nodes',
+        yaml: `${id}: { kind: ${kind}, ${service.tech ? `tech: [${service.tech}], ` : ''}${service.build ? `code: ${service.build}, ` : ''}evidence: "${service.evidence}", confidence: inferred }`,
+        add: { path: ['nodes', id], value },
+      },
     });
   }
 

@@ -15,6 +15,8 @@ export type DriftKind =
   | 'endpoint-missing-in-code'
   /** A part calls another, or an outside service, but the map has no arrow between them. */
   | 'edge-missing-in-map'
+  /** A Docker Compose file runs a service the map has no node for. */
+  | 'node-missing-in-map'
   /** A node's `code` folder does not exist. */
   | 'code-folder-missing'
   /** Evidence points at a file that is gone. */
