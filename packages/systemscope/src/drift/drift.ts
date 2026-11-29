@@ -15,7 +15,7 @@ import {
 } from '@systemscope/spec';
 import type { LoadedManifest } from '../manifest/load.ts';
 import { crossLinks, linkCalls } from '../scan/links.ts';
-import { idFrom, nodeKindFor } from '../scan/starter.ts';
+import { idFrom, nodeKindFor, workloadsAsServices } from '../scan/starter.ts';
 
 /** A map endpoint, as drift compares it. */
 export interface MappedEndpoint {
@@ -447,7 +447,12 @@ export async function computeDrift(input: DriftInput): Promise<DriftReport> {
   // built from, or the tech its image is. A datastore or a service built here that has none is a
   // warning; any other image, often a tool such as an admin page, only a note.
   const nodes = [...graph.nodes.values()];
-  for (const service of scan.services ?? []) {
+  const composed = new Set((scan.services ?? []).map((service) => service.name));
+  const running = [
+    ...(scan.services ?? []),
+    ...workloadsAsServices(scan.workloads ?? []).filter((service) => !composed.has(service.name)),
+  ];
+  for (const service of running) {
     const name = service.name.toLowerCase();
     const onMap = nodes.some(
       (node) =>
