@@ -19,6 +19,7 @@ import {
   type RunRecord,
   type RunStatus,
   resolveEndpointRef,
+  runBudget,
   type StepRecord,
   type StoredLatency,
   type StoredLoad,
@@ -767,18 +768,8 @@ export class TestRunner {
       .map(([reason, count]) => ({ reason, count }));
     const summary = summarize(runTimes, totals.errors);
     const strict = test.thresholds !== undefined;
-    const declared = test.thresholds ?? flow.budget;
     // A flow's budget gives its whole time as `total`: that is what each run is held to.
-    const budget: Budget | undefined = declared
-      ? {
-          ...(declared.p50 !== undefined ? { p50: declared.p50 } : {}),
-          ...((declared.p95 ?? declared.total) !== undefined
-            ? { p95: declared.p95 ?? declared.total }
-            : {}),
-          ...(declared.p99 !== undefined ? { p99: declared.p99 } : {}),
-          ...(declared.errorRate !== undefined ? { errorRate: declared.errorRate } : {}),
-        }
-      : undefined;
+    const budget = runBudget(test.thresholds ?? flow.budget);
     const judged = judge(
       summary,
       totals.errors,
