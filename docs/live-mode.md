@@ -55,7 +55,9 @@ unzipped a second on average. It answers as OTLP clients expect: a partial succe
 it left out, and a `429` comes with `Retry-After`.
 
 **From a browser:** a web frontend can send its own spans, but only from one of the map's
-frontends, at the URL an environment gives it.
+frontends, at the http or https URL an environment gives it. A page whose origin is `null`, such
+as a sandboxed frame, never can; an app in a webview (`capacitor://`) sends through a native
+exporter instead.
 
 ## Matching spans to the map
 
