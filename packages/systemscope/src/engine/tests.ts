@@ -29,6 +29,8 @@ export interface TestRunOptions {
   env: string;
   /** The person agreed to calls that change data for this whole run. */
   confirmed?: boolean;
+  /** A flow run started by itself rather than as a test. */
+  kind?: 'test' | 'flow';
 }
 
 export interface TestFilter {
@@ -160,11 +162,12 @@ export class TestRunner {
     const started = Date.now();
     const run: RunRecord = {
       id: ulid(),
-      kind: 'test',
+      kind: options.kind ?? 'test',
       status: 'running',
       env: options.env,
       label: test?.label ?? id,
-      test: id,
+      // A flow run by itself is not one of the manifest's tests.
+      ...(options.kind === 'flow' ? {} : { test: id }),
       startedAt: new Date(started).toISOString(),
       steps: [],
     };
@@ -178,6 +181,7 @@ export class TestRunner {
     };
 
     if (!test) return finish('error', `There is no test ${id}.`);
+    if (test.type === 'flow') run.flow = test.flow;
     if (test.skip)
       return finish('skipped', typeof test.skip === 'string' ? test.skip : 'Marked skip.');
     if (test.env && !test.env.includes(options.env)) {
@@ -406,19 +410,26 @@ export class TestRunner {
     }
     const saved: Record<string, Record<string, unknown>> = {};
     let stopped: string | undefined;
+    const started = Date.now();
+    const timed = (step: StepRecord, from: number): StepRecord => ({
+      ...step,
+      offsetMs: from - started,
+      durationMs: Date.now() - from,
+    });
     for (const [index, step] of flow.steps.entries()) {
+      const from = Date.now();
       const id = ('id' in step && step.id) || `step-${index + 1}`;
       const label = 'call' in step ? step.call : 'hop' in step ? step.hop : `wait ${step.wait}`;
       const hop = 'hop' in step ? { hop: step.hop } : {};
       if (stopped) {
-        record({ id, label, status: 'skipped', error: stopped, ...hop });
+        record(timed({ id, label, status: 'skipped', error: stopped, ...hop }, from));
       } else if ('hop' in step) {
-        record({ id, label, status: 'skipped', ...hop });
+        record(timed({ id, label, status: 'skipped', ...hop }, from));
       } else if ('wait' in step) {
         await new Promise((resolve) => setTimeout(resolve, toMs(step.wait)));
-        record({ id, label, status: 'passed' });
+        record(timed({ id, label, status: 'passed' }, from));
       } else {
-        const done = await this.#flowCall(step, id, options, saved, extra);
+        const done = timed(await this.#flowCall(step, id, options, saved, extra), from);
         record(done);
         if (step.id && done.extracted) saved[step.id] = done.extracted;
         if (done.status !== 'passed') {
