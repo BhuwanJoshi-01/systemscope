@@ -4,5 +4,10 @@ Copyright 2026 Bhuwan Joshi
 This product is licensed under the Apache License, Version 2.0.
 See the LICENSE file for the full license text.
 
-Third-party components bundled with SystemScope are listed below,
-each with its own license and copyright notice.
+The web UI bundles third-party components, each under its own license.
+Building it writes the list, with every license and copyright notice, to
+apps/web/dist/THIRD-PARTY-LICENSES.md. The published package carries it as
+dist/web/THIRD-PARTY-LICENSES.md.
+
+elkjs is used under the Eclipse Public License 2.0. Its source code is
+available at https://github.com/kieler/elkjs.
