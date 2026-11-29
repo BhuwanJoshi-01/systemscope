@@ -1,3 +1,4 @@
+import { dirname, relative, sep } from 'node:path';
 import type { DriftPayload } from '@systemscope/spec';
 import type { Hono } from 'hono';
 import { openDrift } from '../drift/open.ts';
@@ -26,6 +27,7 @@ export function registerDriftRoutes(app: Hono, workspace: Workspace): void {
     return {
       version: loaded.version,
       items: drift.open,
+      manifestDir: relative(loaded.projectRoot, dirname(loaded.path)).split(sep).join('/'),
       baselined: drift.baselined,
       ignored: drift.ignored,
       compared: { nodes: drift.report.nodes, routes: drift.report.routes },
