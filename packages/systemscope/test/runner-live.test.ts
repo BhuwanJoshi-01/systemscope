@@ -232,6 +232,48 @@ describe('spans from OpenTelemetry exporters', () => {
     live.close();
   });
 
+  it('takes only so many bytes a second, so big exports cannot keep the runner busy', async () => {
+    const clock = { now: 1_000_000 };
+    const { send, live } = await runner(clock);
+    // One span whose name unzips to 13 MB: small as sent, large to read.
+    const name = 'n'.repeat(13 * 1024 * 1024);
+    const big = gzipSync(
+      JSON.stringify({
+        resourceSpans: [
+          {
+            resource: { attributes: [{ key: 'service.name', value: { stringValue: 'shop-api' } }] },
+            scopeSpans: [
+              {
+                spans: [
+                  {
+                    traceId: '5b8efff798038103d269b633813fc60c',
+                    spanId: '051581bf3cb55c13',
+                    name,
+                    kind: 2,
+                    startTimeUnixNano: '1',
+                    endTimeUnixNano: '2',
+                  },
+                ],
+              },
+            ],
+          },
+        ],
+      }),
+    );
+    const headers = { 'content-type': 'application/json', 'content-encoding': 'gzip' };
+    const statuses: number[] = [];
+    for (let i = 0; i < 5; i++) statuses.push((await send(big, headers)).status);
+    // Four fit in the 64 MB that may come at once; the fifth waits.
+    expect(statuses).toEqual([200, 200, 200, 200, 429]);
+    clock.now += 1000;
+    expect((await send(big, headers)).status).toBe(200);
+    // What it keeps of each is small.
+    expect(
+      live.store.trace('5b8efff798038103d269b633813fc60c')?.[0]?.name.length,
+    ).toBeLessThanOrEqual(257);
+    live.close();
+  }, 30_000);
+
   it('clears what it keeps when the page asks', async () => {
     const { app, send, cookie, live } = await runner();
     await send(fixture('go.pb'), PROTOBUF);

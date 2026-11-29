@@ -40,11 +40,14 @@ export function registerOtlpRoutes(app: Hono, live: LiveService): void {
     async (c) => {
       const origin = c.req.header('origin');
       if (origin && !live.allowsOrigin(origin)) return c.json({ error: BROWSER_REFUSED }, 403);
-      const answer = live.receive(
-        new Uint8Array(await c.req.arrayBuffer()),
-        c.req.header('content-type'),
-        c.req.header('content-encoding'),
-      );
+      // Refused before the body is read: an export over the rate costs nothing to turn away.
+      const answer =
+        live.admit(c.req.header('content-type')) ??
+        (await live.receive(
+          new Uint8Array(await c.req.arrayBuffer()),
+          c.req.header('content-type'),
+          c.req.header('content-encoding'),
+        ));
       const headers = { 'Content-Type': answer.type, ...answer.headers, ...cors(origin) };
       const status = answer.status as 200;
       return typeof answer.body === 'string'
