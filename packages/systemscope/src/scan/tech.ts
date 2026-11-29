@@ -1,5 +1,6 @@
 import { posix } from 'node:path';
 import type { ScanModule, ScanRuntime, ScanTech } from '@systemscope/spec';
+import { isTestPath } from './files.ts';
 import type { Detector, ScannedFile } from './scan.ts';
 import {
   CARGO,
@@ -132,6 +133,8 @@ export class TechDetector implements Detector {
   readonly #modules = new Map<string, { files: Set<string>; name?: string }>();
 
   wants(path: string): boolean {
+    // Dependency files of tests and their fixtures name test tooling, not the system.
+    if (isTestPath(path)) return false;
     const name = posix.basename(path);
     return (
       DEPENDENCY_FILES.has(name) ||
