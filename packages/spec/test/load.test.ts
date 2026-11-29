@@ -1,0 +1,88 @@
+import { describe, expect, it } from 'vitest';
+import {
+  checkLoadProfile,
+  LOCAL_LOAD_CAPS,
+  limitWarning,
+  loadPermission,
+  SHARED_LOAD_CAPS,
+} from '../src/load.ts';
+import type { Environment } from '../src/schema/environment.ts';
+
+const env = (fields: Partial<Environment>) => fields as Environment;
+
+describe('where load tests may run', () => {
+  it('never in production', () => {
+    expect(loadPermission(env({ kind: 'production', allowLoad: true }), 'prod', true)).toEqual({
+      allowed: false,
+      reason:
+        'prod is production: load tests never run there. Export the test to k6 and run it with care.',
+    });
+  });
+
+  it('on this machine within the generator caps, without asking, lowered by the limits set', () => {
+    expect(loadPermission(env({ kind: 'local' }), 'local', true)).toEqual({
+      allowed: true,
+      caps: LOCAL_LOAD_CAPS,
+      confirm: false,
+    });
+    expect(
+      loadPermission(env({ kind: 'local', limits: { rps: 100, duration: '30s' } }), 'local', true),
+    ).toEqual({
+      allowed: true,
+      caps: { rps: 100, concurrency: 500, durationMs: 30_000 },
+      confirm: false,
+    });
+    expect(loadPermission(env({ kind: 'local', allowLoad: false }), 'local', true)).toEqual({
+      allowed: false,
+      reason: 'local does not allow load tests (allowLoad: false).',
+    });
+  });
+
+  it('elsewhere gently and after asking, and only on private hosts unless allowed', () => {
+    expect(loadPermission(env({ kind: 'staging' }), 'test', true)).toEqual({
+      allowed: true,
+      caps: SHARED_LOAD_CAPS,
+      confirm: true,
+    });
+    const shared = loadPermission(env({ kind: 'staging' }), 'test', false);
+    expect(shared.allowed).toBe(false);
+    expect(shared.allowed === false && shared.reason).toContain('set allowLoad: true');
+    expect(loadPermission(env({ kind: 'staging', allowLoad: true }), 'test', false)).toMatchObject({
+      allowed: true,
+    });
+    // Limits only ever lower the caps.
+    expect(
+      loadPermission(env({ kind: 'staging', limits: { rps: 500, concurrency: 5 } }), 'test', true),
+    ).toMatchObject({ caps: { rps: 50, concurrency: 5 } });
+  });
+});
+
+describe('a load profile against the caps', () => {
+  const caps = { rps: 100, concurrency: 20, durationMs: 60_000 };
+  it('fits, or says what does not', () => {
+    expect(checkLoadProfile({ rps: 50, duration: '30s', maxVus: 10 }, caps)).toEqual([]);
+    expect(checkLoadProfile({ rps: 200, duration: '2m', rampUp: '3m', maxVus: 50 }, caps)).toEqual([
+      '200 requests per second is over the cap of 100 here.',
+      '50 calls at once is over the cap of 20 here.',
+      '2m is longer than the 60s a load test may run here.',
+      'The ramp-up (3m) is longer than the test (2m).',
+    ]);
+    expect(checkLoadProfile({ vus: 30, duration: '10s' }, caps)).toEqual([
+      '30 calls at once is over the cap of 20 here.',
+    ]);
+  });
+});
+
+describe("a service's own rate limit", () => {
+  const limits = { requests: 20, window: '60s' };
+  it('warns when a load would go over it', () => {
+    expect(limitWarning({ rps: 5, duration: '10s' }, undefined, 'POST /login')).toBeUndefined();
+    expect(limitWarning({ rps: 0.2, duration: '10s' }, limits, 'POST /login')).toBeUndefined();
+    expect(limitWarning({ rps: 5, duration: '10s' }, limits, 'POST /login')).toBe(
+      'POST /login allows 20 requests per 60s: 5 per second is over it, so most calls will be refused.',
+    );
+    expect(limitWarning({ vus: 2, duration: '10s' }, limits, 'POST /login')).toBe(
+      'POST /login allows 20 requests per 60s; virtual users call as fast as it answers, so they will likely go over it.',
+    );
+  });
+});
