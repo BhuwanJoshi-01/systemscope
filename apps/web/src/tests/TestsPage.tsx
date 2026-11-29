@@ -49,6 +49,8 @@ export function TestsPage({ manifest }: { manifest: Manifest }) {
   const tests = Object.entries(manifest.tests ?? {});
   const tags = [...new Set(tests.flatMap(([, t]) => t.tags ?? []))].sort();
   const shown = tag ? tests.filter(([, t]) => t.tags?.includes(tag)) : tests;
+  // A load runs only on its own: running every test never puts anything under load.
+  const quick = shown.filter(([, t]) => t.type !== 'load');
   const fromStore = useMemo(() => latestByTest(stored.data ?? [], env), [stored.data, env]);
   const latestOf = (id: string): Latest | undefined => newer(live?.[id], fromStore[id]);
   const isRunning = (id: string) =>
@@ -92,8 +94,13 @@ export function TestsPage({ manifest }: { manifest: Manifest }) {
           ) : null}
           <button
             type="button"
-            disabled={env === null || starting}
-            onClick={() => run(shown.map(([id]) => id))}
+            disabled={env === null || starting || quick.length === 0}
+            title={
+              quick.length === 0
+                ? 'Load tests run one at a time, from their own Run button.'
+                : undefined
+            }
+            onClick={() => run(quick.map(([id]) => id))}
             className="ml-auto flex h-8 items-center gap-1.5 rounded-md border border-line px-3 text-text hover:border-line-strong disabled:cursor-not-allowed disabled:opacity-40"
           >
             <Play size={13} aria-hidden />
@@ -101,7 +108,7 @@ export function TestsPage({ manifest }: { manifest: Manifest }) {
           </button>
         </div>
         <div className="min-h-0 flex-1 overflow-auto pb-4">
-          {TEST_TYPES.map(({ type, title, question, ready }) => {
+          {TEST_TYPES.map(({ type, title, question, note: about }) => {
             const group = shown.filter(([, t]) => t.type === type);
             if (group.length === 0) return null;
             return (
@@ -111,9 +118,7 @@ export function TestsPage({ manifest }: { manifest: Manifest }) {
                 </h2>
                 <p className="m-0 text-[12.5px] text-text-3">
                   {question}
-                  {ready
-                    ? ''
-                    : ' These tests come in a later version; until then they are skipped.'}
+                  {about ? ` ${about}` : ''}
                 </p>
                 <ul className="m-0 mt-1 list-none p-0">
                   {group.map(([id, test]) => {

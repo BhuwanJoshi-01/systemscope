@@ -7,24 +7,23 @@ export const TEST_TYPES: readonly {
   type: TestType;
   title: string;
   question: string;
-  /** False for kinds that cannot run yet. */
-  ready: boolean;
+  /** What to know about running this kind, if anything. */
+  note?: string;
 }[] = [
-  { type: 'health', title: 'Health', question: 'Is each part up?', ready: true },
-  { type: 'smoke', title: 'Smoke', question: 'Do the endpoints answer?', ready: true },
+  { type: 'health', title: 'Health', question: 'Is each part up?' },
+  { type: 'smoke', title: 'Smoke', question: 'Do the endpoints answer?' },
   {
     type: 'contract',
     title: 'Contract',
     question: 'Do answers match what each endpoint declares?',
-    ready: true,
   },
-  { type: 'latency', title: 'Latency', question: 'Are endpoints fast enough?', ready: true },
-  { type: 'flow', title: 'Flow', question: 'Do journeys work from start to end?', ready: false },
+  { type: 'latency', title: 'Latency', question: 'Are endpoints fast enough?' },
+  { type: 'flow', title: 'Flow', question: 'Do journeys work from start to end?' },
   {
     type: 'load',
     title: 'Load',
     question: 'How does the system hold up under load?',
-    ready: false,
+    note: 'Each runs on its own, from its Run button, never with every test.',
   },
 ];
 
