@@ -2,15 +2,13 @@
 
 ## Routes
 
-The scanner reads **Express, Fastify, Hono, Koa and NestJS** routes, following routers across files and mounts with middleware, and routers handed to functions (`registerRoutes(app)`). For Fastify it follows plugins and `register(plugin, { prefix })`, `route({ method, url })`, fastify-plugin (which ignores the prefix), `@fastify/autoload` folders, and the file `fastify start` runs. For NestJS it reads `@Controller` paths (strings, arrays, `{ path, version }`), the route decorators, `setGlobalPrefix` with its `exclude`, and URI versioning; RouterModule prefixes are not read yet, so with RouterModule every route is inferred. Check its `inferred` routes by hand: their `note` says what it could not follow.
+The scanner reads **Express, Fastify, Hono, Koa and NestJS** routes, following routers across files and mounts with middleware, and routers handed to functions (`registerRoutes(app)`). For Fastify it follows plugins and `register(plugin, { prefix })`, `route({ method, url })`, fastify-plugin (which ignores the prefix), `@fastify/autoload` folders, and the file `fastify start` runs. For NestJS it reads `@Controller` paths (strings, arrays, `{ path, version }`), the route decorators, `setGlobalPrefix` with its `exclude`, and URI versioning; RouterModule prefixes are not read yet, so with RouterModule every route is inferred. For Next.js it reads App Router handlers (`app/**/route.ts`, by the methods they export) and Pages Router API routes (`pages/api/**`, every method), with route groups, private folders, catch-alls and `basePath`. Check its `inferred` routes by hand: their `note` says what it could not follow.
 
 For other frameworks, read the routes yourself and mark them `confirmed` with their `file:line`:
 
 | framework | where routes are | full path |
 |---|---|---|
 | NestJS with RouterModule | `RouterModule.register([{ path: 'admin', module: AdminModule }])`: the module's controllers sit under `admin` | global prefix + version + RouterModule path + controller path + method path |
-| Next.js (app router) | `app/**/route.ts` exporting `GET`, `POST`…; folder names are the path, `[id]` a parameter, `(group)` folders do not count | from the `app` folder |
-| Next.js (pages) | `pages/api/**/*.ts`, one file per path, any method unless the handler checks `req.method` | `/api/…` |
 | SvelteKit | `src/routes/**/+server.ts` exporting `GET`, `POST`… | from `src/routes` |
 | Nuxt | `server/api/**/*.ts`; a `.get.ts` or `.post.ts` suffix names the method | `/api/…` |
 | Remix | `app/routes/*.tsx` with `loader` (GET) and `action` (POST) | from the file name: dots are slashes, `$id` a parameter |
