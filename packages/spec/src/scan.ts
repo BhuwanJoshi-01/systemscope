@@ -1,5 +1,5 @@
 /** Bumped whenever the shape or meaning of a scan changes, so old results are not misread. */
-export const SCAN_VERSION = 1;
+export const SCAN_VERSION = 2;
 
 /** One language of the project, by non-blank lines. */
 export interface ScanLanguage {
@@ -120,6 +120,37 @@ export interface ScanCall {
  * What `systemscope scan` found in a project. Deterministic: the same files give the same
  * bytes, with no timestamps or absolute paths, so scans can be compared and committed.
  */
+/** A port a service publishes on this machine: `host` here, `container` inside it. */
+export interface ScanPort {
+  host: number;
+  container: number;
+}
+
+/**
+ * A service a Docker Compose file runs. Its environment's values are never kept, only the names
+ * of its variables and the other services they name as a host.
+ */
+export interface ScanService {
+  /** Its name in the Compose file: `db`, `api`. */
+  name: string;
+  /** The Compose file and the line the service starts on: `docker-compose.yml:12`. */
+  evidence: string;
+  /** The image it runs, as written: `postgres:16-alpine`. */
+  image?: string;
+  /** The catalog tech the image is, when it is known: `postgresql`. */
+  tech?: string;
+  /** The folder it is built from, relative to the project: `api`. */
+  build?: string;
+  /** Ports it publishes on this machine, sorted. */
+  ports: ScanPort[];
+  /** Services it starts after (`depends_on`), sorted. */
+  dependsOn: string[];
+  /** Other services its environment names as a host, as in `postgres://db:5432`, sorted. */
+  talksTo: string[];
+  /** The names of its environment variables, sorted. Their values are never kept. */
+  env: string[];
+}
+
 export interface ScanResult {
   scanVersion: number;
   /** How the files were listed: from git, which honours .gitignore, or by walking the folder. */
@@ -137,4 +168,6 @@ export interface ScanResult {
   routes: ScanRoute[];
   /** Calls the code makes to APIs, sorted by canonical path, then method. */
   calls: ScanCall[];
+  /** Services that Docker Compose files run, sorted by name, then file. */
+  services: ScanService[];
 }

@@ -1,0 +1,50 @@
+x-env: &common-env
+  NODE_ENV: development
+
+services:
+  api:
+    build: ./api
+    ports:
+      - "4001:3000"
+      - "127.0.0.1:9229:9229/tcp"
+      - "${METRICS_PORT:-9100}:9100"
+      - "3001"
+    environment:
+      <<: *common-env
+      DATABASE_URL: postgres://shop:${DB_PASSWORD}@db:5432/shop
+      REDIS_HOST: cache
+      SEARCH_URL: http://search:7700
+      SECRET_KEY: do-not-keep-me
+    depends_on:
+      db:
+        condition: service_healthy
+      cache:
+        condition: service_started
+
+  worker:
+    build:
+      context: ./worker
+      dockerfile: Dockerfile.dev
+    environment:
+      - QUEUE_URL=redis://cache:6379/0
+      - LOG_LEVEL
+    depends_on: [cache]
+
+  db:
+    image: postgres:16-alpine
+    ports: ["5432:5432"]
+    environment:
+      POSTGRES_PASSWORD: also-secret
+
+  cache:
+    image: docker.io/library/redis:7
+    ports:
+      - target: 6379
+        published: "6380"
+
+  search:
+    image: getmeili/meilisearch:v1.8
+
+  web:
+    build: https://github.com/example/web.git#main
+    ports: ["8080:80"]
