@@ -37,6 +37,8 @@ export default defineConfig({
       { from: WEB, to: 'dist', rename: 'web' },
       { from: '../../examples/demo-shop/systemscope.yaml', to: 'dist/demo' },
       { from: '../../skills/systemscope', to: 'dist', rename: 'skill' },
+      // npm takes these from beside package.json. Copies, so they are never out of date.
+      { from: ['../../LICENSE', '../../NOTICE'], to: '.' },
     ];
   },
 });
