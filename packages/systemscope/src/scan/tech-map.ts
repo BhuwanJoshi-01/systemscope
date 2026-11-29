@@ -153,6 +153,8 @@ export const IMAGES: Record<string, string> = {
   'mcr.microsoft.com/dotnet/sdk': 'dotnet',
   rust: 'rust',
   'oven/bun': 'bun',
+  elixir: 'elixir',
+  'hexpm/elixir': 'elixir',
   'denoland/deno': 'deno',
   dart: 'dart',
 };
@@ -219,6 +221,7 @@ export const TOOLS: Record<string, string> = {
   dotnet: 'dotnet',
   bun: 'bun',
   deno: 'deno',
+  elixir: 'elixir',
 };
 
 /** Maven coordinates, as `group:artifact`, or `group:` for every artifact of a group. */
@@ -258,6 +261,24 @@ export const MAVEN: Record<string, string> = {
 };
 
 /** Ruby gems. */
+/** Hex packages in mix.exs and mix.lock. */
+export const MIX: Record<string, string> = {
+  phoenix: 'phoenix',
+  postgrex: 'postgresql',
+  myxql: 'mysql',
+  ecto_sqlite3: 'sqlite',
+  mongodb_driver: 'mongodb',
+  redix: 'redis',
+  amqp: 'rabbitmq',
+  broadway_rabbitmq: 'rabbitmq',
+  broadway_kafka: 'kafka',
+  brod: 'kafka',
+  kaffe: 'kafka',
+  gnat: 'nats',
+  ex_aws_s3: 's3',
+  ex_aws_sqs: 'sqs',
+};
+
 export const GEMS: Record<string, string> = {
   rails: 'rails',
   sidekiq: 'sidekiq',
