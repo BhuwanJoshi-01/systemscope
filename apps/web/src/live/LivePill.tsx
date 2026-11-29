@@ -2,7 +2,7 @@ import type { LivePayload } from '@systemscope/spec';
 import { useQueryClient } from '@tanstack/react-query';
 import { useEffect, useRef, useState } from 'react';
 import { clearLive, LIVE_KEY, useLive } from '../api/live.ts';
-import { useDemo } from '../demo/demo.ts';
+import { useRunner } from '../state/source.ts';
 
 /** The environment variable that points an OpenTelemetry exporter at the runner. */
 export function exporterSetting(payload: Pick<LivePayload, 'endpoint'>): string {
@@ -20,8 +20,8 @@ export function liveLabel(payload: LivePayload | undefined): string {
  * them, how many are kept, and lets them go.
  */
 export function LivePill() {
-  const demo = useDemo((s) => s.reason !== null);
-  const live = useLive(!demo);
+  const runner = useRunner();
+  const live = useLive(runner);
   const queryClient = useQueryClient();
   const [open, setOpen] = useState(false);
   const panel = useRef<HTMLDivElement>(null);
@@ -43,7 +43,7 @@ export function LivePill() {
       document.removeEventListener('keydown', close);
     };
   }, [open]);
-  if (demo || !live.data) return null;
+  if (!runner || !live.data) return null;
   const payload = live.data;
   return (
     <div ref={panel} className="relative">

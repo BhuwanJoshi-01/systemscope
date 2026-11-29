@@ -1,5 +1,5 @@
 import { type ConnectionState, useConnection } from '../api/events.ts';
-import { useDemo } from '../demo/demo.ts';
+import { useRunner } from '../state/source.ts';
 
 const LABELS: Record<ConnectionState, string> = {
   connecting: 'Connecting',
@@ -10,8 +10,8 @@ const LABELS: Record<ConnectionState, string> = {
 /** Whether live updates from the runner are flowing. */
 export function StatusPill() {
   const state = useConnection((s) => s.state);
-  const demo = useDemo((s) => s.reason !== null);
-  if (demo) {
+  const runner = useRunner();
+  if (!runner) {
     return (
       <span
         role="status"

@@ -1,7 +1,8 @@
 import { buildGraph, type Graph, type WorkspacePayload } from '@systemscope/spec';
 import { useQuery } from '@tanstack/react-query';
 import { useMemo } from 'react';
-import { loadDemoWorkspace, useDemo } from '../demo/demo.ts';
+import { loadDemoWorkspace } from '../demo/demo.ts';
+import { useRunner } from '../state/source.ts';
 import { getJson, OfflineError, SessionError } from './client.ts';
 
 export const WORKSPACE_KEY = ['workspace'] as const;
@@ -12,7 +13,7 @@ const DEMO_KEY = ['workspace', 'demo'] as const;
  * the bundled demo instead.
  */
 export function useWorkspace() {
-  const demo = useDemo((s) => s.reason !== null);
+  const demo = !useRunner();
   return useQuery({
     queryKey: demo ? DEMO_KEY : WORKSPACE_KEY,
     queryFn: demo ? loadDemoWorkspace : () => getJson<WorkspacePayload>('/api/workspace'),

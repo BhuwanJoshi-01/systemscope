@@ -20,13 +20,13 @@ import {
 import { LayoutGrid, Plus } from 'lucide-react';
 import { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useSavedLayout, useSaveLayout } from '../api/layout.ts';
-import { useDemo } from '../demo/demo.ts';
 import { addPart, connect, deleteArrow, deletePart } from '../edit/map-edits.ts';
 import { useEdit } from '../edit/store.ts';
 import { onHops } from '../live/hops.ts';
 import { PacketEngine } from '../live/packets.ts';
 import { useRoute } from '../router.ts';
 import { type Selection, useSelection } from '../state/selection.ts';
+import { useRunner } from '../state/source.ts';
 import { useTheme } from '../state/theme.ts';
 import { DriftTray } from './DriftTray.tsx';
 import { flowView } from './flow-view.ts';
@@ -174,7 +174,7 @@ function MapCanvas({
   const clickedOnMap = useRef(false);
   const pinned = useMemo(() => issuesByNode(issues), [issues]);
   // Parts people placed by hand, saved next to the manifest, and the ones moving right now.
-  const live = useDemo((s) => s.reason) === null;
+  const live = useRunner();
   const saved = useSavedLayout(live);
   const saveLayout = useSaveLayout();
   const [moving, setMoving] = useState<MapPositions>({});
