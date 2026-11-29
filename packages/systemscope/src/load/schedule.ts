@@ -14,23 +14,40 @@ export interface LoadOptions {
   drainMs?: number;
 }
 
-/** What happened in one second of a load test. */
+/** What happened in one second of a load test. For a flow, its counts are of whole runs. */
 export interface LoadSecond {
   /** Seconds since the start: 0 for the first. */
   second: number;
   sent: number;
-  /** Calls answered in this second, whatever the status. */
+  /** Calls answered in this second, whatever the status; for a flow, runs that ended. */
   done: number;
-  /** Answers of 400 or more, and calls without an answer. */
+  /** Answers of 400 or more, and calls without an answer; for a flow, runs that failed. */
   errors: number;
   /** Calls that were due but could not start because every slot was busy. */
   dropped: number;
   /** Milliseconds each answered call took, from when it was meant to start. */
   latencies: number[];
-  /** Answers by status, plus `network`, `timeout` and `cancelled`. */
+  /**
+   * Answers by status, plus `network`, `timeout` and `cancelled`; for a flow, runs that
+   * `passed`, `failed` or were `cancelled`.
+   */
   statuses: Record<string, number>;
   /** The generator's own event loop fell behind in this second: its numbers are less sure. */
   saturated: boolean;
+  /** For a flow: the calls of each step, by step id. */
+  steps?: Record<string, StepSecond>;
+  /** For a flow: why runs failed, as "step: what went wrong", with how many failed so. */
+  failures?: Record<string, number>;
+}
+
+/** What one step's calls did in one second of a flow load. */
+export interface StepSecond {
+  done: number;
+  errors: number;
+  /** Milliseconds each call took, from when it went out. */
+  latencies: number[];
+  /** Answers by status, plus `network`, `timeout` and `cancelled`. */
+  statuses: Record<string, number>;
 }
 
 export interface LoadResult {
@@ -105,7 +122,7 @@ export class Tally {
   }
 }
 
-/** What a load repeats each time it is due: one call, for now. */
+/** What a load repeats each time it is due: one call, or one run of a flow. */
 export interface LoadUnit {
   /** Does the work once. Its time counts from `due`, when it was meant to start. */
   run(due: number): Promise<void>;
