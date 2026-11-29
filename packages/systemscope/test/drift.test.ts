@@ -72,6 +72,24 @@ describe('drift between the map and the code', () => {
     expect(await drift(IN_SYNC)).toEqual([]);
   });
 
+  it('reports a workload Kubernetes runs that the map has no node for', async () => {
+    const manifests = [
+      'apiVersion: apps/v1',
+      'kind: StatefulSet',
+      'metadata: { name: db }',
+      'spec: { template: { spec: { containers: [{ name: db, image: "postgres:16" }] } } }',
+      '',
+    ].join('\n');
+    expect(await drift(IN_SYNC, { 'k8s/db.yaml': manifests })).toEqual([
+      expect.objectContaining({
+        kind: 'node-missing-in-map',
+        severity: 'warning',
+        message: 'k8s/db.yaml runs db (postgres:16), but the map has no node for it.',
+        at: { file: 'k8s/db.yaml', line: 1 },
+      }),
+    ]);
+  });
+
   it('reports a service Compose runs that the map has no node for, with the node to add', async () => {
     const compose = [
       'services:',
