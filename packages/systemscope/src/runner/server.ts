@@ -4,6 +4,7 @@ import { dirname, join } from 'node:path';
 import { getRequestListener } from '@hono/node-server';
 import type { RunRecord } from '@systemscope/spec';
 import { configDir, loadUserConfig } from '../config/user-config.ts';
+import { LiveService } from '../live/service.ts';
 import type { StatsBook } from '../runs/stats.ts';
 import { EventTail } from '../runs/tail.ts';
 import { TrustStore } from '../trust/store.ts';
@@ -102,6 +103,18 @@ export async function startRunner(options: StartOptions): Promise<RunningRunner>
     onEvent: (event) => hub.publish(event.type, event.data),
   });
   await tail.start();
+  // Live mode: spans from OpenTelemetry exporters, placed on the map, kept in memory only.
+  const live = new LiveService({
+    workspace: () => {
+      const loaded = workspace.lastGood;
+      return loaded?.manifest && loaded.graph
+        ? { version: loaded.version, manifest: loaded.manifest, graph: loaded.graph }
+        : undefined;
+    },
+    publish: (event) => hub.publish('live.hops', event),
+    redactor: calls.redactor,
+    endpoint: `http://127.0.0.1:${port}/v1/traces`,
+  });
   const sessions = createSessions(port, options.token);
   const app = createApp({
     port,
@@ -110,6 +123,7 @@ export async function startRunner(options: StartOptions): Promise<RunningRunner>
     hub,
     workspace,
     calls,
+    live,
     uiDir: options.uiDir ?? resolveUiDir(),
     ...(options.drift === false ? { drift: false } : {}),
   });
@@ -126,6 +140,7 @@ export async function startRunner(options: StartOptions): Promise<RunningRunner>
       new Promise<void>((resolve) => {
         tail.stop();
         stopStats();
+        live.close();
         workspace.close();
         server.closeAllConnections();
         server.close(() => resolve());
