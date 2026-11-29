@@ -88,7 +88,8 @@ export async function demoCommand(options: DemoOptions, out: Output): Promise<Ex
   for (const problem of services.problems) out.write(`  ${paint(out, 'yellow', problem)}\n`);
   let code: ExitCode;
   try {
-    code = await serveCommand(dir, { ...options, cwd: dir }, out);
+    // Demo Shop is made up: there is no code to compare its map with.
+    code = await serveCommand(dir, { ...options, cwd: dir, drift: false }, out);
   } finally {
     await services.close();
   }

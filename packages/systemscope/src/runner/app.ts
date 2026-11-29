@@ -26,6 +26,8 @@ export interface RunnerContext {
   uiDir?: string;
   /** Trust, calls and runs; those API routes exist only with it. */
   calls?: CallService;
+  /** Compares the map with the code at /api/drift. On by default; off for a project with no code. */
+  drift?: boolean;
 }
 
 /** Builds the runner's HTTP app. Kept free of I/O so tests can call it directly. */
@@ -50,7 +52,7 @@ export function createApp(ctx: RunnerContext): Hono {
   });
 
   if (ctx.calls) registerCallRoutes(app, ctx.calls);
-  if (ctx.workspace) registerDriftRoutes(app, ctx.workspace);
+  if (ctx.workspace && ctx.drift !== false) registerDriftRoutes(app, ctx.workspace);
 
   // Everything that is not the API is the web UI.
   const ui = staticHandler(ctx.uiDir);

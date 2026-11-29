@@ -67,6 +67,18 @@ drift:
   baseline: ci/systemscope.baseline.json   # optional: where the baseline lives
 ```
 
+## On the map
+
+`systemscope serve` runs the same comparison when the map opens. When the map and the code differ, a chip at the top right of the map counts the differences, such as **4 differences from the code**, and opens a tray that lists them in the order you would fix them:
+
+- **Routes not on the map** and **Calls not on the map**, each with the file and line where the scan found it;
+- **Endpoints not in the code**, with their line in the manifest;
+- **Moved or deleted code**: `code:` folders and evidence that point at nothing.
+
+Clicking a line selects its part on the map. **Copy** copies the line to add to the manifest, and the tray says where it goes. Like `check`, the tray leaves out what `drift.ignore` and the baseline cover. The code is not watched: the tray compares again when the manifest changes, when you come back to the map after half a minute or more, and when you press **Scan again**.
+
+The tray is read-only for now. Dragging its items onto the map comes with editing the map in the browser.
+
 ## Output formats
 
 | format | for |

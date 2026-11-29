@@ -28,6 +28,8 @@ export interface StartOptions {
   debounceMs?: number;
   /** SystemScope's own settings folder (trust, allowFiles); the user's by default. */
   configDir?: string;
+  /** False when the project has no code to compare the map with, like the demo. */
+  drift?: boolean;
 }
 
 export interface RunningRunner {
@@ -109,6 +111,7 @@ export async function startRunner(options: StartOptions): Promise<RunningRunner>
     workspace,
     calls,
     uiDir: options.uiDir ?? resolveUiDir(),
+    ...(options.drift === false ? { drift: false } : {}),
   });
   server.on('request', getRequestListener(app.fetch));
 
