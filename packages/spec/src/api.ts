@@ -6,6 +6,7 @@
 
 import type { CheckResult } from './assert.ts';
 import type { Diagnostic } from './diagnostics.ts';
+import type { DriftItem } from './drift.ts';
 import type { Manifest } from './schema/manifest.ts';
 import type { LatencySummary, Verdict } from './stats.ts';
 
@@ -226,6 +227,17 @@ export interface TestRunRequest {
 /** Answer of `POST /api/tests/run` (202): the tests now running, in the order they run. */
 export interface TestSuitePayload {
   tests: string[];
+}
+
+/** GET /api/drift: what the code has that the map lacks, and the other way round, still open. */
+export interface DriftPayload {
+  /** The manifest version it was compared with. */
+  version: string;
+  /** Open items: not ignored, not in the baseline. */
+  items: DriftItem[];
+  baselined: number;
+  ignored: number;
+  compared: { nodes: number; routes: number };
 }
 
 export interface RunnerEventMap {

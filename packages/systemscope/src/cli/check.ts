@@ -1,7 +1,7 @@
 import { dirname, resolve } from 'node:path';
 import { type DriftItem, hasErrors } from '@systemscope/spec';
-import { DEFAULT_BASELINE, isIgnored, readBaseline, writeBaseline } from '../drift/baseline.ts';
-import { computeDrift } from '../drift/drift.ts';
+import { writeBaseline } from '../drift/baseline.ts';
+import { openDrift } from '../drift/open.ts';
 import { ExitCode } from '../exit-codes.ts';
 import { loadManifest } from '../manifest/load.ts';
 import { scanProject } from '../scan/scan.ts';
@@ -59,15 +59,11 @@ export async function checkCommand(
   }
 
   const scan = await scanProject(loaded.projectRoot);
-  const report = await computeDrift({
-    loaded: { ...loaded, manifest: loaded.manifest, graph: loaded.graph },
+  const drift = await openDrift(
+    { ...loaded, manifest: loaded.manifest, graph: loaded.graph },
     scan,
-  });
-  const manifestDir = dirname(loaded.path);
-  const baselinePath = resolve(manifestDir, loaded.manifest.drift?.baseline ?? DEFAULT_BASELINE);
-  const patterns = loaded.manifest.drift?.ignore ?? [];
-  const kept = report.items.filter((item) => !isIgnored(item, patterns));
-  const ignored = report.items.length - kept.length;
+  );
+  const { report, kept, ignored, baselinePath } = drift;
 
   if (options.updateBaseline) {
     const saved = await writeBaseline(baselinePath, kept);
@@ -77,9 +73,8 @@ export async function checkCommand(
     return ExitCode.Ok;
   }
 
-  const baseline = await readBaseline(baselinePath);
-  const items = kept.filter((item) => !baseline.has(item.fingerprint));
-  const baselined = kept.length - items.length;
+  const items = drift.open;
+  const baselined = drift.baselined;
   const counts = tally(items);
   const failed = counts.error > 0 || (options.strict === true && counts.warning > 0);
   const code = failed ? ExitCode.Failed : ExitCode.Ok;
