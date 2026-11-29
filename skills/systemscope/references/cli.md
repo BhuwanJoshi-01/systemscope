@@ -28,12 +28,15 @@ Every command takes the manifest file or the project folder as its argument, or 
   "tech": [{ "id": "postgresql", "packages": [{ "name": "pg", "versions": ["8.13.0"] }], "where": ["api/package.json"] }],
   "runtimes": [{ "id": "node", "versions": ["20"], "where": ["api/.nvmrc"] }],
   "routes": [{ "method": "GET", "path": "/users/{id}", "canonical": "/users/{}", "framework": "express",
-               "evidence": "api/src/users.ts:12", "confidence": "confirmed" }]
+               "evidence": "api/src/users.ts:12", "confidence": "confirmed" }],
+  "services": [{ "name": "db", "evidence": "docker-compose.yml:33", "image": "postgres:16-alpine", "tech": "postgresql",
+                 "ports": [{ "host": 5432, "container": 5432 }], "dependsOn": [], "talksTo": [], "env": ["POSTGRES_PASSWORD"] }]
 }
 ```
 
 - A **package version is the package's**, not the system's: `pg 8.13.0` is the client library, not PostgreSQL.
 - A route is **inferred** when the scan could not follow every mount, for example a prefix read from configuration. Its `note` says why.
+- `services` lists what Docker Compose files run, override files folded in: each service's `image` and the catalog `tech` it is, the folder it is `build` from, the `ports` it publishes on this machine, what it `dependsOn`, the other services its environment names as hosts (`talksTo`), and its variables' names (`env`; their values are never read out). Use them for nodes, local addresses and arrows, as `references/discovery-infra.md` says.
 - `calls` lists the calls the code makes to APIs: `fetch`, axios and its instances, ky, ofetch, SWR, `WebSocket`, `EventSource`, and the project's own wrappers around them, followed across files (`getJson('/api/me')`). Each has a `method`, a `path` with `{name}` where a value goes, a `client`, a `protocol`, and a `base` when the URL starts with a host or a value such as `${import.meta.env.VITE_API_URL}`. Match calls to routes by `canonical` to draw the arrows between parts.
 
 ## Reading `check --json`
