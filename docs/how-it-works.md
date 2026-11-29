@@ -336,6 +336,61 @@ The last run is drawn as a **waterfall**: each step a bar that starts when the s
 
 **Show on map** draws the journey on the map: the parts it touches stay bright, everything else fades, and each arrow it walks carries the numbers of its steps.
 
+## Part 9: putting the system under load
+
+A latency test asks how fast one endpoint is when nothing else is happening. Real traffic is different: many people at once. A **load test** sends a lot of calls for a while and watches what happens to the timings.
+
+```yaml
+tests:
+  catalogue-load:
+    type: load
+    target: api.products.list
+    profile: { rps: 50, duration: 15s, rampUp: 3s }
+    thresholds: { p95: 150ms, errorRate: 1% }
+```
+
+### A rate, or virtual users
+
+There are two ways to make load:
+
+- **A rate** (`rps: 50`) starts 50 calls every second, on a schedule, whether or not the earlier calls have answered. This is how real visitors behave: they do not wait for each other.
+- **Virtual users** (`vus: 10`) are ten imaginary users, each making a call, waiting for the answer, then making the next.
+
+A rate is the honest test. Each call's time is measured from when it was *due*, not from when it was sent. So if the service gets slow and the load falls behind, the delay still counts. With virtual users, a slow service quietly slows the load down too, and the timings look better than they are.
+
+### Without slowing the runner down
+
+Thousands of calls a second would get in the way of everything else the runner does: answering the page, streaming events, drawing the map. So the load runs in a **thread of its own**. The runner keeps answering in milliseconds while a load runs. The thread also watches itself: if it falls behind its own schedule, that second is marked, because its numbers say more about the generator than about the service.
+
+Before the thread starts, the call is prepared once, through every check the Console uses:
+- placeholders filled in;
+- signed in;
+- the environment's rules;
+- the allowed hosts.
+
+Every connection the thread makes still goes through the same guard against reaching places it should not.
+
+### Where a load may run
+
+A load test is the one test that can hurt a system other people use, so it has rules of its own:
+
+- **On this machine** (`kind: local`), up to 2,000 calls a second, 500 at once, for 10 minutes.
+- **Anywhere else**, only when the hosts are on a private network or the environment says `allowLoad: true`. It is asked about every time, and kept to 50 calls a second, 20 at once, for 2 minutes.
+- **Production, never.** For production, or for more load than one machine can make, the **Export k6** button writes the test as a script for k6, a tool built for big loads. Secrets stay out of the script; k6 is told them when it runs.
+
+A load never runs as a side effect: not with "every test", not with **Run smoke tests**, only when you pick it.
+
+### Watching it
+
+The **Load** page follows a run second by second, in two charts with one crosshair through both:
+- **calls a second**, against the target rate;
+- **time per call**, against the limit.
+
+**Stop** ends it early. Afterwards the page shows how it went:
+- the calls sent, answered and failed;
+- p50, p95 and p99 against their limits;
+- any warnings, such as a load over the service's own rate limit.
+
 ## Words used in this guide
 
 | word | meaning |
@@ -358,6 +413,12 @@ The last run is drawn as a **waterfall**: each step a bar that starts when the s
 | **Syntax tree** | code parsed into its structure (calls, arguments, imports), as a compiler sees it |
 | **Confirmed / inferred** | read in the code, or guessed from it; guesses wait for a person to check them |
 | **Baseline** | a saved list of known differences, so that only new ones fail the check |
+| **Load test** | many calls for a while, to see how a system holds up when it is busy |
+| **Throughput** | how many calls are answered each second |
+| **Virtual user** | an imaginary user in a load test, making one call after another |
+| **Ramp-up** | growing the load gradually at the start instead of all at once |
+| **Thread** | a separate line of work inside a program, so heavy work does not hold up the rest |
+| **k6** | an open-source tool for running large load tests from a script |
 | **Edit** | one change to the manifest, such as setting a part's label, kept in a list until it is saved |
 | **Draft** | the manifest with the unsaved edits applied: what the map shows while you edit |
 | **Diff** | the lines of a file before and after a change, side by side |
