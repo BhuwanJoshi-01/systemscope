@@ -4,6 +4,7 @@ import {
   SCHEMA_URL,
   type ScanResult,
   type ScanRoute,
+  type ScanService,
   techInfo,
   techName,
 } from '@systemscope/spec';
@@ -64,6 +65,64 @@ const QUEUE_PROTOCOLS: Record<string, string> = {
   nats: 'nats',
   sqs: 'sqs',
 };
+
+/** Web servers and proxies a Compose file runs in front of the parts: gateways. */
+const GATEWAYS = new Set(['nginx', 'caddy', 'traefik']);
+
+/** The port each kind of server listens on inside its container, to find the one published. */
+const USUAL_PORTS: Record<string, number> = {
+  postgresql: 5432,
+  cockroachdb: 26257,
+  mysql: 3306,
+  mariadb: 3306,
+  mongodb: 27017,
+  cassandra: 9042,
+  redis: 6379,
+  valkey: 6379,
+  dragonfly: 6379,
+  memcached: 11211,
+  rabbitmq: 5672,
+  kafka: 9092,
+  nats: 4222,
+  elasticsearch: 9200,
+  opensearch: 9200,
+  meilisearch: 7700,
+  typesense: 8108,
+  minio: 9000,
+  seaweedfs: 8333,
+  nginx: 80,
+  caddy: 80,
+  traefik: 80,
+};
+
+/** The URL scheme a connection to each store takes. */
+const SCHEMES: Record<string, string> = {
+  postgresql: 'postgres',
+  cockroachdb: 'postgres',
+  mysql: 'mysql',
+  mariadb: 'mariadb',
+  mongodb: 'mongodb',
+  redis: 'redis',
+  valkey: 'redis',
+  dragonfly: 'redis',
+  rabbitmq: 'amqp',
+  nats: 'nats',
+  elasticsearch: 'http',
+  opensearch: 'http',
+  meilisearch: 'http',
+  typesense: 'http',
+  minio: 'http',
+  seaweedfs: 'http',
+};
+
+/** A datastore, queue, outside service or gateway, and the Compose service that runs it. */
+interface Store {
+  id: string;
+  kind: string;
+  tech: string;
+  evidence: string;
+  service?: ScanService;
+}
 
 /** How a service talks to a part of this kind. */
 function protocolFor(id: string, kind: string): string {
@@ -172,6 +231,8 @@ interface Part {
   code: string;
   tech: string[];
   routes: ScanRoute[];
+  /** The Compose service built from its folder. */
+  service?: ScanService;
   uses: {
     to: string;
     protocol: string;
@@ -222,13 +283,37 @@ export function starterFromScan(
     return candidate;
   };
 
-  // Datastores, queues and outside services first: their ids are the tech ids, which parts use.
-  const stores = scan.tech
-    .map((t) => ({ t, kind: PART_KINDS[techInfo(t.id)?.category ?? ''] }))
-    .filter(
-      (entry): entry is { t: ScanResult['tech'][number]; kind: string } => entry.kind !== undefined,
-    );
-  for (const { t } of stores) taken.add(t.id);
+  // Datastores, queues and outside services first: parts point at them. A Compose file names
+  // the ones it runs, so those take its names (`db`); the rest take their tech's id.
+  const services = scan.services;
+  const storeKind = (tech: string | undefined) =>
+    tech ? PART_KINDS[techInfo(tech)?.category ?? ''] : undefined;
+  const stores: Store[] = [];
+  for (const service of services) {
+    const kind = storeKind(service.tech);
+    if (kind && service.tech) {
+      stores.push({
+        id: unique(idFrom(service.name)),
+        kind,
+        tech: service.tech,
+        evidence: service.evidence,
+        service,
+      });
+    } else if (service.tech && GATEWAYS.has(service.tech)) {
+      stores.push({
+        id: unique(idFrom(service.name)),
+        kind: 'gateway',
+        tech: service.tech,
+        evidence: service.evidence,
+        service,
+      });
+    }
+  }
+  for (const t of scan.tech) {
+    const kind = storeKind(t.id);
+    if (!kind || stores.some((store) => store.tech === t.id)) continue;
+    stores.push({ id: unique(t.id), kind, tech: t.id, evidence: t.where[0] ?? '' });
+  }
 
   const parts: Part[] = [];
   for (const module of modules) {
@@ -246,26 +331,75 @@ export function starterFromScan(
               ? 'worker'
               : undefined;
     if (!kind) continue;
+    // The Compose service built from this folder, if any: the part goes by its name.
+    const service = services.find((each) => each.build === module.path);
     const label =
       module.name?.replace(/^@[^/]+\//, '') ??
       (module.path === '.' ? name : posix.basename(module.path));
-    const uses = stores
-      .filter(({ t }) => techIn.get(module.path)?.has(t.id))
-      .map(({ t, kind: storeKind }) => ({
-        to: t.id,
-        protocol: protocolFor(t.id, storeKind),
-        evidence: fileOf.get(`${module.path}#${t.id}`) ?? module.files[0] ?? '',
-        confidence: 'inferred' as const,
-      }));
+    // The store a part uses for a tech: the one its Compose service names, else the first.
+    const storeFor = (techId: string) => {
+      const candidates = stores.filter((store) => store.tech === techId);
+      const named = candidates.find(
+        (store) =>
+          store.service &&
+          (service?.dependsOn.includes(store.service.name) ||
+            service?.talksTo.includes(store.service.name)),
+      );
+      return named ?? candidates[0];
+    };
+    const uses = tech.flatMap((techId) => {
+      const store = storeKind(techId) ? storeFor(techId) : undefined;
+      if (!store) return [];
+      return [
+        {
+          to: store.id,
+          protocol: protocolFor(techId, store.kind),
+          evidence: fileOf.get(`${module.path}#${techId}`) ?? module.files[0] ?? '',
+          confidence: 'inferred' as const,
+        },
+      ];
+    });
     parts.push({
-      id: unique(idFrom(module.path === '.' ? name : posix.basename(module.path))),
+      id: unique(
+        idFrom(service?.name ?? (module.path === '.' ? name : posix.basename(module.path))),
+      ),
       kind,
       label,
       code: module.path,
       tech: tech.filter((id) => !PART_KINDS[techInfo(id)?.category ?? '']),
       routes,
       uses,
+      ...(service ? { service } : {}),
     });
+  }
+
+  // What a part's Compose service starts after, or names in its environment, it uses.
+  const byService = new Map<string, { id: string; protocol: string }>();
+  for (const store of stores) {
+    if (store.service) {
+      byService.set(store.service.name, {
+        id: store.id,
+        protocol: store.kind === 'gateway' ? 'http' : protocolFor(store.tech, store.kind),
+      });
+    }
+  }
+  for (const part of parts) {
+    if (part.service) byService.set(part.service.name, { id: part.id, protocol: 'http' });
+  }
+  for (const part of parts) {
+    const service = part.service;
+    if (!service) continue;
+    for (const other of [...new Set([...service.dependsOn, ...service.talksTo])].sort()) {
+      const target = byService.get(other);
+      if (!target || target.id === part.id || part.uses.some((use) => use.to === target.id))
+        continue;
+      part.uses.push({
+        to: target.id,
+        protocol: target.protocol,
+        evidence: service.evidence,
+        confidence: 'inferred',
+      });
+    }
   }
 
   // Arrows between parts, from the calls one makes to the other's routes.
@@ -328,13 +462,13 @@ export function starterFromScan(
     }
     lines.push('');
   }
-  for (const { t, kind } of stores) {
+  for (const store of stores) {
     lines.push(
-      `  ${t.id}:`,
-      `    kind: ${kind}`,
-      `    label: ${scalar(techName(t.id))}`,
-      `    tech: [${t.id}]`,
-      `    evidence: ${scalar(t.where[0] ?? '')}`,
+      `  ${store.id}:`,
+      `    kind: ${store.kind}`,
+      `    label: ${scalar(store.service ? store.service.name : techName(store.tech))}`,
+      `    tech: [${store.tech}]`,
+      `    evidence: ${scalar(store.evidence)}`,
       '    confidence: inferred',
       '',
     );
@@ -342,18 +476,51 @@ export function starterFromScan(
   if (parts.length === 0 && stores.length === 0) {
     lines.push('  app:', '    kind: service', '    label: My app', '');
   }
-  lines.push(
-    'environments:',
-    '  local:',
-    '    kind: local',
-    '    default: true',
-    '    # urls: { api: http://127.0.0.1:3000 }   where each service answers on your machine',
-    '',
-    'tests:',
-    '  up: { type: health }',
-    '  smoke: { type: smoke }',
-    '',
-  );
+  // Compose services that are neither a part from this code nor a known store: said, not guessed.
+  const mapped = new Set([...byService.keys()]);
+  const unmapped = [
+    ...new Set(services.filter((service) => !mapped.has(service.name)).map((s) => s.name)),
+  ];
+  if (unmapped.length > 0) {
+    const one = unmapped.length === 1;
+    lines.push(
+      `  # Compose also runs ${unmapped.join(', ')}: add ${one ? 'it' : 'them'} here if ${one ? 'it is' : 'they are'} part of the system.`,
+      '',
+    );
+  }
+
+  // Where each part answers on this machine, from the ports Compose publishes.
+  const urls: string[] = [];
+  const connections: string[] = [];
+  for (const part of parts) {
+    const port = part.service?.ports[0];
+    if (port) urls.push(`${part.id}: http://127.0.0.1:${port.host}`);
+  }
+  for (const store of stores) {
+    const ports = store.service?.ports ?? [];
+    if (ports.length === 0) continue;
+    const usual = USUAL_PORTS[store.tech];
+    const port = ports.find((each) => each.container === usual) ?? ports[0];
+    if (!port) continue;
+    if (store.kind === 'gateway') urls.push(`${store.id}: http://127.0.0.1:${port.host}`);
+    else connections.push(`${store.id}: ${SCHEMES[store.tech] ?? 'tcp'}://127.0.0.1:${port.host}`);
+  }
+  lines.push('environments:', '  local:', '    kind: local', '    default: true');
+  if (urls.length > 0 || connections.length > 0) {
+    lines.push('    # From the ports Docker Compose publishes on this machine.');
+    if (urls.length > 0) lines.push(`    urls: { ${urls.join(', ')} }`);
+    if (connections.length > 0) {
+      lines.push(
+        '    # Give a user and password as ${env:NAME}, never as text.',
+        `    connections: { ${connections.join(', ')} }`,
+      );
+    }
+  } else {
+    lines.push(
+      '    # urls: { api: http://127.0.0.1:3000 }   where each service answers on your machine',
+    );
+  }
+  lines.push('', 'tests:', '  up: { type: health }', '  smoke: { type: smoke }', '');
   const endpoints = parts.reduce((sum, part) => sum + part.routes.length, 0);
   return { yaml: lines.join('\n'), parts: parts.length, stores: stores.length, endpoints };
 }
