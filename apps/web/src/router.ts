@@ -7,6 +7,7 @@ export const PAGES = [
   { path: '/console', id: 'console', label: 'Console' },
   { path: '/flows', id: 'flows', label: 'Flows' },
   { path: '/tests', id: 'tests', label: 'Tests' },
+  { path: '/load', id: 'load', label: 'Load' },
   { path: '/stack', id: 'stack', label: 'Stack' },
   { path: '/issues', id: 'issues', label: 'Issues' },
   { path: '/settings', id: 'settings', label: 'Settings' },
