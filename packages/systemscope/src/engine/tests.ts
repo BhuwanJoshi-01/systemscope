@@ -24,6 +24,8 @@ import {
   summarize,
   toMs,
   toShare,
+  UNTIL_INTERVAL_MS,
+  UNTIL_TIMEOUT_MS,
   verdict,
 } from '@systemscope/spec';
 import { resolveForLoad } from '../guards/hosts.ts';
@@ -669,8 +671,8 @@ export class TestRunner {
       steps: saved,
     };
     const { until } = step;
-    const interval = until?.interval ? toMs(until.interval) : 500;
-    const deadline = Date.now() + (until?.timeout ? toMs(until.timeout) : 15_000);
+    const interval = until?.interval ? toMs(until.interval) : UNTIL_INTERVAL_MS;
+    const deadline = Date.now() + (until?.timeout ? toMs(until.timeout) : UNTIL_TIMEOUT_MS);
     for (let attempt = 1; ; attempt++) {
       const { step: done, response } = await this.#engine.step(request, {
         id,
