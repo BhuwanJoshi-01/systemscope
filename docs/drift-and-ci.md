@@ -21,6 +21,7 @@ systemscope check --format github    # annotations on the pull request
 `check` first validates the manifest, then scans the project's code (see `systemscope scan`), then compares:
 
 - **Routes.** Each route the scanner finds belongs to the node whose `code:` folder holds its file. Routes missing from the map, and endpoints missing from the code, are drift.
+- **Arrows.** The scan also lists the calls the code makes (`fetch`, axios, WebSocket, and the project's own wrappers around them). A call that one part makes to another part's routes, or to a host an outside service lists under `hosts`, needs an arrow in the map: `uses: [{ to: api }]`. The path must fit the route segment by segment: a value such as `1` fits a parameter such as `{id}`.
 - **Code folders.** A node's `code:` folder must exist.
 - **Evidence.** `evidence:` that points at a file which is gone is stale.
 
@@ -32,6 +33,7 @@ A part is compared only when the scanner can read it: it needs a `code:` folder,
 |---|---|---|
 | in the code, not on the map | the route was found with every mount followed | a warning |
 | on the map, not in the code | the endpoint is written by hand or `confidence: confirmed` | a warning, for `confidence: inferred` |
+| a call with no arrow on the map | the call and the route it matches were both read in full | a warning |
 | a missing `code:` folder | always | |
 | stale evidence | | a warning |
 | a part that cannot be checked | | a note |
