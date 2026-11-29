@@ -2,13 +2,12 @@
 
 ## Routes
 
-The scanner reads **Express, Hono and Koa** routes, following routers across files and mounts with middleware, and routers handed to functions (`registerRoutes(app)`). Check its `inferred` routes by hand: their `note` says what it could not follow.
+The scanner reads **Express, Fastify, Hono and Koa** routes, following routers across files and mounts with middleware, and routers handed to functions (`registerRoutes(app)`). For Fastify it follows plugins and `register(plugin, { prefix })`, `route({ method, url })`, fastify-plugin (which ignores the prefix), `@fastify/autoload` folders, and the file `fastify start` runs. Check its `inferred` routes by hand: their `note` says what it could not follow.
 
 For other frameworks, read the routes yourself and mark them `confirmed` with their `file:line`:
 
 | framework | where routes are | full path |
 |---|---|---|
-| Fastify | `fastify.get('/x', …)`, `fastify.route({ method, url })`; plugins registered with `app.register(plugin, { prefix: '/v1' })` | the `prefix` of every `register` on the way |
 | NestJS | `@Controller('users')` on a class, `@Get(':id')`, `@Post()` on its methods; `app.setGlobalPrefix('api')` in `main.ts` | global prefix + controller path + method path |
 | Next.js (app router) | `app/**/route.ts` exporting `GET`, `POST`…; folder names are the path, `[id]` a parameter, `(group)` folders do not count | from the `app` folder |
 | Next.js (pages) | `pages/api/**/*.ts`, one file per path, any method unless the handler checks `req.method` | `/api/…` |
