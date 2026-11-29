@@ -1,6 +1,6 @@
 import { existsSync } from 'node:fs';
 import { appendFile, mkdir, readFile, writeFile } from 'node:fs/promises';
-import { basename, dirname, join, relative, resolve, sep } from 'node:path';
+import { basename, dirname, join, parse, relative, resolve, sep } from 'node:path';
 import { MANIFEST_FILE, SCHEMA_URL } from '@systemscope/spec';
 import { ExitCode } from '../exit-codes.ts';
 import { scanProject } from '../scan/scan.ts';
@@ -88,6 +88,23 @@ export function starterManifest(name: string, schema: string = SCHEMA_URL, root?
 
 const GITIGNORE_ENTRY = '.systemscope/';
 
+/** The first folder of an absolute path, with its root: `/home`, `C:\\Users`. */
+function topFolder(path: string): string {
+  const { root } = parse(path);
+  return root + (path.slice(root.length).split(sep)[0] ?? '');
+}
+
+/**
+ * `project.root` for a manifest in `home` that describes the code in `code`: none when they are
+ * the same folder, relative when they share more than the root of the file system, and absolute
+ * when they do not, so it reads `/srv/code` rather than `../../../../srv/code`.
+ */
+export function projectRootFrom(home: string, code: string): string | undefined {
+  if (home === code) return undefined;
+  const path = topFolder(home) === topFolder(code) ? relative(home, code) : code;
+  return path.split(sep).join('/');
+}
+
 /** A manifest file from `--out`: a .yaml file as given, or systemscope.yaml in a folder. */
 function manifestPathOf(out: string): string {
   return /\.ya?ml$/i.test(out) ? out : join(out, MANIFEST_FILE);
@@ -122,7 +139,7 @@ export async function initCommand(
     : join(target, MANIFEST_FILE);
   // Results and backups go next to the manifest; the code's folder is left alone.
   const home = dirname(path);
-  const root = relative(home, target).split(sep).join('/') || undefined;
+  const root = projectRootFrom(home, target);
   const shown = displayPath(cwd, path);
   if (existsSync(path) && !options.force) {
     out.write(`${paint(out, 'red', '✖')} ${shown} already exists. Use --force to overwrite it.\n`);
