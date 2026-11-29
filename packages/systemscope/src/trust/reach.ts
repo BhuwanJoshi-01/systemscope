@@ -27,10 +27,10 @@ function addSource(source: SecretSource, files: Set<string>, envVars: Set<string
 }
 
 /**
- * What trusting this manifest would allow SystemScope to reach. `projectRoot` is the real path
- * of the project folder, the boundary for every file it reads.
+ * What trusting this manifest would allow SystemScope to reach. `fileRoot` is the real path of
+ * the manifest's folder, the boundary for every file it reads.
  */
-export function reachOf(manifest: Manifest, projectRoot: string): Reach {
+export function reachOf(manifest: Manifest, fileRoot: string): Reach {
   const hosts = new Set<string>();
   const hidden = new Set<string>();
   const files = new Set<string>();
@@ -70,7 +70,7 @@ export function reachOf(manifest: Manifest, projectRoot: string): Reach {
   }
 
   return {
-    projectRoot,
+    fileRoot,
     hosts: sorted(hosts),
     hiddenAddresses: sorted(hidden),
     files: sorted(files),
@@ -85,8 +85,8 @@ export function reachCovers(wider: Reach, narrower: Reach): boolean {
     return small.every((item) => set.has(item));
   };
   return (
-    // A manifest that moves its project folder reads different files under the same names.
-    wider.projectRoot === narrower.projectRoot &&
+    // From another folder, the same names are other files.
+    wider.fileRoot === narrower.fileRoot &&
     covers(wider.hosts, narrower.hosts) &&
     covers(wider.hiddenAddresses, narrower.hiddenAddresses) &&
     covers(wider.files, narrower.files) &&

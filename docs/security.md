@@ -24,15 +24,15 @@ Tests: `trust-store.test.ts`, `trust-reach.test.ts`, the `untrusted` cases in `c
 
 ### Files outside the project
 
-A placeholder such as `${file:../../.ssh/id_rsa}`, or a symlink inside the project that points outside it, tries to read files the project has no business reading.
+A placeholder such as `${file:../../.ssh/id_rsa}`, a symlink inside the project that points outside it, or a `project.root` that names some other folder, tries to read files the project has no business reading.
 
-- **The project folder is a boundary.** Paths are resolved with `realpath`, so symlinks are followed before the check.
-- **A manifest names its project folder (`project.root`), so the folder is part of what you trust.** The trust prompt shows it, and a manifest that moves it asks again: the same file names there are other files. A folder that holds the whole disk or your home folder is refused outright (SS114), even through a symlink, so a manifest cannot make "inside the project" mean everything.
+- **The manifest's own folder is the boundary.** Secret files and dotenv files are read only inside the folder that holds `systemscope.yaml`. Paths are resolved with `realpath`, so symlinks are followed before the check.
+- **`project.root` never widens it.** The manifest chooses `project.root`, so it could name any folder at all, such as `/proc/self`, whose `environ` holds the runner's own environment. It only says where the code is, for scanning. A map kept beside someone else's code (`init --out`) reads that code's files only when your `allowFiles` lists them. A project folder that holds the whole disk or your home folder is refused outright (SS114), even through a symlink, so `check` never scans that. The trust prompt shows the folder files are read from.
 - **Files outside the project** are read only when **you** list them under `allowFiles` in `~/.config/systemscope/config.json`. A manifest can never allow them.
 - Files are opened with `O_NOFOLLOW`, so a symlink swapped in after the check is refused too. Secret files are capped at 1 MB.
 - **Schema files for contract tests** (`openapi:<file>#/<pointer>`) are read only from inside the project, never through `allowFiles`, and only once a call was allowed, so an untrusted workspace has none read. `$ref`s to other files are followed the same way, up to 50 files of at most 10 MB each, and **remote `$ref`s are never fetched**.
 
-Tests: `secrets-resolve.test.ts` (paths that climb out, absolute paths, `~`, symlinks pointing out, `allowFiles`), `load.test.ts` (project folders that are too wide, directly or through a symlink), `trust-reach.test.ts` and `trust-store.test.ts` (a moved project folder asks again, and keeps nothing agreed before), `environment-vars.test.ts`, `schema.test.ts` (schema files outside the project, symlinks out, remote `$ref`s, risky patterns, size).
+Tests: `secrets-resolve.test.ts` (paths that climb out, absolute paths, `~`, symlinks pointing out, `allowFiles`), `runner-file-root.test.ts` (a map whose `project.root` points at other code reads files only beside itself, and sends nothing from there), `load.test.ts` (project folders that are too wide, directly or through a symlink), `trust-reach.test.ts` and `trust-store.test.ts` (another folder asks again, and keeps nothing agreed before), `environment-vars.test.ts`, `schema.test.ts` (schema files outside the project, symlinks out, remote `$ref`s, risky patterns, size).
 
 ### Links a repository ships
 

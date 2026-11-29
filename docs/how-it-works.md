@@ -173,7 +173,7 @@ A manifest never holds a password. It holds a **placeholder** that says where to
 | placeholder | where the value comes from |
 |---|---|
 | `${env:API_TOKEN}` | an environment variable, or a `.env` file the environment lists |
-| `${file:secrets.json#/token}` | one value of a file inside the project |
+| `${file:secrets.json#/token}` | one value of a file beside the manifest |
 | `${totp:env:ADMIN_TOTP}` | a fresh one-time code, made from a secret |
 
 Only the runner fills these in, just before sending, and only for the environment's own addresses. Every value it fills in is remembered and hidden everywhere it could show up: answers, stored runs, live events, error messages. You see `Bearer [redacted]`, never the token.

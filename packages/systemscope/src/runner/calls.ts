@@ -114,12 +114,10 @@ export class CallService {
     return loaded as LoadedManifest & Required<Pick<LoadedManifest, 'manifest' | 'graph'>>;
   }
 
-  /** What the manifest that loaded last reaches, with its project folder as it really is. */
+  /** What the manifest that loaded last reaches, from its own folder as it really is. */
   async #reach(loaded: LoadedManifest & { manifest: Manifest }): Promise<Reach> {
-    return reachOf(
-      loaded.manifest,
-      await realpath(loaded.projectRoot).catch(() => loaded.projectRoot),
-    );
+    const folder = dirname(loaded.path);
+    return reachOf(loaded.manifest, await realpath(folder).catch(() => folder));
   }
 
   async trustStatus(): Promise<TrustPayload> {
@@ -268,7 +266,7 @@ export class CallService {
     const trusted = await this.#o.trust.isTrusted(loaded.path, await this.#reach(loaded));
     this.redactor.setExtraKeys(loaded.manifest.redact?.keys ?? []);
     const files = {
-      manifestDir: dirname(loaded.path),
+      manifestDir: await realpath(dirname(loaded.path)).catch(() => dirname(loaded.path)),
       projectRoot: await realpath(loaded.projectRoot).catch(() => loaded.projectRoot),
     };
     const engine = new CallEngine({

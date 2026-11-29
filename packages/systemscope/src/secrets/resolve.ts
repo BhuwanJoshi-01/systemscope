@@ -28,8 +28,12 @@ export class SecretError extends Error {
 }
 
 export interface SecretContext {
-  /** The project folder, as a real path. Files outside it are refused unless allowed below. */
-  projectRoot: string;
+  /**
+   * The manifest's own folder, as a real path. Secret files are read only inside it, or when
+   * your own allowFiles lists them. Never the manifest's `project.root`: that is chosen by the
+   * manifest, and could take in any folder at all, such as `/proc/self`.
+   */
+  fileRoot: string;
   /** Environment variables: the shell's, merged with the environment's dotenv files. */
   env: Readonly<Record<string, string | undefined>>;
   /**
@@ -85,16 +89,16 @@ async function readFileSecret(source: FileSource, ctx: SecretContext): Promise<s
   let real: string;
   try {
     // Real paths follow every symlink, so a link inside the project cannot point outside it.
-    real = await realpath(resolve(ctx.projectRoot, expanded));
+    real = await realpath(resolve(ctx.fileRoot, expanded));
   } catch {
     throw new SecretError('file-missing', `The file ${written} does not exist.`);
   }
   const allowed =
-    isInside(ctx.projectRoot, real) || ctx.allowFiles.some((entry) => isInside(entry, real));
+    isInside(ctx.fileRoot, real) || ctx.allowFiles.some((entry) => isInside(entry, real));
   if (!allowed) {
     throw new SecretError(
       'file-outside',
-      `${written} is outside the project folder, so it is not read. To allow it, add it to "allowFiles" in ~/.config/systemscope/config.json.`,
+      `${written} is outside the manifest's folder, so it is not read. To allow it, add it to "allowFiles" in ~/.config/systemscope/config.json.`,
     );
   }
 
