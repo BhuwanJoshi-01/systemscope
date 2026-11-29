@@ -16,6 +16,7 @@
     "fix": "biome check --write . && biome format --write .",
     "test": "vitest run --passWithNoTests",
     "build": "pnpm -r --workspace-concurrency=1 --if-present build",
+    "pack:check": "node --no-warnings=ExperimentalWarning packages/systemscope/scripts/pack-check.ts",
     "ss": "node --conditions=development --no-warnings=ExperimentalWarning packages/systemscope/src/bin.ts",
     "gen": "node --no-warnings=ExperimentalWarning packages/spec/scripts/gen-schema.ts",
     "e2e": "pnpm --filter @systemscope/web build && playwright test"
