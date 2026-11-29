@@ -15,6 +15,7 @@ import {
   walk,
 } from './js-ast.ts';
 import type { Language } from './languages.ts';
+import { type NestFile, nestRoutes, readNest } from './routes-nest.ts';
 import type { Detector, ScannedFile } from './scan.ts';
 
 type Framework = 'express' | 'hono' | 'koa' | 'fastify';
@@ -84,12 +85,14 @@ export interface FileSummary {
   paramRouters: Map<string, string>;
   routes: RouteDef[];
   mounts: MountDef[];
+  /** NestJS controllers and app setup, read in the same pass. */
+  nest?: NestFile;
 }
 
 const METHODS = new Set(['get', 'post', 'put', 'patch', 'delete', 'options', 'head', 'all']);
 /** Files worth parsing: they name a framework, or export something a route file may import. */
 const WORTH_PARSING =
-  /\b(express|hono|koa|koa-router|fastify)\b|@koa\/router|\bexport\b|module\.exports/;
+  /\b(express|hono|koa|koa-router|fastify)\b|@koa\/router|@nestjs\/|\bexport\b|module\.exports/;
 /** fastify-plugin's wrapper: `fp(async (fastify) => …)`. */
 const PLUGIN_WRAPPERS = new Set(['fastify-plugin']);
 const AUTOLOAD = new Set(['@fastify/autoload', 'fastify-autoload']);
@@ -617,7 +620,9 @@ export function summarize(path: string, text: string): FileSummary | undefined {
     if (synthetic) s.paramRouters.set(name, synthetic);
   }
 
-  const empty = s.routers.size === 0 && s.exports.size === 0 && s.reexports.size === 0;
+  const nest = readNest(path, ast, s.bindings, s.constants);
+  if (nest) s.nest = nest;
+  const empty = s.routers.size === 0 && s.exports.size === 0 && s.reexports.size === 0 && !nest;
   return empty ? undefined : s;
 }
 
@@ -811,6 +816,8 @@ export function resolveRoutes(
   for (const id of routers.keys()) {
     if (!visited.has(id)) emit(id, '', ORPHAN, undefined, new Set());
   }
+
+  found.push(...nestRoutes(summaries.flatMap((summary) => (summary.nest ? [summary.nest] : []))));
 
   // The same route reached by several mounts is listed once; a confirmed path beats a guess.
   const unique = new Map<string, ScanRoute>();
