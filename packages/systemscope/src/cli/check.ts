@@ -1,4 +1,4 @@
-import { dirname, resolve } from 'node:path';
+import { resolve } from 'node:path';
 import { type DriftItem, hasErrors } from '@systemscope/spec';
 import { BaselineError, writeBaseline } from '../drift/baseline.ts';
 import { openDrift } from '../drift/open.ts';

@@ -55,6 +55,8 @@ describe('sorting and counting', () => {
   it('counts by severity', () => {
     expect(countBySeverity(list)).toEqual({ error: 2, warning: 1, info: 1 });
     expect(hasErrors(list)).toBe(true);
-    expect(hasErrors([list[0]!])).toBe(false);
+    const [first] = list;
+    if (!first) throw new Error('the list is empty');
+    expect(hasErrors([first])).toBe(false);
   });
 });

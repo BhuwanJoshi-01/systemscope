@@ -121,15 +121,6 @@
 
 /* Node cards. The silhouette encodes the kind of node, like classic architecture diagrams. */
 @layer components {
-  /* A part focused from the keyboard gets the same ring as every other control. */
-  .react-flow__node-system:focus-visible {
-    outline: none;
-  }
-  .react-flow__node-system:focus-visible .node-card {
-    outline: 2px solid var(--accent);
-    outline-offset: 3px;
-  }
-
   .node-card {
     position: relative;
     display: flex;
@@ -399,6 +390,15 @@
       animation: node-busy 1.8s ease-in-out infinite;
     }
   }
+
+  /* A part focused from the keyboard gets the same ring as every other control. */
+  .react-flow__node-system:focus-visible {
+    outline: none;
+  }
+  .react-flow__node-system:focus-visible .node-card {
+    outline: 2px solid var(--accent);
+    outline-offset: 3px;
+  }
 }
 
 @keyframes node-busy {
@@ -433,8 +433,11 @@
   *,
   *::before,
   *::after {
+    /* biome-ignore lint/complexity/noImportantStyles: reduced motion must win over every animation. */
     animation-duration: 0.01ms !important;
+    /* biome-ignore lint/complexity/noImportantStyles: reduced motion must win over every animation. */
     animation-iteration-count: 1 !important;
+    /* biome-ignore lint/complexity/noImportantStyles: reduced motion must win over every animation. */
     transition-duration: 0.01ms !important;
   }
 }

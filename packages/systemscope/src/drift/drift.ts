@@ -190,7 +190,7 @@ function yamlLine(id: string, route: ScanRoute): string {
  */
 export async function computeDrift(input: DriftInput): Promise<DriftReport> {
   const { loaded, scan } = input;
-  const { manifest, graph } = loaded;
+  const { graph } = loaded;
   const root = loaded.projectRoot;
   const exists =
     input.exists ??

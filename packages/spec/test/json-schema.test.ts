@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { fragmentJsonSchema, manifestJsonSchema, SCHEMA_URL } from '../src/json-schema.ts';
 
+// biome-ignore lint/suspicious/noExplicitAny: walking a generated JSON Schema, any shape goes.
 type Json = Record<string, any>;
 
 describe('manifestJsonSchema', () => {

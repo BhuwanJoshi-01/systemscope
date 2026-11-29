@@ -22,7 +22,6 @@ import {
   plainSafe,
   renderFlow,
   renderKey,
-  renderScalar,
 } from './yaml-render.ts';
 
 /** A YAML file parsed so that its text can be changed piece by piece. */

@@ -206,10 +206,6 @@ export function summarizeRust(path: string, raw: string): RustFile {
       ...(config ? { config } : {}),
     });
   }
-  const functionAt = (index: number) =>
-    file.functions
-      .filter((f) => f.start <= index && index <= f.end)
-      .sort((a, b) => b.start - a.start)[0];
 
   /** Reads `.name(args)` calls from `index` on, across lines. */
   const callsFrom = (index: number) => {
