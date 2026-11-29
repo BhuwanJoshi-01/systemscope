@@ -52,6 +52,8 @@ export type LoadFlowStep = LoadCallStep | LoadWaitStep;
 export interface LoadFlow {
   steps: LoadFlowStep[];
   tls?: { insecure?: boolean; ca?: string };
+  /** The only addresses each host name may reach, found and checked before the load started. */
+  addresses?: Record<string, { address: string; family: number }[]>;
 }
 
 /** Kept of an answer for its checks and extracts; the rest is read and dropped. */

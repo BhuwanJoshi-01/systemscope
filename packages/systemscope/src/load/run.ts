@@ -1,4 +1,5 @@
 import { Worker } from 'node:worker_threads';
+import type { LoadFlow } from './flow.ts';
 import type { LoadOptions, LoadRequest, LoadSecond } from './generator.ts';
 
 /** Messages from the load worker. */
@@ -27,14 +28,31 @@ const WORKER = new URL(
   import.meta.url,
 );
 
-/** Runs a load test in a worker thread and reports each second as it ends. */
+/** Runs a load test of one prepared call in a worker thread, reporting each second as it ends. */
 export function startLoad(
   request: LoadRequest,
   options: LoadOptions,
   onSecond: (second: LoadSecond) => void,
 ): LoadRun {
+  return startWorker({ request }, options, onSecond);
+}
+
+/** Runs a load test of a whole flow in a worker thread, reporting each second as it ends. */
+export function startFlowLoad(
+  flow: LoadFlow,
+  options: LoadOptions,
+  onSecond: (second: LoadSecond) => void,
+): LoadRun {
+  return startWorker({ flow }, options, onSecond);
+}
+
+function startWorker(
+  work: { request: LoadRequest } | { flow: LoadFlow },
+  options: LoadOptions,
+  onSecond: (second: LoadSecond) => void,
+): LoadRun {
   const began = Date.now();
-  const worker = new Worker(WORKER, { workerData: { request, options } });
+  const worker = new Worker(WORKER, { workerData: { ...work, options } });
   let settle: (outcome: LoadOutcome) => void = () => {};
   let settled = false;
   const done = new Promise<LoadOutcome>((resolve) => {
