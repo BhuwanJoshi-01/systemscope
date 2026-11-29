@@ -10,6 +10,7 @@ import {
   looksBinary,
   saysGenerated,
 } from './languages.ts';
+import { GoRoutesDetector } from './routes-go.ts';
 import { JsRoutesDetector } from './routes-js.ts';
 import { NextRoutesDetector } from './routes-next.ts';
 import { NuxtRoutesDetector } from './routes-nuxt.ts';
@@ -69,12 +70,20 @@ export async function scanProject(root: string, options: ScanOptions = {}): Prom
   const tech = new TechDetector();
   const jsRoutes = new JsRoutesDetector();
   const pythonRoutes = new PythonRoutesDetector();
+  const goRoutes = new GoRoutesDetector();
   const fileRouters = [
     new NextRoutesDetector(),
     new SvelteKitRoutesDetector(),
     new NuxtRoutesDetector(),
   ];
-  const detectors = [tech, jsRoutes, pythonRoutes, ...fileRouters, ...(options.detectors ?? [])];
+  const detectors = [
+    tech,
+    jsRoutes,
+    pythonRoutes,
+    goRoutes,
+    ...fileRouters,
+    ...(options.detectors ?? []),
+  ];
   const { files, source } = await listFiles(root);
   const skipped = { tooLarge: 0, binary: 0, vendored: 0, generated: 0, symlink: 0 };
   const counts = new Map<string, { language: Language; files: number; lines: number }>();
@@ -154,6 +163,7 @@ export async function scanProject(root: string, options: ScanOptions = {}): Prom
     routes: [
       ...jsRoutes.routes(),
       ...pythonRoutes.routes(),
+      ...goRoutes.routes(),
       ...fileRouters.flatMap((detector) => detector.routes()),
     ].sort(
       (a, b) =>
