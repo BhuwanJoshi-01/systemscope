@@ -1,10 +1,11 @@
 # Discovery: Ruby, PHP and .NET
 
-The scanner reads `Gemfile` and `Gemfile.lock`, `composer.json` and `*.csproj` files for **tech and versions**, but not yet their routes. Read them yourself and mark them `confirmed` with their `file:line`.
+The scanner reads `Gemfile` and `Gemfile.lock`, `composer.json` and `*.csproj` files for **tech and versions**, and **Rails** routes from `config/routes.rb` and the files it draws. Laravel and ASP.NET routes are not scanned yet: read them yourself and mark them `confirmed` with their `file:line`.
 
 ## Ruby on Rails
 
 - Routes are in `config/routes.rb`. `resources :orders` makes seven routes: `GET /orders` (index), `GET /orders/{id}` (show), `POST /orders` (create), `PATCH` and `PUT /orders/{id}` (update), `DELETE /orders/{id}` (destroy), plus `new` and `edit` for HTML apps. `only:` and `except:` narrow them; `namespace :api` and `scope "/v1"` add prefixes; nested `resources` add `/orders/{order_id}/items`.
+- The scanner reads all of this, `concern`s, `member` and `collection` blocks, `mount` and `draw(:name)` included, and leaves out `new` and `edit` in API-only apps. It cannot follow routes made in a loop (`%w(...).each { |path| get path }`) or by gems such as Devise: check those by hand.
 - `rails routes` lists them all, but it boots the app: run it only if the user agrees.
 - Arrows: `config/database.yml` (database), `config/cable.yml` and Sidekiq settings (Redis), `ActiveJob` classes and `perform_later` (queue), `Faraday` or `Net::HTTP` (http).
 
