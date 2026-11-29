@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { defaultMode, Edge, isAsync, PROTOCOLS } from '../src/schema/edge.ts';
+import { defaultMode, Edge, isAsync, PROTOCOLS, protocolName } from '../src/schema/edge.ts';
 
 describe('Edge', () => {
   it('accepts a minimal and a full edge', () => {
@@ -42,5 +42,14 @@ describe('defaultMode and isAsync', () => {
     expect(isAsync({ protocol: 'http' })).toBe(false);
     expect(isAsync({ protocol: 'redis', mode: 'subscribe' })).toBe(true);
     expect(isAsync({ protocol: 'kafka', mode: 'read' })).toBe(false);
+  });
+});
+
+describe('protocolName', () => {
+  it('writes each protocol as people do', () => {
+    expect(
+      ['http', 'grpc', 'websocket', 'redis', 'sqs'].map((p) => protocolName(p as never)),
+    ).toEqual(['HTTP', 'gRPC', 'WebSocket', 'Redis', 'SQS']);
+    for (const protocol of PROTOCOLS) expect(protocolName(protocol)).toMatch(/\S/);
   });
 });

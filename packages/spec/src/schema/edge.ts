@@ -27,6 +27,32 @@ export const Protocol = z.enum(PROTOCOLS).meta({
     'How the two nodes talk: http, graphql, grpc, websocket, sse, sql, redis, mongodb, amqp, kafka, nats, sqs, s3, smtp, event, file or tcp.',
 });
 
+/** Protocol names as people write them, for labels and for screen readers. */
+const PROTOCOL_NAMES: Record<Protocol, string> = {
+  http: 'HTTP',
+  graphql: 'GraphQL',
+  grpc: 'gRPC',
+  websocket: 'WebSocket',
+  sse: 'SSE',
+  sql: 'SQL',
+  redis: 'Redis',
+  mongodb: 'MongoDB',
+  amqp: 'AMQP',
+  kafka: 'Kafka',
+  nats: 'NATS',
+  sqs: 'SQS',
+  s3: 'S3',
+  smtp: 'SMTP',
+  event: 'event',
+  file: 'file',
+  tcp: 'TCP',
+};
+
+/** How people write a protocol's name: HTTP, gRPC, WebSocket, Redis. */
+export function protocolName(protocol: Protocol): string {
+  return PROTOCOL_NAMES[protocol];
+}
+
 export const EDGE_MODES = ['call', 'publish', 'subscribe', 'read', 'write', 'readwrite'] as const;
 
 export const EdgeMode = z.enum(EDGE_MODES).meta({
