@@ -1,7 +1,34 @@
 import { type Environment, environmentPolicy } from './schema/environment.ts';
+import type { Until } from './schema/expect.ts';
+import type { Flow } from './schema/flow.ts';
 import type { Limits } from './schema/primitives.ts';
 import type { LoadProfile } from './schema/test.ts';
 import { toMs } from './units.ts';
+
+/** How long `until` waits between tries, unless it says. */
+export const UNTIL_INTERVAL_MS = 500;
+/** How long `until` keeps trying, unless it says. */
+export const UNTIL_TIMEOUT_MS = 15_000;
+
+/** The most tries an `until` can make: one, then one more every interval until its timeout. */
+export function untilTries(until: Until): number {
+  const interval = until.interval ? toMs(until.interval) : UNTIL_INTERVAL_MS;
+  const timeout = until.timeout ? toMs(until.timeout) : UNTIL_TIMEOUT_MS;
+  return Math.floor(timeout / Math.max(1, interval)) + 1;
+}
+
+/**
+ * The most calls one run of a flow can make: one for each call step, and for a step with
+ * `until`, every try it allows. A flow loaded at a rate makes this many calls per run at most,
+ * which is what the caps on calls per second are about.
+ */
+export function callsPerRun(flow: Flow): number {
+  let calls = 0;
+  for (const step of flow.steps) {
+    if ('call' in step) calls += step.until ? untilTries(step.until) : 1;
+  }
+  return calls;
+}
 
 /** How hard a load test may push: requests per second, calls in flight, and for how long. */
 export interface LoadCaps {
@@ -76,11 +103,18 @@ export function profileConcurrency(profile: LoadProfile, caps: LoadCaps): number
   return profile.vus ?? profile.maxVus ?? caps.concurrency;
 }
 
-/** What keeps a profile from running within the caps, in plain words. Empty when it fits. */
-export function checkLoadProfile(profile: LoadProfile, caps: LoadCaps): string[] {
+/**
+ * What keeps a profile from running within the caps, in plain words. Empty when it fits. For a
+ * flow, `rps` is runs a second, and each run makes up to `calls` calls: the cap is on calls.
+ */
+export function checkLoadProfile(profile: LoadProfile, caps: LoadCaps, calls = 1): string[] {
   const problems: string[] = [];
-  if (profile.rps !== undefined && profile.rps > caps.rps) {
-    problems.push(`${profile.rps} requests per second is over the cap of ${caps.rps} here.`);
+  if (profile.rps !== undefined && profile.rps * calls > caps.rps) {
+    problems.push(
+      calls === 1
+        ? `${profile.rps} requests per second is over the cap of ${caps.rps} here.`
+        : `${profile.rps} runs per second of a flow that makes up to ${calls} calls a run could be ${profile.rps * calls} calls per second, over the cap of ${caps.rps} here.`,
+    );
   }
   const concurrency = profileConcurrency(profile, caps);
   if (concurrency > caps.concurrency) {

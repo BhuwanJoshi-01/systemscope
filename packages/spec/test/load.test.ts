@@ -1,10 +1,12 @@
 import { describe, expect, it } from 'vitest';
 import {
+  callsPerRun,
   checkLoadProfile,
   LOCAL_LOAD_CAPS,
   limitWarning,
   loadPermission,
   SHARED_LOAD_CAPS,
+  untilTries,
 } from '../src/load.ts';
 import type { Environment } from '../src/schema/environment.ts';
 
@@ -96,5 +98,35 @@ describe("a service's own rate limit", () => {
     expect(limitWarning({ vus: 2, duration: '10s' }, limits, 'POST /login')).toBe(
       'POST /login allows 20 requests per 60s; virtual users call as fast as it answers, so they will likely go over it.',
     );
+  });
+});
+
+describe('the calls one run of a flow makes', () => {
+  it('counts every try an until allows', () => {
+    expect(untilTries({})).toBe(31);
+    expect(untilTries({ interval: '1s', timeout: '5s' })).toBe(6);
+    expect(untilTries({ interval: '10s', timeout: '2s' })).toBe(1);
+  });
+
+  it('counts call steps only, with their tries', () => {
+    const flow = {
+      steps: [
+        { call: 'api.orders.create' },
+        { hop: 'api -> queue' },
+        { wait: '1s' },
+        { call: 'api.orders.get', until: { interval: '100ms', timeout: '1s' } },
+      ],
+    } as const;
+    expect(callsPerRun(flow as never)).toBe(12);
+  });
+
+  it('holds a flow loaded at a rate to the cap on calls', () => {
+    const profile = { rps: 5, duration: '10s' };
+    expect(checkLoadProfile(profile, SHARED_LOAD_CAPS, 12)).toEqual([
+      '5 runs per second of a flow that makes up to 12 calls a run could be 60 calls per second, over the cap of 50 here.',
+    ]);
+    expect(checkLoadProfile({ ...profile, rps: 4 }, SHARED_LOAD_CAPS, 12)).toEqual([]);
+    // Virtual users make one call at a time each, so only their number is capped.
+    expect(checkLoadProfile({ vus: 5, duration: '10s' }, SHARED_LOAD_CAPS, 12)).toEqual([]);
   });
 });
