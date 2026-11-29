@@ -157,6 +157,54 @@ export const IMAGES: Record<string, string> = {
   dart: 'dart',
 };
 
+/**
+ * Service images a Compose file runs, by image name without its registry or tag, to the catalog
+ * tech they are. Official images go by their short name; others by their whole path.
+ */
+export const SERVICE_IMAGES: Record<string, string> = {
+  postgres: 'postgresql',
+  'postgis/postgis': 'postgresql',
+  'timescale/timescaledb': 'postgresql',
+  'bitnami/postgresql': 'postgresql',
+  mysql: 'mysql',
+  'bitnami/mysql': 'mysql',
+  mariadb: 'mariadb',
+  'bitnami/mariadb': 'mariadb',
+  mongo: 'mongodb',
+  'bitnami/mongodb': 'mongodb',
+  'mongodb/mongodb-community-server': 'mongodb',
+  'cockroachdb/cockroach': 'cockroachdb',
+  cassandra: 'cassandra',
+  'bitnami/cassandra': 'cassandra',
+  redis: 'redis',
+  'bitnami/redis': 'redis',
+  'redis/redis-stack': 'redis',
+  'redis/redis-stack-server': 'redis',
+  // gitleaks:allow below: an image name and the tech it is, which the scan's key rule mistakes.
+  'valkey/valkey': 'valkey', // gitleaks:allow
+  'bitnami/valkey': 'valkey',
+  memcached: 'memcached',
+  'bitnami/memcached': 'memcached',
+  'docker.dragonflydb.io/dragonflydb/dragonfly': 'dragonfly',
+  rabbitmq: 'rabbitmq',
+  'bitnami/rabbitmq': 'rabbitmq',
+  'apache/kafka': 'kafka',
+  'bitnami/kafka': 'kafka',
+  'confluentinc/cp-kafka': 'kafka',
+  nats: 'nats',
+  elasticsearch: 'elasticsearch',
+  'docker.elastic.co/elasticsearch/elasticsearch': 'elasticsearch',
+  'opensearchproject/opensearch': 'opensearch',
+  'getmeili/meilisearch': 'meilisearch',
+  'typesense/typesense': 'typesense',
+  'minio/minio': 'minio',
+  'bitnami/minio': 'minio',
+  'chrislusf/seaweedfs': 'seaweedfs',
+  nginx: 'nginx',
+  caddy: 'caddy',
+  traefik: 'traefik',
+};
+
 /** asdf and mise tool names, to runtime ids. */
 export const TOOLS: Record<string, string> = {
   nodejs: 'node',

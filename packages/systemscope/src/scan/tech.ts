@@ -207,6 +207,11 @@ export class TechDetector implements Detector {
       .sort((a, b) => a.id.localeCompare(b.id));
   }
 
+  /** Notes tech another detector found, such as a database image a Compose file runs. */
+  found(id: string, pkg: string, version: string | undefined, where: string): void {
+    this.#found(id, pkg, version, where);
+  }
+
   #found(id: string, pkg: string, version: string | undefined, where: string): void {
     const entry = this.#tech.get(id) ?? {
       packages: new Map<string, Set<string>>(),
