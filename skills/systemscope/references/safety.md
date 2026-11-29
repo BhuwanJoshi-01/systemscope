@@ -4,7 +4,7 @@ SystemScope calls real systems. These rules keep that safe, and an agent must fo
 
 ## Secrets
 
-- Write placeholders, never values: `${env:NAME}` (an environment variable, or a `dotenv` file the environment lists), `${file:path#/pointer}` (one value of a file inside the project), `${totp:env:NAME}` (a one-time code).
+- Write placeholders, never values: `${env:NAME}` (an environment variable, or a `dotenv` file the environment lists), `${file:path#/pointer}` (one value of a file beside the manifest), `${totp:env:NAME}` (a one-time code).
 - Never open real `.env` files, credential files or key stores to read values. Names are enough.
 - `validate` warns (`SS302`) about values that look like real secrets: move them to an environment variable and tell the user to rotate them if they were ever committed.
 
