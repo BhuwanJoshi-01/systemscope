@@ -4,7 +4,7 @@ import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { afterAll, describe, expect, it } from 'vitest';
 import { isTestPath } from '../src/scan/files.ts';
-import { resolveModule } from '../src/scan/routes-js.ts';
+import { resolveModule, startedFiles } from '../src/scan/routes-js.ts';
 import { scanProject } from '../src/scan/scan.ts';
 
 const FIXTURES = fileURLToPath(new URL('./fixtures/scan/', import.meta.url));
@@ -274,5 +274,94 @@ describe('isTestPath', () => {
     ['src/contest/rules.ts', false],
   ])('%s: %s', (path, expected) => {
     expect(isTestPath(path)).toBe(expected);
+  });
+});
+
+describe('Fastify', () => {
+  const made: string[] = [];
+  afterAll(async () => {
+    for (const dir of made) await rm(dir, { recursive: true, force: true });
+  });
+  async function project(files: Record<string, string>): Promise<string> {
+    const dir = await mkdtemp(join(tmpdir(), 'ss-fastify-'));
+    made.push(dir);
+    for (const [path, content] of Object.entries(files)) {
+      await mkdir(dirname(join(dir, path)), { recursive: true });
+      await writeFile(join(dir, path), content);
+    }
+    return dir;
+  }
+
+  it('follows a fastify-cli app: autoload folders, plugins, register prefixes and route()', async () => {
+    expect(await routes(join(FIXTURES, 'fastify'))).toEqual([
+      'GET / routes/root.js:2',
+      'DELETE /admin/maintenance/cache routes/admin/index.js:7',
+      'GET /admin/reports lib/reports.js:2 (inferred)',
+      'POST /admin/v1/users lib/admin-routes.js:2',
+      'GET /products routes/products/index.js:2',
+      'GET /products/{id} routes/products/index.js:3',
+      'PATCH /products/{id} routes/products/index.js:4',
+      'PUT /products/{id} routes/products/index.js:4',
+      'GET /products/{id}/reviews routes/products/_id/reviews.js:2',
+    ]);
+    const result = await scanProject(join(FIXTURES, 'fastify'));
+    expect(new Set(result.routes.map((r) => r.framework))).toEqual(new Set(['fastify']));
+    expect(result.routes.find((r) => r.path === '/admin/reports')?.unreadablePrefix).toEqual({
+      at: 'routes/admin/index.js:11',
+      before: '/admin',
+    });
+  });
+
+  it('follows Fastify(), typed plugins, and fastify-plugin, which ignores its prefix', async () => {
+    const dir = await project({
+      'src/server.ts': [
+        "import Fastify, { type FastifyInstance } from 'fastify';",
+        "import fp from 'fastify-plugin';",
+        "import users from './users.js';",
+        'const app = Fastify({ logger: true });',
+        "app.register(users, { prefix: '/users' });",
+        "app.register(fp(async (f: FastifyInstance) => { f.get('/ping', async () => 'pong'); }), { prefix: '/ignored' });",
+        "app.register(require('./orders'), { prefix: '/orders' });",
+        "app.get('/health', async () => ({ ok: true }));",
+        'app.listen({ port: 3000 });',
+      ].join('\n'),
+      'src/users.ts': [
+        "import type { FastifyInstance } from 'fastify';",
+        'export default async function users(app: FastifyInstance) {',
+        "  app.get('/:id', async () => ({}));",
+        "  app.route({ method: 'DELETE', url: '/:id', handler: async () => ({}) });",
+        '}',
+      ].join('\n'),
+      'src/orders.js': [
+        'module.exports = async function (fastify) {',
+        "  fastify.all('/sync', async () => ({}));",
+        '};',
+      ].join('\n'),
+    });
+    expect(await routes(dir)).toEqual([
+      'GET /health src/server.ts:8',
+      'ALL /orders/sync src/orders.js:2',
+      'GET /ping src/server.ts:6',
+      'DELETE /users/{id} src/users.ts:4',
+      'GET /users/{id} src/users.ts:3',
+    ]);
+    const result = await scanProject(dir);
+    expect(new Set(result.routes.map((r) => r.framework))).toEqual(new Set(['fastify']));
+  });
+
+  it('finds the files fastify start runs, and the source of a TypeScript build', () => {
+    const json = JSON.stringify({
+      scripts: {
+        start: 'npm run build:ts && fastify start -l info dist/app.js',
+        dev: 'fastify start --watch -P app.mjs',
+        test: 'node --test',
+      },
+    });
+    expect(startedFiles('api/package.json', json)).toEqual([
+      'api/dist/app.js',
+      'api/src/app.ts',
+      'api/app.mjs',
+    ]);
+    expect(startedFiles('package.json', 'not json')).toEqual([]);
   });
 });
