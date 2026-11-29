@@ -93,6 +93,40 @@ describe('the report', () => {
     ).toBe('  ✔ up    1 passed, 1 skipped  1.23s\n');
   });
 
+  it('shows what a load test did, and anything that makes its numbers less sure', () => {
+    const load = step('Load on api.products', 'passed', {
+      load: {
+        target: 'api.products',
+        rps: 50,
+        durationMs: 15_000,
+        sent: 675,
+        done: 675,
+        errors: 0,
+        dropped: 0,
+        throughput: 45,
+        p50: 11,
+        p95: 14.6,
+        p99: 16,
+        max: 33,
+        saturatedSeconds: 2,
+        limits: { p95: 150 },
+        verdicts: { p95: 'ok' },
+        strict: true,
+        warnings: [
+          'The generator fell behind in 2 of 15 seconds: for this much load, export the test to k6.',
+        ],
+        seconds: [],
+      },
+    });
+    expect(formatRun(run('busy', 'passed', [load]), plain)).toBe(
+      [
+        '  ✔ busy  675 sent, 45/s answered, p95 15ms, limit 150ms, 0 failed  1.23s',
+        '      ! The generator fell behind in 2 of 15 seconds: for this much load, export the test to k6.',
+        '',
+      ].join('\n'),
+    );
+  });
+
   it("counts a flow's hops as described, not skipped", () => {
     const flow = run('checkout', 'passed', [
       step('POST /orders', 'passed'),
