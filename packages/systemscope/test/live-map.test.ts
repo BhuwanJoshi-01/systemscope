@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { buildGraph, Manifest } from '@systemscope/spec';
 import { describe, expect, it } from 'vitest';
-import { LiveMap } from '../src/live/map.ts';
+import { LiveMap, traceSpanOf } from '../src/live/map.ts';
 import { decodeProtobuf, type ReceivedSpan } from '../src/live/otlp.ts';
 
 const manifest = Manifest.parse({
@@ -66,8 +66,9 @@ const span = (overrides: Partial<ReceivedSpan>): ReceivedSpan => ({
 
 describe('placing spans on the map', () => {
   it('finds every hop of a real trace: who sent it, what it answered, where it went', () => {
+    const context = trace.map(traceSpanOf);
     const placed = Object.fromEntries(
-      trace.map((each) => [each.spanId.slice(0, 1), live.place(each, trace)]),
+      trace.map((each) => [each.spanId.slice(0, 1), live.place(each, context)]),
     );
     expect(placed).toEqual({
       // The browser's fetch: shop-api answered it, as its server span says.
