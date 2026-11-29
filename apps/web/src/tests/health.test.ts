@@ -56,6 +56,23 @@ describe('recordStep', () => {
     expect(recordStep(board, 'local', 'up', step('x', 'passed', { node: undefined }))).toBe(board);
     expect(recordStep(board, 'local', 'up', step('x', 'running'))).toBe(board);
   });
+
+  it('leaves load tests out: holding up under load is not the same as being healthy', () => {
+    const board: HealthBoard = {};
+    const load = {
+      target: 'api.products',
+      durationMs: 1000,
+      sent: 10,
+      done: 10,
+      errors: 10,
+      dropped: 0,
+      throughput: 10,
+      saturatedSeconds: 0,
+      strict: false,
+      seconds: [],
+    };
+    expect(recordStep(board, 'local', 'busy', step('load', 'failed', { load }))).toBe(board);
+  });
 });
 
 describe('describeChecks', () => {

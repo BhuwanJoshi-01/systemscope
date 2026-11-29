@@ -40,14 +40,20 @@ function detailOf(step: StepRecord): string | undefined {
   return undefined;
 }
 
-/** The board with one finished step added, when the step is about a node. */
+/**
+ * The board with one finished step added, when the step is about a node. A load test is not:
+ * how a part holds up under heavy load is a different question from whether it is healthy, and a
+ * load that failed its limits must not paint a part red, nor one that passed paint it green.
+ */
 export function recordStep(
   board: HealthBoard,
   env: string,
   test: string,
   step: StepRecord,
 ): HealthBoard {
-  if (!step.node || step.status === 'running' || step.status === 'queued') return board;
+  if (!step.node || step.load || step.status === 'running' || step.status === 'queued') {
+    return board;
+  }
   const detail = detailOf(step);
   const check: NodeCheck = {
     status: step.status,
