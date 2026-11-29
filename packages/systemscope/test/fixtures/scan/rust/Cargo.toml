@@ -1,0 +1,3 @@
+[workspace]
+members = ["axum-api", "actix-api"]
+resolver = "2"
