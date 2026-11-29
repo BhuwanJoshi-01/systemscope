@@ -5,6 +5,7 @@ import {
   type ScanResult,
   type ScanRoute,
   type ScanService,
+  type ScanWorkload,
   techInfo,
   techName,
 } from '@systemscope/spec';
@@ -129,6 +130,41 @@ export function nodeKindFor(tech: string | undefined): string | undefined {
   if (!tech) return undefined;
   if (GATEWAYS.has(tech)) return 'gateway';
   return PART_KINDS[techInfo(tech)?.category ?? ''];
+}
+
+/**
+ * Kubernetes workloads, as the Compose services the starter and drift already read: a Service a
+ * workload names stands for the workload behind it, and a workload with the name of a code
+ * folder or package is built from that folder.
+ */
+export function workloadsAsServices(
+  workloads: readonly ScanWorkload[],
+  folders: readonly { path: string; name?: string }[] = [],
+): ScanService[] {
+  const behind = new Map<string, string>();
+  for (const workload of workloads) {
+    for (const service of workload.services) behind.set(service, workload.name);
+  }
+  return workloads.map((workload) => {
+    const folder = folders.find(
+      (each) =>
+        posix.basename(each.path) === workload.name ||
+        each.name?.replace(/^@[^/]+\//, '') === workload.name,
+    );
+    return {
+      name: workload.name,
+      evidence: workload.evidence,
+      ...(workload.images[0] ? { image: workload.images[0] } : {}),
+      ...(workload.tech ? { tech: workload.tech } : {}),
+      ...(folder ? { build: folder.path } : {}),
+      ports: [],
+      dependsOn: [],
+      talksTo: [...new Set(workload.talksTo.map((name) => behind.get(name) ?? name))]
+        .filter((name) => name !== workload.name)
+        .sort(),
+      env: workload.env,
+    };
+  });
 }
 
 /** How a service talks to a part of this kind. */
@@ -290,9 +326,16 @@ export function starterFromScan(
     return candidate;
   };
 
-  // Datastores, queues and outside services first: parts point at them. A Compose file names
-  // the ones it runs, so those take its names (`db`); the rest take their tech's id.
-  const services = scan.services;
+  // Datastores, queues and outside services first: parts point at them. A Compose file or a
+  // Kubernetes manifest names the ones it runs, so those take its names (`db`); the rest take
+  // their tech's id. Compose comes first: it says where things answer on this machine.
+  const composed = new Set(scan.services.map((service) => service.name));
+  const services = [
+    ...scan.services,
+    ...workloadsAsServices(scan.workloads ?? [], modules).filter(
+      (service) => !composed.has(service.name),
+    ),
+  ];
   const storeKind = (tech: string | undefined) =>
     tech ? PART_KINDS[techInfo(tech)?.category ?? ''] : undefined;
   const stores: Store[] = [];
@@ -483,15 +526,20 @@ export function starterFromScan(
   if (parts.length === 0 && stores.length === 0) {
     lines.push('  app:', '    kind: service', '    label: My app', '');
   }
-  // Compose services that are neither a part from this code nor a known store: said, not guessed.
+  // What Compose or Kubernetes runs that is neither a part from this code nor a known store: said,
+  // with the file that runs it, not guessed.
   const mapped = new Set([...byService.keys()]);
   const unmapped = [
-    ...new Set(services.filter((service) => !mapped.has(service.name)).map((s) => s.name)),
+    ...new Map(
+      services
+        .filter((service) => !mapped.has(service.name))
+        .map((service) => [service.name, service.evidence.replace(/:\d+$/, '')]),
+    ),
   ];
   if (unmapped.length > 0) {
     const one = unmapped.length === 1;
     lines.push(
-      `  # Compose also runs ${unmapped.join(', ')}: add ${one ? 'it' : 'them'} here if ${one ? 'it is' : 'they are'} part of the system.`,
+      `  # Also run: ${unmapped.map(([run, file]) => `${run} (${file})`).join(', ')}. Add ${one ? 'it' : 'them'} here if ${one ? 'it is' : 'they are'} part of the system.`,
       '',
     );
   }
@@ -525,6 +573,22 @@ export function starterFromScan(
   } else {
     lines.push(
       '    # urls: { api: http://127.0.0.1:3000 }   where each service answers on your machine',
+    );
+  }
+  // Where Ingresses route to each part: a deployed environment's addresses, for a person to place.
+  const routed = (scan.workloads ?? []).flatMap((workload) => {
+    const node =
+      parts.find((part) => part.service?.name === workload.name) ??
+      stores.find((store) => store.service?.name === workload.name);
+    const route = workload.routes[0];
+    return node && route
+      ? [`${node.id}: https://${route.replace(/^\*/, 'example.com').replace(/\/$/, '')}`]
+      : [];
+  });
+  if (routed.length > 0) {
+    lines.push(
+      '  # Kubernetes Ingresses route to these; give them to the environment they belong to:',
+      `  # urls: { ${routed.join(', ')} }`,
     );
   }
   lines.push('', 'tests:', '  up: { type: health }', '  smoke: { type: smoke }', '');

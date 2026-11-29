@@ -11,6 +11,7 @@ import { healthRoute } from '../src/scan/starter.ts';
 
 const EXPRESS = fileURLToPath(new URL('./fixtures/scan/express/', import.meta.url));
 const COMPOSE = fileURLToPath(new URL('./fixtures/scan/compose/', import.meta.url));
+const KUBERNETES = fileURLToPath(new URL('./fixtures/scan/kubernetes/', import.meta.url));
 const made: string[] = [];
 afterEach(async () => {
   for (const dir of made.splice(0)) await rm(dir, { recursive: true, force: true });
@@ -38,6 +39,39 @@ async function project(files: Record<string, string>): Promise<string> {
 }
 
 describe('systemscope init --scan', () => {
+  it('maps what Kubernetes runs, offering the addresses Ingresses give', async () => {
+    const dir = await mkdtemp(join(tmpdir(), 'ss-init-k8s-'));
+    made.push(dir);
+    await cp(KUBERNETES, dir, { recursive: true });
+    await mkdir(join(dir, 'api'));
+    await writeFile(
+      join(dir, 'api', 'package.json'),
+      JSON.stringify({ name: 'shop-api', dependencies: { express: '^4.21.2', pg: '^8.13.0' } }),
+    );
+    expect(await initCommand(dir, { scan: true, cwd: dir, name: 'shop' }, output())).toBe(
+      ExitCode.Ok,
+    );
+    const loaded = await loadManifest(dir);
+    expect(loaded.diagnostics.filter((d) => d.severity === 'error')).toEqual([]);
+    const nodes = loaded.manifest?.nodes ?? {};
+    expect(Object.keys(nodes).sort()).toEqual(['api', 'cache', 'db', 'web']);
+    // The api workload is the api folder's part: its code's pg client reaches the StatefulSet.
+    expect(nodes.api?.uses?.map((use) => [use.to, use.protocol, use.evidence])).toEqual([
+      ['db', 'sql', 'api/package.json'],
+      ['cache', 'redis', 'k8s/api.yaml:1'],
+    ]);
+    expect(nodes.db).toMatchObject({ kind: 'database', evidence: 'k8s/stores.yaml:1' });
+    expect(nodes.web).toMatchObject({ kind: 'gateway', tech: ['nginx'] });
+    const yaml = await readFile(join(dir, 'systemscope.yaml'), 'utf8');
+    expect(yaml).toContain(
+      '  # Also run: nightly (k8s/web.yaml). Add it here if it is part of the system.',
+    );
+    expect(yaml).toContain(
+      '  # urls: { api: https://shop.example.com/api, web: https://shop.example.com }',
+    );
+    expect(yaml).not.toContain('not-for-the-map');
+  });
+
   it('names what Docker Compose runs as Compose does, with arrows and local addresses', async () => {
     const dir = await mkdtemp(join(tmpdir(), 'ss-init-compose-'));
     made.push(dir);
@@ -68,7 +102,9 @@ describe('systemscope init --scan', () => {
       connections: { cache: 'redis://127.0.0.1:6380', db: 'postgres://127.0.0.1:5432' },
     });
     const yaml = await readFile(join(dir, 'systemscope.yaml'), 'utf8');
-    expect(yaml).toContain('  # Compose also runs web: add it here if it is part of the system.');
+    expect(yaml).toContain(
+      '  # Also run: web (docker-compose.yml). Add it here if it is part of the system.',
+    );
     expect(yaml).not.toContain('also-secret');
   });
 
