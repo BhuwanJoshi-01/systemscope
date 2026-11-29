@@ -68,6 +68,8 @@ beforeAll(async () => {
       '  up: { type: health, tags: [smoke] }',
       '  ping: { type: smoke, calls: [api.health], tags: [smoke] }',
       '  order: { type: smoke, calls: [api.orders.create], expect: { status: 201 } }',
+      '  steady: { type: load, target: api.health, profile: { rps: 50, duration: 1s } }',
+      '  long: { type: load, target: api.health, profile: { rps: 20, duration: 10s } }',
       '',
     ].join('\n'),
   );
@@ -186,6 +188,68 @@ describe('running tests over the API', () => {
       status: 400,
       body: { error: 'There is no flow nope.' },
     });
+  });
+
+  it('runs a load test, sending its seconds out as they end', async () => {
+    const seconds: unknown[] = [];
+    const stop = hub.subscribe((event) => {
+      if (event.type === 'run.progress') seconds.push(event.data);
+    });
+    const res = await post('/api/tests/run?wait=1', { env: 'local', ids: ['steady'] });
+    stop();
+    const [run] = runsOf(res.body);
+    expect(run?.status).toBe('passed');
+    expect(run?.steps[0]?.load?.sent).toBeGreaterThanOrEqual(47);
+    expect(seconds[0]).toMatchObject({ runId: run?.id, second: 0 });
+  });
+
+  it('asks before putting a shared environment under load', async () => {
+    const asked = await post('/api/tests/run', { env: 'shared', ids: ['steady'] });
+    expect(asked.status).toBe(428);
+    expect(asked.body.reason).toBe(
+      'This puts shared under load (steady). Others using it will notice. Run it?',
+    );
+    const ran = await post('/api/tests/run?wait=1', {
+      env: 'shared',
+      ids: ['steady'],
+      confirm: asked.body.confirmId,
+    });
+    expect(runsOf(ran.body)[0]?.status).toBe('passed');
+  });
+
+  it('stops a load test on request, answering all the while', async () => {
+    const finished = new Promise<{ id: string; status: string }>((resolve) => {
+      const stop = hub.subscribe((event) => {
+        if (event.type !== 'run.finished') return;
+        stop();
+        resolve(event.data as { id: string; status: string });
+      });
+    });
+    const first = new Promise<string>((resolve) => {
+      const stop = hub.subscribe((event) => {
+        if (event.type !== 'run.progress') return;
+        stop();
+        resolve((event.data as { runId: string }).runId);
+      });
+    });
+    expect((await post('/api/tests/run', { env: 'local', ids: ['long'] })).status).toBe(202);
+    const runId = await first;
+    // The load runs in its own thread: the runner keeps answering at once.
+    for (let i = 0; i < 5; i++) {
+      const began = performance.now();
+      const health = await app.request(`http://127.0.0.1:${PORT}/api/health`, {
+        headers: { cookie },
+      });
+      expect(health.status).toBe(200);
+      expect(performance.now() - began).toBeLessThan(200);
+      await new Promise((resolve) => setTimeout(resolve, 60));
+    }
+    expect(await post(`/api/runs/${runId}/cancel`, {})).toEqual({
+      status: 200,
+      body: { cancelling: true },
+    });
+    expect(await finished).toMatchObject({ id: runId, status: 'cancelled' });
+    expect((await post(`/api/runs/${runId}/cancel`, {})).status).toBe(409);
   });
 
   it('runs what it may in a read-only environment and blocks the rest step by step', async () => {

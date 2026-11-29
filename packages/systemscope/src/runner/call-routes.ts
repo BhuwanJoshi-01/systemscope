@@ -73,6 +73,12 @@ export function registerCallRoutes(app: Hono, calls: CallService): void {
     return startTests(c, parseTestRunRequest({ ...fields, flow: c.req.param('id') }));
   });
 
+  /** Stops a load test that is running: calls in flight get a moment to finish. */
+  app.post('/api/runs/:id/cancel', (c) => {
+    if (calls.cancel(c.req.param('id'))) return c.json({ cancelling: true });
+    return c.json({ error: 'That run is not a load test that is still running.' }, 409);
+  });
+
   app.post('/api/unlock', async (c) => {
     const input = (await body(c.req.raw)) as { env?: unknown; name?: unknown } | undefined;
     if (typeof input?.env !== 'string' || typeof input.name !== 'string') {

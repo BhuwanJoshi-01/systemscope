@@ -87,6 +87,13 @@ export class CallService {
   #ready: Promise<void> | undefined;
   /** The suite of tests now running, if any: one at a time, so a second click cannot pile on. */
   #suite: Promise<unknown> | undefined;
+  /** The test runner of the suite running now, so a load test in it can be stopped. */
+  #runner: TestRunner | undefined;
+
+  /** Stops a load test that is running. False when no such run is going. */
+  cancel(runId: string): boolean {
+    return this.#runner?.cancel(runId) ?? false;
+  }
 
   constructor(options: CallServiceOptions) {
     this.#o = options;
@@ -184,8 +191,11 @@ export class CallService {
       }
     }
     const ids = tests.map(([id]) => id);
+    // A load anywhere but this machine is asked for every time, whatever it calls.
+    const loads = tests.filter(([, test]) => test.type === 'load').map(([id]) => id);
+    const sharedLoad = loads.length > 0 && environment.kind !== 'local';
     const fingerprint = createHash('sha256')
-      .update(JSON.stringify(['tests', request.env, ids, [...changing]]))
+      .update(JSON.stringify(['tests', request.env, ids, [...changing], loads]))
       .digest('hex');
     const confirmed =
       request.confirm !== undefined && this.#confirmations.redeem(request.confirm, fingerprint);
@@ -201,6 +211,13 @@ export class CallService {
     if (decision.action === 'block') {
       return { kind: 'blocked', code: decision.code, reason: decision.reason };
     }
+    if (decision.action === 'allow' && sharedLoad && !confirmed) {
+      return {
+        kind: 'confirm',
+        confirmId: this.#confirmations.ask(fingerprint),
+        reason: `This puts ${request.env} under load (${loads.join(', ')}). Others using it will notice. Run it?`,
+      };
+    }
     if (decision.action === 'confirm') {
       return {
         kind: 'confirm',
@@ -211,6 +228,7 @@ export class CallService {
       };
     }
 
+    this.#runner = runner;
     const options = {
       env: request.env,
       ...(confirmed ? { confirmed: true } : {}),
@@ -226,7 +244,10 @@ export class CallService {
     });
     this.#suite = suite;
     void suite.finally(() => {
-      if (this.#suite === suite) this.#suite = undefined;
+      if (this.#suite === suite) {
+        this.#suite = undefined;
+        this.#runner = undefined;
+      }
     });
     return { kind: 'started', tests: ids, done };
   }
