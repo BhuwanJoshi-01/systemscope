@@ -2,6 +2,7 @@ import { lookup as dnsLookup, type LookupAddress } from 'node:dns';
 import http, { type IncomingMessage } from 'node:http';
 import https from 'node:https';
 import type { LookupFunction } from 'node:net';
+import { isIP } from 'node:net';
 import { performance } from 'node:perf_hooks';
 import { isBlockedAddress } from '../guards/hosts.ts';
 
@@ -65,6 +66,28 @@ export class HttpError extends Error {
     this.name = 'HttpError';
     this.code = code;
   }
+}
+
+/**
+ * A call's host comes from its URL alone: the one the environment lists and the trust prompt
+ * shows. A Host header would send the request, and every secret in it, to whichever site that
+ * name picks at the same address, such as another site on a shared CDN or ingress. Node would
+ * even use the header for TLS (SNI), so that site's certificate would pass. So no call may set
+ * one, whether from an endpoint, a test, a flow or a sign-in profile.
+ */
+export function refuseHostHeader(headers: Readonly<Record<string, string>> | undefined): void {
+  if (headers && Object.keys(headers).some((name) => name.toLowerCase() === 'host')) {
+    throw new HttpError(
+      'protocol',
+      'A call cannot set its own Host header: the host comes from the URL, which is the one the environment lists. Put the address you mean in the environment instead.',
+    );
+  }
+}
+
+/** The name TLS asks the server for: the URL's host, and none for an IP address. */
+export function serverNameOf(url: URL): string {
+  const host = url.hostname.replace(/^\[|\]$/g, '');
+  return isIP(host) ? '' : host;
 }
 
 export const DEFAULT_TIMEOUT_MS = 30_000;
@@ -178,6 +201,11 @@ export function sendOnce(request: HttpRequest, options: SendOptions = {}): Promi
       new HttpError('protocol', `Only http and https URLs can be called, not ${url.protocol}`),
     );
   }
+  try {
+    refuseHostHeader(request.headers);
+  } catch (error) {
+    return Promise.reject(error);
+  }
   const timeoutMs = request.timeoutMs ?? DEFAULT_TIMEOUT_MS;
   const maxBody = request.maxBodyBytes ?? DEFAULT_MAX_BODY_BYTES;
   const timeout = AbortSignal.timeout(timeoutMs);
@@ -195,6 +223,8 @@ export function sendOnce(request: HttpRequest, options: SendOptions = {}): Promi
       method: request.method,
       headers: request.headers ?? {},
       agent: url.protocol === 'https:' ? agents['https:'] : agents['http:'],
+      // TLS names the URL's host, whatever the headers say.
+      ...(url.protocol === 'https:' ? { servername: serverNameOf(url) } : {}),
       // Timed here rather than with the socket's lookup event, which can fire before a
       // listener is attached when the answer comes back at once (a cache, a hosts file).
       lookup: guardedLookup(options.lookup, () => {
