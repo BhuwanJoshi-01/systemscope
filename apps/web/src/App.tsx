@@ -7,6 +7,7 @@ import { ConsolePage } from './console/ConsolePage.tsx';
 import { useDemo } from './demo/demo.ts';
 import { EditControls } from './edit/EditControls.tsx';
 import { useDraft } from './edit/store.ts';
+import { FlowsPage } from './flows/FlowsPage.tsx';
 import { Inspector } from './inspector/Inspector.tsx';
 import { MapView } from './map/MapView.tsx';
 import { EmptyState } from './pages/EmptyState.tsx';
@@ -136,6 +137,8 @@ export function App() {
         <EndpointsPage graph={graph} />
       ) : page === 'console' && graph && data?.manifest ? (
         <ConsolePage graph={graph} manifest={data.manifest} />
+      ) : page === 'flows' && graph && data?.manifest ? (
+        <FlowsPage graph={graph} manifest={data.manifest} />
       ) : page === 'tests' && data?.manifest ? (
         <TestsPage manifest={data.manifest} />
       ) : page === 'stack' && graph ? (
