@@ -5,7 +5,7 @@ import { isTestPath } from './files.ts';
 import type { Language } from './languages.ts';
 import type { Detector, ScannedFile } from './scan.ts';
 
-type Framework = 'express' | 'hono' | 'koa';
+type Framework = 'express' | 'hono' | 'koa' | 'fastify';
 
 /** A value something was imported or required as: a module and the name taken from it. */
 interface Binding {
@@ -16,10 +16,13 @@ interface Binding {
 
 /** A router or app made in a file, by the variable that holds it. */
 interface RouterDef {
-  framework: Framework;
+  /** Undefined for a function handed a router it does not name: it takes its mounter's. */
+  framework: Framework | undefined;
   app: boolean;
   /** A prefix the router adds itself: Koa's `{ prefix }`, Hono's `basePath`. */
   prefix: string;
+  /** A Fastify plugin wrapped in fastify-plugin: the `prefix` it is registered with does not apply. */
+  ignoresMountPrefix?: boolean;
 }
 
 interface RouteDef {
@@ -32,7 +35,9 @@ interface RouteDef {
 /** A router mounted on another: what it is called in this file, or where it comes from. */
 type ChildRef =
   | { kind: 'name'; name: string }
-  | { kind: 'module'; source: string; imported: string };
+  | { kind: 'module'; source: string; imported: string }
+  /** @fastify/autoload: every plugin file in a folder, at a prefix from its subfolder. */
+  | { kind: 'folder'; folder: string };
 
 interface MountDef {
   parent: string;
@@ -71,7 +76,11 @@ export interface FileSummary {
 
 const METHODS = new Set(['get', 'post', 'put', 'patch', 'delete', 'options', 'head', 'all']);
 /** Files worth parsing: they name a framework, or export something a route file may import. */
-const WORTH_PARSING = /\b(express|hono|koa|@koa\/router|koa-router)\b|\bexport\b|module\.exports/;
+const WORTH_PARSING =
+  /\b(express|hono|koa|@koa\/router|koa-router|fastify)\b|\bexport\b|module\.exports/;
+/** fastify-plugin's wrapper: `fp(async (fastify) => …)`. */
+const PLUGIN_WRAPPERS = new Set(['fastify-plugin']);
+const AUTOLOAD = new Set(['@fastify/autoload', 'fastify-autoload']);
 
 // The parser's tree is walked generically; every step checks `type`.
 // biome-ignore lint/suspicious/noExplicitAny: Babel's AST is checked by `type` at every step.
@@ -114,12 +123,14 @@ const isCall = (node: Node) =>
 const isFunction = (node: Node) =>
   node?.type === 'ArrowFunctionExpression' || node?.type === 'FunctionExpression';
 
-/** `require('x')`. */
+/** `require('x')`, and `import('x')`. */
 function requireSource(node: Node): string | undefined {
   const value = unwrap(node);
   if (isCall(value) && value.callee?.type === 'Identifier' && value.callee.name === 'require') {
     return stringOf(value.arguments[0]);
   }
+  if (value?.type === 'ImportExpression') return stringOf(value.source);
+  if (isCall(value) && value.callee?.type === 'Import') return stringOf(value.arguments[0]);
   return undefined;
 }
 
@@ -261,6 +272,9 @@ export function summarize(path: string, text: string): FileSummary | undefined {
       ) {
         return { framework: 'koa', app: true, prefix };
       }
+      if (binding?.source === 'fastify' && isCall(node)) {
+        return { framework: 'fastify', app: true, prefix };
+      }
       const koaRouter = binding?.source === '@koa/router' || binding?.source === 'koa-router';
       if (koaRouter && node.type === 'NewExpression') {
         const options = unwrap(node.arguments[0]);
@@ -272,6 +286,10 @@ export function summarize(path: string, text: string): FileSummary | undefined {
             : undefined;
         return { framework: 'koa', app: false, prefix: pathOf(own?.value) ?? '' };
       }
+    }
+    // `require('fastify')({ logger: true })`.
+    if (isCall(node) && requireSource(callee) === 'fastify') {
+      return { framework: 'fastify', app: true, prefix };
     }
     // `express.Router()`, and `require('express').Router()`.
     if (isMember(callee) && propertyName(callee) === 'Router') {
@@ -376,6 +394,138 @@ export function summarize(path: string, text: string): FileSummary | undefined {
   const childrenOf = (args: Node[]) =>
     args.map(child).filter((c: ChildRef | undefined): c is ChildRef => c !== undefined);
 
+  /** The type a parameter is annotated with names the framework: `app: Hono`, `fastify: FastifyInstance`. */
+  const frameworkOf = (param: Node): Framework | undefined => {
+    const typed = param.typeAnnotation?.typeAnnotation?.typeName;
+    const type = typed?.type === 'TSQualifiedName' ? typed.right?.name : typed?.name;
+    if (type === 'Hono') return 'hono';
+    if (type === 'Koa' || type === 'KoaRouter') return 'koa';
+    if (type === 'FastifyInstance') return 'fastify';
+    if (type === 'Router' || type === 'Express' || type === 'Application') return 'express';
+    return undefined;
+  };
+  /** Whether the file imports Fastify or one of its plugins: its plugin functions are Fastify's. */
+  const usesFastify = () =>
+    [...s.bindings.values()].some(
+      (b) =>
+        b.source === 'fastify' || b.source.startsWith('@fastify/') || PLUGIN_WRAPPERS.has(b.source),
+    );
+  /** A function's first parameter, when it is a plain name. */
+  const firstParam = (fn: Node): Node | undefined => {
+    const param = unwrap(
+      fn.params?.[0]?.type === 'AssignmentPattern' ? fn.params[0].left : fn.params?.[0],
+    );
+    return param?.type === 'Identifier' ? param : undefined;
+  };
+  /** `fp(async (fastify) => …)`: the function inside fastify-plugin's wrapper. */
+  const pluginInside = (node: Node): Node | undefined => {
+    const inner = wrapped(node);
+    return isFunction(inner) ? inner : undefined;
+  };
+  /** What fastify-plugin wraps: `fp(serviceApp)` wraps `serviceApp`. */
+  const wrapped = (node: Node): Node | undefined => {
+    const value = unwrap(node);
+    if (!isCall(value) || unwrap(value.callee)?.type !== 'Identifier') return undefined;
+    const binding = s.bindings.get(unwrap(value.callee).name);
+    return binding && PLUGIN_WRAPPERS.has(binding.source) ? unwrap(value.arguments[0]) : undefined;
+  };
+  /**
+   * Makes a router for a function that is handed one, and reads its body with the parameter
+   * standing for it. Undefined when the function registers nothing.
+   */
+  const pluginRouter = (
+    name: string,
+    fn: Node,
+    outer: Alias,
+    ignoresMountPrefix = false,
+  ): string | undefined => {
+    const param = firstParam(fn);
+    if (!param || s.routers.has(param.name)) return undefined;
+    const synthetic = `${name}()`;
+    s.routers.set(synthetic, {
+      framework: frameworkOf(param) ?? (usesFastify() ? 'fastify' : undefined),
+      app: false,
+      prefix: '',
+      ...(ignoresMountPrefix ? { ignoresMountPrefix } : {}),
+    });
+    const before = s.routes.length + s.mounts.length;
+    const alias: Alias = (local) => (local === param.name ? synthetic : outer(local));
+    walk(fn.body, (node) => visitCall(node, alias));
+    if (s.routes.length + s.mounts.length > before) return synthetic;
+    s.routers.delete(synthetic);
+    return undefined;
+  };
+  /** Fastify's register(plugin, { prefix }): a plugin function, module or folder, at a prefix. */
+  const registerCall = (parent: string, args: Node[], line: number, alias: Alias) => {
+    const options = unwrap(args[1]);
+    const option = (key: string) =>
+      options?.type === 'ObjectExpression'
+        ? options.properties.find((p: Node) => p.key?.name === key || p.key?.value === key)
+        : undefined;
+    const given = option('prefix');
+    const read = given ? pathOf(given.value) : '';
+    const prefixes = read === undefined ? undefined : [read];
+    const plugin = unwrap(args[0]);
+    // An inline plugin: register(async (instance) => { instance.get(…) }, { prefix }).
+    const inline = isFunction(plugin) ? plugin : pluginInside(plugin);
+    if (inline) {
+      const loc = plugin.loc?.start;
+      const synthetic = pluginRouter(
+        `register@${loc?.line}:${loc?.column}`,
+        inline,
+        alias,
+        inline !== plugin,
+      );
+      if (synthetic)
+        s.mounts.push({ parent, prefixes, children: [{ kind: 'name', name: synthetic }], line });
+      return;
+    }
+    // @fastify/autoload: register(AutoLoad, { dir: path.join(__dirname, 'routes') }).
+    const callee = plugin?.type === 'Identifier' ? s.bindings.get(plugin.name) : undefined;
+    if ((callee && AUTOLOAD.has(callee.source)) || AUTOLOAD.has(requireSource(plugin) ?? '')) {
+      const folder = folderOf(option('dir')?.value);
+      const nested = unwrap(option('options')?.value);
+      const inner =
+        nested?.type === 'ObjectExpression'
+          ? nested.properties.find(
+              (p: Node) => p.key?.name === 'prefix' || p.key?.value === 'prefix',
+            )
+          : undefined;
+      const prefix = inner ? pathOf(inner.value) : '';
+      if (folder !== undefined) {
+        s.mounts.push({
+          parent,
+          prefixes: prefix === undefined ? undefined : [prefix],
+          children: [{ kind: 'folder', folder }],
+          line,
+        });
+      }
+      return;
+    }
+    // fp(serviceApp): the plugin inside, with the prefix ignored as fastify-plugin does.
+    const inner = wrapped(plugin);
+    const target = child(inner ?? plugin);
+    if (target)
+      s.mounts.push({ parent, prefixes: inner ? [''] : prefixes, children: [target], line });
+  };
+  /** A folder written as `path.join(__dirname, 'routes')` or `join(import.meta.dirname, 'routes')`. */
+  const folderOf = (node: Node): string | undefined => {
+    const value = unwrap(node);
+    if (!isCall(value)) return undefined;
+    const callee = unwrap(value.callee);
+    const join =
+      (callee?.type === 'Identifier' && callee.name === 'join') ||
+      (isMember(callee) && (propertyName(callee) === 'join' || propertyName(callee) === 'resolve'));
+    const [base, ...rest] = value.arguments.map(unwrap);
+    const here =
+      (base?.type === 'Identifier' && base.name === '__dirname') ||
+      (isMember(base) && base.object?.type === 'MetaProperty' && propertyName(base) === 'dirname');
+    const parts = rest.map(stringOf);
+    if (!join || !here || parts.some((part: string | undefined) => part === undefined))
+      return undefined;
+    return posix.normalize(posix.join(posix.dirname(path), ...parts));
+  };
+
   /** Routes, mounts, and functions handed a router, as `registerRoutes(app)` is. */
   const visitCall = (node: Node, alias: Alias) => {
     if (!isCall(node)) return;
@@ -413,7 +563,32 @@ export function summarize(path: string, text: string): FileSummary | undefined {
       }
       return;
     }
-    if (name === 'use' && (router?.framework === 'express' || router?.framework === 'koa')) {
+    const framework = router?.framework;
+    if (name === 'route' && framework !== 'hono' && unwrap(args[0])?.type === 'ObjectExpression') {
+      // Fastify: route({ method: ['GET', 'HEAD'], url: '/x', handler }).
+      const options = unwrap(args[0]);
+      const option = (key: string) =>
+        options.properties.find((p: Node) => p.key?.name === key || p.key?.value === key)?.value;
+      const path = pathOf(option('url') ?? option('path'));
+      const methods = unwrap(option('method'));
+      const names =
+        methods?.type === 'ArrayExpression' ? methods.elements.map(stringOf) : [stringOf(methods)];
+      if (path === undefined) return;
+      for (const method of names) {
+        if (typeof method === 'string') {
+          s.routes.push({ router: on.router, method: method.toUpperCase(), path, line });
+        }
+      }
+      return;
+    }
+    if (name === 'register' && (framework === 'fastify' || framework === undefined)) {
+      registerCall(on.router, args, line, alias);
+      return;
+    }
+    if (
+      name === 'use' &&
+      (framework === 'express' || framework === 'koa' || framework === undefined)
+    ) {
       const first = unwrap(args[0]);
       const prefixes = pathsOf(first);
       if (prefixes) {
@@ -450,7 +625,7 @@ export function summarize(path: string, text: string): FileSummary | undefined {
   walk(ast.program, (node) => visitCall(node, globalAlias));
 
   // Functions that are handed a router: their first parameter stands for it.
-  const named: { name: string; fn: Node }[] = [];
+  const named: { name: string; fn: Node; wrapped?: boolean }[] = [];
   walk(ast.program, (node) => {
     if (node.type === 'FunctionDeclaration' && node.id)
       named.push({ name: node.id.name, fn: node });
@@ -460,41 +635,44 @@ export function summarize(path: string, text: string): FileSummary | undefined {
       isFunction(unwrap(node.init))
     ) {
       named.push({ name: node.id.name, fn: unwrap(node.init) });
-    } else if (node.type === 'ExportDefaultDeclaration' && isFunction(unwrap(node.declaration))) {
+    } else if (
+      node.type === 'VariableDeclarator' &&
+      node.id.type === 'Identifier' &&
+      pluginInside(node.init)
+    ) {
+      named.push({ name: node.id.name, fn: pluginInside(node.init), wrapped: true });
+    } else if (
+      node.type === 'ExportDefaultDeclaration' &&
+      (isFunction(unwrap(node.declaration)) ||
+        (node.declaration?.type === 'FunctionDeclaration' && !node.declaration.id))
+    ) {
+      // `export default async function (fastify) {…}` is a declaration without a name.
       named.push({ name: '(default)', fn: unwrap(node.declaration) });
+      s.exports.set('default', '(default)');
+    } else if (node.type === 'ExportDefaultDeclaration' && pluginInside(node.declaration)) {
+      named.push({ name: '(default)', fn: pluginInside(node.declaration), wrapped: true });
       s.exports.set('default', '(default)');
     } else if (
       node.type === 'AssignmentExpression' &&
       isMember(node.left) &&
-      isFunction(unwrap(node.right))
+      (isFunction(unwrap(node.right)) || pluginInside(node.right))
     ) {
       const object = unwrap(node.left.object);
       const prop = propertyName(node.left);
+      const wrapped = !isFunction(unwrap(node.right));
+      const fn = wrapped ? pluginInside(node.right) : unwrap(node.right);
       if (object?.type === 'Identifier' && object.name === 'module' && prop === 'exports') {
-        named.push({ name: '(default)', fn: unwrap(node.right) });
+        named.push({ name: '(default)', fn, wrapped });
         s.exports.set('default', '(default)');
       } else if (object?.type === 'Identifier' && object.name === 'exports' && prop) {
-        named.push({ name: `(${prop})`, fn: unwrap(node.right) });
+        named.push({ name: `(${prop})`, fn, wrapped });
         s.exports.set(prop, `(${prop})`);
       }
     }
   });
-  for (const { name, fn } of named) {
-    const param = unwrap(
-      fn.params?.[0]?.type === 'AssignmentPattern' ? fn.params[0].left : fn.params?.[0],
-    );
-    if (param?.type !== 'Identifier' || s.routers.has(param.name)) continue;
-    const typed = param.typeAnnotation?.typeAnnotation?.typeName;
-    const type = typed?.type === 'TSQualifiedName' ? typed.right?.name : typed?.name;
-    const framework: Framework =
-      type === 'Hono' ? 'hono' : type === 'Koa' || type === 'KoaRouter' ? 'koa' : 'express';
-    const synthetic = `${name}()`;
-    s.routers.set(synthetic, { framework, app: false, prefix: '' });
-    const before = s.routes.length + s.mounts.length;
-    const alias: Alias = (local) => (local === param.name ? synthetic : globalAlias(local));
-    walk(fn.body, (node) => visitCall(node, alias));
-    if (s.routes.length + s.mounts.length > before) s.paramRouters.set(name, synthetic);
-    else s.routers.delete(synthetic);
+  for (const { name, fn, wrapped } of named) {
+    const synthetic = pluginRouter(name, fn, globalAlias, wrapped === true);
+    if (synthetic) s.paramRouters.set(name, synthetic);
   }
 
   const empty = s.routers.size === 0 && s.exports.size === 0 && s.reexports.size === 0;
@@ -543,7 +721,10 @@ export const ORPHAN = 'Its router is not mounted anywhere the scan could follow.
  * Joins every file's routes into full paths: from each app, through every mount, across files.
  * Routers no app mounts still have their routes reported, as inferred.
  */
-export function resolveRoutes(summaries: readonly FileSummary[]): ScanRoute[] {
+export function resolveRoutes(
+  summaries: readonly FileSummary[],
+  entries: readonly string[] = [],
+): ScanRoute[] {
   const byPath = new Map(summaries.map((summary) => [summary.path, summary]));
   const files = new Set(byPath.keys());
   const key = (file: string, name: string) => `${file}#${name}`;
@@ -573,7 +754,11 @@ export function resolveRoutes(summaries: readonly FileSummary[]): ScanRoute[] {
     return exported(file, binding.source, binding.imported, depth + 1);
   };
   const resolve = (file: string, ref: ChildRef): Resolved =>
-    ref.kind === 'name' ? named(file, ref.name) : exported(file, ref.source, ref.imported, 0);
+    ref.kind === 'name'
+      ? named(file, ref.name)
+      : ref.kind === 'module'
+        ? exported(file, ref.source, ref.imported, 0)
+        : undefined;
 
   const routers = new Map<string, RouterDef & { file: string }>();
   const edges = new Map<string, { child: string; prefixes: string[] | undefined; at: string }[]>();
@@ -582,6 +767,13 @@ export function resolveRoutes(summaries: readonly FileSummary[]): ScanRoute[] {
     for (const [name, router] of summary.routers) {
       routers.set(key(summary.path, name), { ...router, file: summary.path });
     }
+  }
+  // Files a command starts, such as `fastify start app.js`: the plugin they export is the app.
+  for (const entry of entries) {
+    const local = byPath.get(entry)?.exports.get('default');
+    const target = local ? named(entry, local) : undefined;
+    const router = target?.kind === 'router' ? routers.get(target.id) : undefined;
+    if (router) router.app = true;
   }
   const link = (parent: string, child: string, prefixes: string[] | undefined, at: string) => {
     if (child === parent) return;
@@ -603,6 +795,27 @@ export function resolveRoutes(summaries: readonly FileSummary[]): ScanRoute[] {
         // Otherwise it is a prefix the scan cannot read: prefixes stay unknown.
       }
       for (const ref of mount.children) {
+        if (ref.kind === 'folder') {
+          // @fastify/autoload: every plugin file in the folder, at the prefix of its subfolder;
+          // a folder named `_id` is the parameter `:id`.
+          for (const plugin of summaries) {
+            if (!plugin.path.startsWith(`${ref.folder}/`)) continue;
+            if (/^autohooks\.[cm]?[jt]s$/.test(posix.basename(plugin.path))) continue;
+            const local = plugin.exports.get('default');
+            const target = local ? named(plugin.path, local) : undefined;
+            if (target?.kind !== 'router') continue;
+            const sub = posix.dirname(posix.relative(ref.folder, plugin.path));
+            const folderPrefix =
+              sub === '.' ? '' : sub.replace(/(^|\/)_([A-Za-z_$][\w$]*)/g, '$1:$2');
+            link(
+              parent,
+              target.id,
+              prefixes?.map((p) => joinRoute(p, folderPrefix)),
+              at,
+            );
+          }
+          continue;
+        }
         const target = resolve(summary.path, ref);
         // Middleware arguments are not routers and are left out.
         if (target?.kind === 'router') link(parent, target.id, prefixes, at);
@@ -619,10 +832,13 @@ export function resolveRoutes(summaries: readonly FileSummary[]): ScanRoute[] {
     note: string | undefined,
     unreadable: Unreadable,
     seen: Set<string>,
+    inherited?: Framework,
   ) => {
     const def = routers.get(router);
     if (!def || seen.has(router)) return;
     visited.add(router);
+    // A function handed a router without saying what kind is the kind of whatever mounts it.
+    const framework = def.framework ?? inherited ?? 'express';
     const base = joinRoute(prefix, def.prefix);
     const summary = byPath.get(def.file);
     for (const route of summary?.routes ?? []) {
@@ -632,7 +848,7 @@ export function resolveRoutes(summaries: readonly FileSummary[]): ScanRoute[] {
         method: route.method,
         path: displayPath(full),
         canonical: canonicalize(full, 'express'),
-        framework: def.framework,
+        framework,
         evidence: `${def.file}:${route.line}`,
         confidence: note ? 'inferred' : 'confirmed',
         ...(note ? { note } : {}),
@@ -640,14 +856,16 @@ export function resolveRoutes(summaries: readonly FileSummary[]): ScanRoute[] {
       });
     }
     const next = new Set(seen).add(router);
-    for (const { child, prefixes, at } of edges.get(router) ?? []) {
+    for (const { child, prefixes: given, at } of edges.get(router) ?? []) {
+      // A plugin wrapped in fastify-plugin ignores the prefix it is registered with.
+      const prefixes = routers.get(child)?.ignoresMountPrefix ? [''] : given;
       const childNote = note ?? (prefixes === undefined ? UNREADABLE : undefined);
       const before = canonicalize(base, 'express');
       const childUnreadable =
         unreadable ??
         (prefixes === undefined ? { at, before: before === '/' ? '' : before } : undefined);
       for (const mountPrefix of prefixes ?? [''])
-        emit(child, joinRoute(base, mountPrefix), childNote, childUnreadable, next);
+        emit(child, joinRoute(base, mountPrefix), childNote, childUnreadable, next, framework);
     }
   };
 
@@ -677,22 +895,58 @@ export function resolveRoutes(summaries: readonly FileSummary[]): ScanRoute[] {
 }
 
 /** Finds routes in JavaScript and TypeScript: Express, Hono and Koa routers, mounted across files. */
+/**
+ * Files that package.json scripts start with `fastify start app.js`: fastify-cli runs the plugin
+ * they export as the app. A TypeScript project starts its build output (`dist/app.js`), so its
+ * source (`src/app.ts`) is listed too.
+ */
+export function startedFiles(path: string, text: string): string[] {
+  let scripts: unknown;
+  try {
+    scripts = (JSON.parse(text) as { scripts?: unknown }).scripts;
+  } catch {
+    return [];
+  }
+  if (!scripts || typeof scripts !== 'object') return [];
+  const dir = posix.dirname(path);
+  const files: string[] = [];
+  for (const command of Object.values(scripts)) {
+    if (typeof command !== 'string') continue;
+    for (const match of command.matchAll(/\bfastify\s+start\b([^&|;]*)/g)) {
+      const file = (match[1] ?? '').split(/\s+/).find((token) => /\.[cm]?[jt]s$/.test(token));
+      if (!file) continue;
+      const started = posix.normalize(posix.join(dir, file));
+      files.push(started);
+      if (/(^|\/)(dist|build)\//.test(started)) {
+        files.push(started.replace(/(^|\/)(dist|build)\//, '$1src/').replace(/\.[cm]?js$/, '.ts'));
+      }
+    }
+  }
+  return files;
+}
+
 export class JsRoutesDetector implements Detector {
   readonly #summaries: FileSummary[] = [];
+  readonly #entries: string[] = [];
 
   wants(path: string, language: Language | undefined): boolean {
+    if (posix.basename(path) === 'package.json') return !isTestPath(path);
     const code = language?.id === 'typescript' || language?.id === 'javascript';
     // Tests start fake servers; their routes are not the project's.
     return code && !path.endsWith('.d.ts') && !isTestPath(path);
   }
 
   file({ path, text }: ScannedFile): void {
+    if (posix.basename(path) === 'package.json') {
+      this.#entries.push(...startedFiles(path, text));
+      return;
+    }
     if (!WORTH_PARSING.test(text)) return;
     const summary = summarize(path, text);
     if (summary) this.#summaries.push(summary);
   }
 
   routes(): ScanRoute[] {
-    return resolveRoutes(this.#summaries);
+    return resolveRoutes(this.#summaries, this.#entries);
   }
 }
