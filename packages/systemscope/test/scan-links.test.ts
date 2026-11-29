@@ -91,7 +91,7 @@ describe('linking calls to routes', () => {
     const owner = (file: string) => file.split('/')[0];
     const routes = [
       route('GET', '/health', 'api/app.ts:3'),
-      route('GET', '/health', 'asr/main.py:9'),
+      route('GET', '/health', 'images/main.py:9'),
       route('GET', '/health', 'search/main.go:4'),
       route('GET', '/v1/me', 'api/routes/me.ts:2'),
     ];
@@ -114,35 +114,35 @@ describe('linking calls to routes', () => {
   it('lets the base of a call pick between parts that answer it alike, as a guess', () => {
     const owner = (file: string) => file.split('/')[0];
     const routes = [
-      route('POST', '/transcribe', 'asr/main.py:9'),
-      route('POST', '/transcribe', 'lang/main.py:30'),
+      route('POST', '/query', 'search/main.py:9'),
+      route('POST', '/query', 'reco/main.py:30'),
       route('GET', '/health', 'api/app.ts:3'),
-      route('GET', '/health', 'asr/main.py:4'),
+      route('GET', '/health', 'search/main.py:4'),
     ];
     const based = (path: string, evidence: string, base: string): ScanCall => ({
       ...call(path === '/health' ? 'GET' : 'POST', path, evidence),
       base,
     });
     const calls = [
-      based('/transcribe', 'api/services/asr.ts:43', '${env.asrUrl}'),
+      based('/query', 'api/services/search.ts:21', '${env.searchUrl}'),
       // Nothing in `BASE` says which of the two it is.
-      based('/transcribe', 'api/services/both.ts:8', '${BASE}'),
-      // The API has /health too, but the base names the ASR worker.
-      based('/health', 'api/scripts/check.mjs:2', '${process.env.ASR_URL}'),
-      based('/transcribe', 'api/services/mt.ts:61', '${env.langUrl}'),
+      based('/query', 'api/services/both.ts:8', '${BASE}'),
+      // The API has /health too, but the base names the search service.
+      based('/health', 'api/scripts/check.mjs:2', '${process.env.SEARCH_URL}'),
+      based('/query', 'api/services/reco.ts:17', '${env.recoUrl}'),
     ];
     const cross = crossLinks(linkCalls(routes, calls), owner, (folder) => [folder]);
     expect(cross.map(({ link, from, to, named }) => [from, to, named, link.call.evidence])).toEqual(
       [
-        ['api', 'asr', true, 'api/services/asr.ts:43'],
-        ['api', 'asr', true, 'api/scripts/check.mjs:2'],
-        ['api', 'lang', true, 'api/services/mt.ts:61'],
+        ['api', 'search', true, 'api/services/search.ts:21'],
+        ['api', 'search', true, 'api/scripts/check.mjs:2'],
+        ['api', 'reco', true, 'api/services/reco.ts:17'],
       ],
     );
     const arrows = folderLinks(linkCalls(routes, calls), owner);
     expect(arrows.map((a) => [a.from, a.to, a.confidence, a.calls])).toEqual([
-      ['api', 'asr', 'inferred', 2],
-      ['api', 'lang', 'inferred', 1],
+      ['api', 'reco', 'inferred', 1],
+      ['api', 'search', 'inferred', 2],
     ]);
   });
 

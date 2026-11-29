@@ -116,7 +116,7 @@ const VAGUE = new Set([
   'the',
 ]);
 
-/** The words of a name: `asrUrl`, `ASR_URL` and `workers/asr` all say `asr`. */
+/** The words of a name: `searchUrl`, `SEARCH_URL` and `services/search` all say `search`. */
 function wordsOf(text: string): string[] {
   return text
     .replace(/([a-z0-9])([A-Z])/g, '$1 $2')
@@ -125,7 +125,7 @@ function wordsOf(text: string): string[] {
     .filter((word) => word.length >= 3 && !VAGUE.has(word));
 }
 
-/** Two words agree when one starts the other: `lang` and `language`, `asr` and `asr`. */
+/** Two words agree when one starts the other: `reco` and `recommend`, `search` and `search`. */
 const agree = (a: string, b: string) => a.startsWith(b) || b.startsWith(a);
 
 /** The one part, of those that answer a call alike, that the call's base names. */
@@ -146,8 +146,8 @@ function namedBy<Owner>(
 
 /**
  * The links that show one part calling another. When the best fits of a call are routes of
- * several parts, its base may name one of them: `${env.asrUrl}/transcribe` goes to the ASR
- * worker even when the language server has `/transcribe` too, as a guess. Otherwise it draws no
+ * several parts, its base may name one of them: `${env.searchUrl}/query` goes to the search
+ * service even when the recommendations service has `/query` too, as a guess. Otherwise it draws no
  * arrow: a smoke script calling its own service's `/health` would be taken for a call to every
  * other service with one, and a wrong arrow is worse than a missing one, which a person adds.
  * `namesOf` gives the names of a part: its id, its folder.
