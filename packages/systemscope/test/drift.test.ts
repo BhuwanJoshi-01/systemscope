@@ -1,0 +1,187 @@
+import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { dirname, join } from 'node:path';
+import type { DriftItem } from '@systemscope/spec';
+import { afterEach, describe, expect, it } from 'vitest';
+import { computeDrift } from '../src/drift/drift.ts';
+import { loadManifest } from '../src/manifest/load.ts';
+import { scanProject } from '../src/scan/scan.ts';
+
+const made: string[] = [];
+afterEach(async () => {
+  for (const dir of made.splice(0)) await rm(dir, { recursive: true, force: true });
+});
+
+const CODE: Record<string, string> = {
+  'api/src/app.ts': [
+    "import express from 'express';",
+    "import { users } from './users';",
+    'const app = express();',
+    "app.get('/health', (req, res) => res.send('ok'));",
+    "app.use('/users', users);",
+    'export default app;',
+  ].join('\n'),
+  'api/src/users.ts': [
+    "import { Router } from 'express';",
+    'export const users = Router();',
+    "users.get('/', (req, res) => res.json([]));",
+    "users.get('/:id', (req, res) => res.json({}));",
+  ].join('\n'),
+  'worker/main.py': 'print("work")\n',
+};
+
+/** A project with the code above and this manifest; returns what drift finds. */
+async function drift(manifest: string, extra: Record<string, string> = {}): Promise<DriftItem[]> {
+  const dir = await mkdtemp(join(tmpdir(), 'ss-drift-'));
+  made.push(dir);
+  for (const [path, content] of Object.entries({
+    ...CODE,
+    ...extra,
+    'systemscope.yaml': manifest,
+  })) {
+    await mkdir(dirname(join(dir, path)), { recursive: true });
+    await writeFile(join(dir, path), content);
+  }
+  const loaded = await loadManifest(dir);
+  if (!loaded.manifest || !loaded.graph) throw new Error(JSON.stringify(loaded.diagnostics));
+  const scan = await scanProject(dir);
+  return computeDrift({
+    loaded: { ...loaded, manifest: loaded.manifest, graph: loaded.graph },
+    scan,
+  });
+}
+
+const IN_SYNC = [
+  'version: 1',
+  'name: Shop',
+  'nodes:',
+  '  api:',
+  '    kind: service',
+  '    tech: [typescript, express]',
+  '    code: api',
+  '    endpoints:',
+  '      health: { method: GET, path: /health }',
+  '      users.list: { method: GET, path: /users }',
+  '      users.get: { method: GET, path: "/users/{id}" }',
+  '',
+].join('\n');
+
+describe('drift between the map and the code', () => {
+  it('finds nothing when they agree', async () => {
+    expect(await drift(IN_SYNC)).toEqual([]);
+  });
+
+  it('reports a route missing from the map at its line, with YAML to add', async () => {
+    const items = await drift(
+      IN_SYNC.replace('      users.get: { method: GET, path: "/users/{id}" }\n', ''),
+    );
+    expect(items).toEqual([
+      {
+        kind: 'endpoint-missing-in-map',
+        severity: 'error',
+        fingerprint: expect.stringMatching(/^[0-9a-f]{12}$/),
+        message: "GET /users/{id} is in api's code but not on the map.",
+        node: 'api',
+        route: { method: 'GET', path: '/users/{id}', canonical: '/users/{}' },
+        at: { file: 'api/src/users.ts', line: 4 },
+        suggestion: {
+          file: 'systemscope.yaml',
+          under: 'nodes.api.endpoints',
+          yaml: 'users.get: { method: GET, path: "/users/{id}", evidence: "api/src/users.ts:4", confidence: confirmed }',
+        },
+      },
+    ]);
+  });
+
+  it('reports an endpoint missing from the code at its line in the manifest', async () => {
+    const items = await drift(
+      IN_SYNC.replace(
+        '      health: { method: GET, path: /health }',
+        '      health: { method: GET, path: /health }\n      orders: { method: POST, path: /orders }\n      maybe: { method: GET, path: /maybe, confidence: inferred }',
+      ),
+    );
+    expect(items.map((i) => [i.kind, i.severity, i.endpoint, i.at])).toEqual([
+      [
+        'endpoint-missing-in-code',
+        'error',
+        'api.orders',
+        { file: 'systemscope.yaml', line: 10, column: 7 },
+      ],
+      [
+        'endpoint-missing-in-code',
+        'warning',
+        'api.maybe',
+        { file: 'systemscope.yaml', line: 11, column: 7 },
+      ],
+    ]);
+  });
+
+  it('notes parts it cannot check, and code folders that are gone', async () => {
+    const items = await drift(
+      `${IN_SYNC}  worker:\n    kind: worker\n    tech: [python, fastapi]\n    code: worker\n    endpoints:\n      ping: { method: GET, path: /ping }\n  billing:\n    kind: service\n    endpoints:\n      pay: { method: POST, path: /pay }\n  old:\n    kind: service\n    tech: [express]\n    code: services/old\n`,
+    );
+    expect(items.map((i) => [i.kind, i.severity, i.node, i.message])).toEqual([
+      ['code-folder-missing', 'error', 'old', "old's code folder services/old does not exist."],
+      [
+        'unverifiable',
+        'info',
+        'billing',
+        "billing's endpoints cannot be checked: it has no code folder. Set code: to the folder of its source.",
+      ],
+      [
+        'unverifiable',
+        'info',
+        'worker',
+        "worker's endpoints cannot be checked yet: the scanner does not read its framework.",
+      ],
+    ]);
+  });
+
+  it('warns about evidence pointing at files that are gone', async () => {
+    const items = await drift(
+      IN_SYNC.replace(
+        '      health: { method: GET, path: /health }',
+        '      health: { method: GET, path: /health, evidence: "api/src/old.ts:4" }',
+      ),
+    );
+    expect(items).toMatchObject([
+      {
+        kind: 'evidence-stale',
+        severity: 'warning',
+        message: 'Evidence api/src/old.ts:4 points at a file that no longer exists.',
+        at: { file: 'systemscope.yaml', line: 9 },
+      },
+    ]);
+  });
+
+  it('counts routes in folders no node claims, without failing on them', async () => {
+    const items = await drift(IN_SYNC, {
+      'tools/admin.ts': [
+        "import express from 'express';",
+        'const admin = express();',
+        "admin.get('/admin', (req, res) => res.end());",
+      ].join('\n'),
+    });
+    expect(items).toMatchObject([
+      {
+        kind: 'unverifiable',
+        severity: 'info',
+        message: "1 route is in folders no node's code: points at, so it was not compared.",
+      },
+    ]);
+  });
+
+  it('keeps fingerprints when only lines move', async () => {
+    const before = await drift(
+      IN_SYNC.replace('      users.list: { method: GET, path: /users }\n', ''),
+    );
+    const after = await drift(
+      IN_SYNC.replace('      users.list: { method: GET, path: /users }\n', ''),
+      {
+        'api/src/users.ts': `// moved down\n\n${CODE['api/src/users.ts']}`,
+      },
+    );
+    expect(after[0]?.at?.line).toBe((before[0]?.at?.line ?? 0) + 2);
+    expect(after[0]?.fingerprint).toBe(before[0]?.fingerprint);
+  });
+});
