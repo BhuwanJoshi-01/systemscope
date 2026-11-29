@@ -1,5 +1,5 @@
 import { type ConnectionState, useConnection } from '../api/events.ts';
-import { useRunner } from '../state/source.ts';
+import { useRunner, useSource } from '../state/source.ts';
 
 const LABELS: Record<ConnectionState, string> = {
   connecting: 'Connecting',
@@ -11,6 +11,19 @@ const LABELS: Record<ConnectionState, string> = {
 export function StatusPill() {
   const state = useConnection((s) => s.state);
   const runner = useRunner();
+  const source = useSource((s) => s.source);
+  if (source === 'snapshot') {
+    return (
+      <span
+        role="status"
+        title="A map exported with systemscope export static. It calls nothing."
+        className="flex h-6 items-center gap-1.5 rounded-full border border-accent/50 px-2.5 text-xs text-accent"
+      >
+        <span className="h-1.5 w-1.5 rounded-full bg-accent" />
+        Snapshot
+      </span>
+    );
+  }
   if (!runner) {
     return (
       <span
