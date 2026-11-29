@@ -32,7 +32,8 @@ systemscope skill install      # give your AI agent the skill that maps a reposi
 ```
 
 `test` writes JUnit (`--junit`) and JSON (`--json`), and both `test` and `check` can annotate
-pull requests (`--format github`). `export k6` turns load tests into a k6 script for bigger runs.
+pull requests (`--format github`). `export k6` turns load tests into a k6 script for bigger runs,
+and `export mermaid` draws the map as a Mermaid chart that GitHub shows in a README.
 
 ## Live mode
 
