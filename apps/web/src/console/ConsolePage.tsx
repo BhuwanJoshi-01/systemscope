@@ -17,6 +17,7 @@ import { MethodBadge } from '../ui/parts.tsx';
 import { curlFor } from './curl.ts';
 import { callPayload, type Draft, draftFromEndpoint, EMPTY_DRAFT, type Row } from './draft.ts';
 import { ResponseView } from './ResponseView.tsx';
+import { SaveAsTest } from './SaveAsTest.tsx';
 
 const METHODS = ['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'HEAD', 'OPTIONS'];
 const field =
@@ -338,7 +339,8 @@ export function ConsolePage({ graph, manifest }: { graph: Graph; manifest: Manif
       <section aria-label="Answer" className="min-w-0 overflow-auto p-4">
         {run ? (
           <>
-            <div className="mb-3 flex justify-end">
+            <div className="mb-10 flex justify-end gap-2">
+              <SaveAsTest draft={draft} endpoint={endpoint} env={env} />
               <CopyCurl run={run} />
             </div>
             <ResponseView run={run} />
