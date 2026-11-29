@@ -21,6 +21,7 @@ import {
   UNTRUSTED_REASON,
 } from '../engine/call-engine.ts';
 import { TestRunner } from '../engine/tests.ts';
+import { isThisMachine } from '../guards/hosts.ts';
 import { ConfirmationStore, decide, UnlockStore } from '../guards/policy.ts';
 import type { SendOptions } from '../http/client.ts';
 import type { LoadedManifest } from '../manifest/load.ts';
@@ -198,9 +199,24 @@ export class CallService {
       }
     }
     const ids = tests.map(([id]) => id);
-    // A load anywhere but this machine is asked for every time, whatever it calls.
+    // A load anywhere but this machine is asked for every time, whatever it calls. An
+    // environment the manifest calls local counts only when every load goes to this machine by
+    // its very address, since a manifest could call any environment local.
     const loads = tests.filter(([, test]) => test.type === 'load').map(([id]) => id);
-    const sharedLoad = loads.length > 0 && environment.kind !== 'local';
+    const elsewhere = tests
+      .filter(([, test]) => test.type === 'load')
+      .some(([, test]) =>
+        runner.callsOf(test).some((ref) => {
+          try {
+            const base = planCall(graph, manifest, request.env, { endpoint: ref }).parts.base;
+            return !isThisMachine(new URL(base).hostname);
+          } catch {
+            // A placeholder in the address, or no plan: it could be anywhere.
+            return true;
+          }
+        }),
+      );
+    const sharedLoad = loads.length > 0 && (environment.kind !== 'local' || elsewhere);
     const fingerprint = createHash('sha256')
       .update(JSON.stringify(['tests', request.env, ids, [...changing], loads]))
       .digest('hex');
