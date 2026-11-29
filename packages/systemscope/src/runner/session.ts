@@ -82,16 +82,19 @@ const MUTATING = new Set(['POST', 'PUT', 'PATCH', 'DELETE']);
 
 /**
  * Changing requests must come from the UI itself: a matching Origin and a
- * JSON body. A form or script on another site can do neither.
+ * JSON body. A form or script on another site can do neither. Paths in
+ * `except` make their own checks: OpenTelemetry exporters send no Origin, and
+ * send protobuf.
  */
-export function sameOriginWrites(port: number): MiddlewareHandler {
+export function sameOriginWrites(port: number, except: readonly string[] = []): MiddlewareHandler {
   const allowed = new Set([
     `http://127.0.0.1:${port}`,
     `http://localhost:${port}`,
     `http://[::1]:${port}`,
   ]);
+  const own = new Set(except);
   return async (c, next) => {
-    if (MUTATING.has(c.req.method)) {
+    if (MUTATING.has(c.req.method) && !own.has(new URL(c.req.url).pathname)) {
       const origin = c.req.header('origin');
       if (!origin || !allowed.has(origin)) {
         return c.json({ error: 'Changes must come from the SystemScope page itself.' }, 403);

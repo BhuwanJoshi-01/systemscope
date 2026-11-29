@@ -1,4 +1,5 @@
 import { Hono } from 'hono';
+import type { LiveService } from '../live/service.ts';
 import { VERSION } from '../version.ts';
 import { registerCallRoutes } from './call-routes.ts';
 import type { CallService } from './calls.ts';
@@ -7,6 +8,7 @@ import { registerEditRoutes } from './edit-routes.ts';
 import { EventHub } from './events.ts';
 import { registerExportRoutes } from './export-routes.ts';
 import { registerLayoutRoutes } from './layout-routes.ts';
+import { OTLP_TRACES, registerLiveRoutes } from './live-routes.ts';
 import { loopbackOnly, securityHeaders } from './security.ts';
 import { createSessions, type Sessions, sameOriginWrites, sessionAuth } from './session.ts';
 import { staticHandler } from './static.ts';
@@ -31,6 +33,8 @@ export interface RunnerContext {
   calls?: CallService;
   /** Compares the map with the code at /api/drift. On by default; off for a project with no code. */
   drift?: boolean;
+  /** Live mode: spans from OpenTelemetry exporters at /v1/traces, and /api/live for the page. */
+  live?: LiveService;
 }
 
 /** Builds the runner's HTTP app. Kept free of I/O so tests can call it directly. */
@@ -41,7 +45,8 @@ export function createApp(ctx: RunnerContext): Hono {
   app.use('*', securityHeaders());
   app.use('*', loopbackOnly(ctx.port));
   app.use('*', sessionAuth(sessions));
-  app.use('*', sameOriginWrites(ctx.port));
+  // Exporters send spans with no Origin and in protobuf: /v1/traces makes its own checks.
+  app.use('*', sameOriginWrites(ctx.port, ctx.live ? [OTLP_TRACES] : []));
 
   app.get('/api/health', (c) =>
     c.json({ ok: true, name: 'systemscope', version: VERSION, manifest: ctx.manifestPath }),
@@ -59,6 +64,7 @@ export function createApp(ctx: RunnerContext): Hono {
   if (ctx.workspace) registerEditRoutes(app, ctx.workspace);
   if (ctx.workspace) registerLayoutRoutes(app, ctx.workspace);
   if (ctx.workspace) registerExportRoutes(app, ctx.workspace);
+  if (ctx.live) registerLiveRoutes(app, ctx.live);
 
   // Everything that is not the API is the web UI.
   const ui = staticHandler(ctx.uiDir);
