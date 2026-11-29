@@ -1,0 +1,15 @@
+version: 1
+name: Shop
+nodes:
+  web:
+    kind: frontend
+    label: Web shop
+    uses:
+      - { to: api, protocol: http }
+  api:
+    kind: service
+    label: API
+    tech: [typescript, express]
+    endpoints:
+      health: { method: GET, path: /health }
+      users.get: { method: GET, path: "/users/{id}" }

@@ -1,0 +1,11 @@
+version: 1
+name: Shop
+nodes:
+  web:
+    kind: frontend
+    uses:
+      - to: api
+        protocol: http
+        label: calls
+      - to: cdn
+        protocol: http

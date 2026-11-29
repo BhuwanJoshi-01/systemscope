@@ -1,0 +1,10 @@
+version: 1
+name: Shop
+nodes:
+  api:
+    kind: service
+    budget: &fast { p95: 100ms }
+  search:
+    kind: service
+    label: Search
+    budget: *fast

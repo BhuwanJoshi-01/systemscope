@@ -1,0 +1,8 @@
+# yaml-language-server: $schema=https://example.com/systemscope.schema.json
+#
+# Your architecture, as data.
+
+version: 1
+name: Shop
+nodes:
+  api: { kind: service }

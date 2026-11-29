@@ -1,0 +1,302 @@
+import { readFileSync } from 'node:fs';
+import { fileURLToPath } from 'node:url';
+import { EditError, type EditOp, type ManifestPath } from '@systemscope/spec';
+import { describe, expect, it } from 'vitest';
+import { editYaml } from '../src/edit/yaml-edit.ts';
+
+const FIXTURES = fileURLToPath(new URL('./fixtures/edit/', import.meta.url));
+const fixture = (name: string) => readFileSync(`${FIXTURES}${name}`, 'utf8');
+const DEMO = fileURLToPath(
+  new URL('../../../examples/demo-shop/systemscope.yaml', import.meta.url),
+);
+
+/** The lines that differ between two texts: what the edit removed and what it added. */
+function hunk(before: string, after: string) {
+  const a = before.split('\n');
+  const b = after.split('\n');
+  let start = 0;
+  while (start < a.length && start < b.length && a[start] === b[start]) start++;
+  let endA = a.length;
+  let endB = b.length;
+  while (endA > start && endB > start && a[endA - 1] === b[endB - 1]) {
+    endA--;
+    endB--;
+  }
+  return { removed: a.slice(start, endA), added: b.slice(start, endB) };
+}
+
+interface Case {
+  fixture: string;
+  path: ManifestPath;
+  value: string | number | boolean | null;
+  from: string;
+  to: string;
+}
+
+/** One scalar edit per style of YAML, and the one line each may change. */
+const CASES: Case[] = [
+  {
+    fixture: 'basic.yaml',
+    path: ['nodes', 'api', 'label'],
+    value: 'Shop API',
+    from: '    label: API',
+    to: '    label: Shop API',
+  },
+  {
+    fixture: 'four-space.yaml',
+    path: ['nodes', 'api', 'kind'],
+    value: 'worker',
+    from: '        kind: service',
+    to: '        kind: worker',
+  },
+  {
+    fixture: 'comments.yaml',
+    path: ['nodes', 'api', 'label'],
+    value: 'Shop API',
+    from: '    label: API      # shown on the card',
+    to: '    label: Shop API      # shown on the card',
+  },
+  {
+    fixture: 'quoted-double.yaml',
+    path: ['name'],
+    value: 'Shop & Co',
+    from: 'name: "Shop"',
+    to: 'name: "Shop & Co"',
+  },
+  {
+    fixture: 'quoted-double.yaml',
+    path: ['nodes', 'api', 'label'],
+    value: 'API v2',
+    from: '  api: { kind: "service", label: "API" }',
+    to: '  api: { kind: "service", label: "API v2" }',
+  },
+  {
+    fixture: 'quoted-single.yaml',
+    path: ['nodes', 'api', 'label'],
+    value: "it's",
+    from: "    label: 'API'",
+    to: "    label: 'it''s'",
+  },
+  {
+    fixture: 'flow-nodes.yaml',
+    path: ['nodes', 'db', 'label'],
+    value: 'Orders, live',
+    from: '  db: { kind: database, label: Orders }',
+    to: '  db: { kind: database, label: "Orders, live" }',
+  },
+  {
+    fixture: 'flow-nodes.yaml',
+    path: ['nodes', 'api', 'uses', 0, 'protocol'],
+    value: 'grpc',
+    from: '  api: { kind: service, label: API, uses: [{ to: db, protocol: sql }] }',
+    to: '  api: { kind: service, label: API, uses: [{ to: db, protocol: grpc }] }',
+  },
+  {
+    fixture: 'endpoints-flow.yaml',
+    path: ['nodes', 'api', 'endpoints', 'users.get', 'path'],
+    value: '/users/{id}',
+    from: '      users.get: { method: GET, path: /users, summary: List users }',
+    to: '      users.get: { method: GET, path: "/users/{id}", summary: List users }',
+  },
+  {
+    fixture: 'block-scalar.yaml',
+    path: ['nodes', 'api', 'label'],
+    value: 'Shop API',
+    from: '    label: API',
+    to: '    label: Shop API',
+  },
+  {
+    fixture: 'anchors.yaml',
+    path: ['nodes', 'search', 'label'],
+    value: 'Find',
+    from: '    label: Search',
+    to: '    label: Find',
+  },
+  {
+    fixture: 'document-markers.yaml',
+    path: ['nodes', 'api', 'kind'],
+    value: 'worker',
+    from: '  api: { kind: service }',
+    to: '  api: { kind: worker }',
+  },
+  {
+    fixture: 'no-final-newline.yaml',
+    path: ['nodes', 'api', 'label'],
+    value: 'Shop API',
+    from: '    label: API',
+    to: '    label: Shop API',
+  },
+  {
+    fixture: 'blank-lines.yaml',
+    path: ['nodes', 'api', 'label'],
+    value: 'Shop API',
+    from: '    label: API',
+    to: '    label: Shop API',
+  },
+  {
+    fixture: 'unicode.yaml',
+    path: ['nodes', 'api', 'label'],
+    value: 'Café crème',
+    from: '    label: Café ☕',
+    to: '    label: Café crème',
+  },
+  {
+    fixture: 'numbers-bools.yaml',
+    path: ['nodes', 'api', 'limits', 'requests'],
+    value: 50,
+    from: '    limits: { requests: 20, window: 60s }',
+    to: '    limits: { requests: 50, window: 60s }',
+  },
+  {
+    fixture: 'numbers-bools.yaml',
+    path: ['environments', 'local', 'default'],
+    value: false,
+    from: '    default: true',
+    to: '    default: false',
+  },
+  {
+    fixture: 'numbers-bools.yaml',
+    path: ['environments', 'local', 'readOnly'],
+    value: null,
+    from: '    readOnly: false',
+    to: '    readOnly: null',
+  },
+  {
+    fixture: 'looks-like-a-number.yaml',
+    path: ['vars', 'release'],
+    value: '2.0',
+    from: '  release: "1.0"',
+    to: '  release: "2.0"',
+  },
+  {
+    fixture: 'looks-like-a-number.yaml',
+    path: ['vars', 'region'],
+    value: '42',
+    from: '  region: eu',
+    to: '  region: "42"',
+  },
+  {
+    fixture: 'looks-like-a-number.yaml',
+    path: ['vars', 'region'],
+    value: 'true',
+    from: '  region: eu',
+    to: '  region: "true"',
+  },
+  {
+    fixture: 'long-lines.yaml',
+    path: ['nodes', 'api', 'endpoints', 'orders.create', 'auth'],
+    value: 'admin',
+    from: '      orders.create: { method: POST, path: /v1/orders, summary: Create an order for the signed-in shopper, auth: shopper, touches: [db, queue, cache], evidence: "api/src/routes/orders.ts:120", confidence: confirmed }',
+    to: '      orders.create: { method: POST, path: /v1/orders, summary: Create an order for the signed-in shopper, auth: admin, touches: [db, queue, cache], evidence: "api/src/routes/orders.ts:120", confidence: confirmed }',
+  },
+  {
+    fixture: 'compact-seq.yaml',
+    path: ['nodes', 'web', 'uses', 1, 'protocol'],
+    value: 'grpc',
+    from: '      protocol: http',
+    to: '      protocol: grpc',
+  },
+  {
+    fixture: 'block-seq.yaml',
+    path: ['nodes', 'web', 'uses', 0, 'label'],
+    value: 'reads',
+    from: '        label: calls',
+    to: '        label: reads',
+  },
+  {
+    fixture: 'modeline.yaml',
+    path: ['name'],
+    value: 'Shop & Co',
+    from: 'name: Shop',
+    to: 'name: Shop & Co',
+  },
+  {
+    fixture: 'starter.yaml',
+    path: ['nodes', 'api', 'endpoints', 'users.get', 'evidence'],
+    value: 'api/src/users.ts:12',
+    from: '      users.get: { method: GET, path: "/users/{id}", evidence: "api/src/users.ts:9", confidence: confirmed }',
+    to: '      users.get: { method: GET, path: "/users/{id}", evidence: "api/src/users.ts:12", confidence: confirmed }',
+  },
+  {
+    fixture: 'includes-part.yaml',
+    path: ['tests', 'worker-up', 'target'],
+    value: 'api',
+    from: '  worker-up: { type: health, target: worker }',
+    to: '  worker-up: { type: health, target: api }',
+  },
+];
+
+describe('editing a scalar in place', () => {
+  it.each(CASES)('$fixture: $path', ({ fixture: name, path, value, from, to }) => {
+    const source = fixture(name);
+    const after = editYaml(source, { op: 'set', path, value });
+    expect(hunk(source, after)).toEqual({ removed: [from], added: [to] });
+  });
+
+  it('keeps Windows line endings, a byte order mark and a missing final newline', () => {
+    const lf = fixture('basic.yaml');
+    const crlf = lf.replace(/\n/g, '\r\n');
+    const edit: EditOp = { op: 'set', path: ['nodes', 'api', 'label'], value: 'Shop API' };
+    expect(hunk(crlf, editYaml(crlf, edit))).toEqual({
+      removed: ['    label: API\r'],
+      added: ['    label: Shop API\r'],
+    });
+    const bom = `﻿${crlf.slice(0, -2)}`;
+    const after = editYaml(bom, edit);
+    expect(after.startsWith('﻿version: 1\r\n')).toBe(true);
+    expect(after.endsWith('}')).toBe(true);
+    expect(hunk(bom, after).added).toEqual(['    label: Shop API\r']);
+  });
+
+  it('changes one line of the demo manifest', () => {
+    const source = readFileSync(DEMO, 'utf8');
+    const after = editYaml(source, {
+      op: 'set',
+      path: ['nodes', 'api', 'label'],
+      value: 'The API',
+    });
+    const { removed, added } = hunk(source, after);
+    expect(removed).toHaveLength(1);
+    expect(added).toEqual([removed[0]?.replace(/label: .*/, 'label: The API')]);
+  });
+});
+
+describe('what the writer refuses', () => {
+  it('will not edit through an alias', () => {
+    const source = fixture('anchors.yaml');
+    const edit = () =>
+      editYaml(source, { op: 'set', path: ['nodes', 'search', 'budget', 'p95'], value: '50ms' });
+    expect(edit).toThrow(EditError);
+    expect(edit).toThrow(
+      'nodes.search.budget.p95 is written with an alias (*fast). Change it by hand, so every place that uses it changes on purpose.',
+    );
+  });
+
+  it('will not change an anchor that other places share without saying so', () => {
+    const source = fixture('anchors.yaml');
+    expect(() =>
+      editYaml(source, { op: 'set', path: ['nodes', 'api', 'budget', 'p95'], value: '50ms' }),
+    ).toThrow(
+      'nodes.api.budget.p95: the change could not be written without changing something else.',
+    );
+  });
+
+  it('says what it cannot write yet, and leaves the text alone', () => {
+    const source = fixture('block-scalar.yaml');
+    expect(() =>
+      editYaml(source, { op: 'set', path: ['nodes', 'api', 'description'], value: 'Short.' }),
+    ).toThrow('nodes.api.description: this kind of change cannot be written yet.');
+    expect(() =>
+      editYaml(source, { op: 'set', path: ['nodes', 'api', 'health'], value: { path: '/health' } }),
+    ).toThrow('nodes.api.health: this kind of change cannot be written yet.');
+  });
+
+  it('refuses text that is not one valid YAML document', () => {
+    expect(() => editYaml('a: [1\n', { op: 'set', path: ['a'], value: 1 })).toThrow(
+      /^The file is not valid YAML/,
+    );
+    expect(() => editYaml('a: 1\n---\nb: 2\n', { op: 'set', path: ['a'], value: 2 })).toThrow(
+      'The file holds more than one YAML document.',
+    );
+  });
+});

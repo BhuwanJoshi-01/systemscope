@@ -1,0 +1,12 @@
+version: 1
+name: Shop
+description: |
+  A small shop.
+  It sells things.
+nodes:
+  api:
+    kind: service
+    label: API
+    description: >
+      Answers the web shop
+      and the mobile app.

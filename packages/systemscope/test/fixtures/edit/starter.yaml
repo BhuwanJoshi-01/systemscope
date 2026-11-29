@@ -1,0 +1,18 @@
+# yaml-language-server: $schema=../schema.json
+#
+# Written by `systemscope init --scan` from the code.
+
+version: 1
+name: shop
+
+nodes:
+  api:
+    kind: service
+    label: shop-api
+    tech: [express]
+    code: api
+    confidence: inferred
+    health: { path: /health }
+    endpoints:
+      health: { method: GET, path: /health, evidence: "api/src/app.ts:4", confidence: confirmed }
+      users.get: { method: GET, path: "/users/{id}", evidence: "api/src/users.ts:9", confidence: confirmed }

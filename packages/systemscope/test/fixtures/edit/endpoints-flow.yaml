@@ -1,0 +1,7 @@
+version: 1
+name: Shop
+nodes:
+  api:
+    kind: service
+    endpoints:
+      users.get: { method: GET, path: /users, summary: List users }
