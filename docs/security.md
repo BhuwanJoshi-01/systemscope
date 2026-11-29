@@ -125,6 +125,18 @@ have none.
 Tests: `runner-live.test.ts`, `runner-otlp-listen.test.ts`, `live-attributes.test.ts`,
 `live-otlp.test.ts`.
 
+### Maps you publish
+
+`systemscope export static` writes a map meant for a web host, which may be public.
+
+- **It keeps the map, from a list.** A field added to manifests later stays out until it is chosen. It never keeps the project folder, includes, variables, auth profiles, or an environment's connections, dotenv files, variables, auth and TLS files.
+- **Addresses and issues stay out unless asked for**, and the page says what was left out.
+- **No secret value is in it:** the export resolves nothing. Neither are stored runs or any path on the machine that wrote it.
+- **The map is data, never code.** It sits in the page as JSON in an element the browser never runs, with every `<` escaped, so no text in the map can become markup or script.
+- **It writes only into a new or empty folder, or over an earlier export**, and never through a link.
+
+Tests: `snapshot.test.ts`, `export-static.test.ts`, `e2e/static.spec.ts`.
+
 ### Locking an account with one-time codes
 
 Signing in with a TOTP code twice in the same 30 seconds is refused by most servers, and repeated refusals can lock the account.
