@@ -7,6 +7,7 @@ import { checkCommand } from '../src/cli/check.ts';
 import { initCommand } from '../src/cli/init.ts';
 import { ExitCode } from '../src/exit-codes.ts';
 import { loadManifest } from '../src/manifest/load.ts';
+import { healthRoute } from '../src/scan/starter.ts';
 
 const EXPRESS = fileURLToPath(new URL('./fixtures/scan/express/', import.meta.url));
 const made: string[] = [];
@@ -132,5 +133,40 @@ describe('systemscope init --scan', () => {
       'The scan found no services or datastores, so this is the template.',
     );
     expect(await readFile(join(dir, 'systemscope.yaml'), 'utf8')).toContain('label: My app');
+  });
+});
+
+describe('the starter health check', () => {
+  const route = (
+    path: string,
+    method = 'GET',
+    confidence: 'confirmed' | 'inferred' = 'confirmed',
+  ) => ({
+    method,
+    path,
+    canonical: path,
+    framework: 'flask',
+    evidence: 'app.py:1',
+    confidence,
+  });
+  const pick = (...routes: ReturnType<typeof route>[]) => healthRoute(routes)?.path;
+
+  it('prefers health over ping, and a short path over a long one', () => {
+    expect(pick(route('/api/v2/ping'), route('/health'))).toBe('/health');
+    expect(pick(route('/api/v1/health'), route('/health'))).toBe('/health');
+    expect(pick(route('/status'), route('/healthz'))).toBe('/healthz');
+  });
+
+  it('finds health checks under any fixed prefix, but status and ping only at the root', () => {
+    expect(pick(route('/api/v1/utils/health-check/'))).toBe('/api/v1/utils/health-check/');
+    expect(pick(route('/jobs/status'), route('/orders/ping'))).toBeUndefined();
+    expect(pick(route('/users/{id}/health'))).toBeUndefined();
+    expect(pick(route('/v1/status'))).toBe('/v1/status');
+  });
+
+  it('takes Django views that answer every method, and trusts confirmed routes first', () => {
+    expect(pick(route('/health/', 'ALL'))).toBe('/health/');
+    expect(pick(route('/health', 'POST'))).toBeUndefined();
+    expect(pick(route('/health', 'GET', 'inferred'), route('/ping'))).toBe('/ping');
   });
 });
