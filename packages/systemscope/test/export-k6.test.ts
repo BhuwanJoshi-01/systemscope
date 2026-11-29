@@ -114,7 +114,6 @@ describe('k6 export', () => {
     expect(script).toContain('"password": __ENV.SHOP_PASSWORD');
     expect(script).toContain('"Authorization": `Bearer ${__ENV.PARTNER_TOKEN}`');
     expect(notes).toEqual([
-      'journey loads a whole flow, which is not exported yet.',
       '${totp:file:secrets/totp.json#/secret} cannot be read by k6: pass it with -e TOTP_FILE_SECRETS_TOTP_JSON_SECRET=… (a one-time code).',
       'GET /search allows 60 requests per 60s: 5 per second is over it, so most calls will be refused.',
       'smoke is not a load test in this manifest, so it is left out.',
@@ -208,5 +207,142 @@ describe('k6 export', () => {
     const { script, notes } = exportK6(odd, buildGraph(odd), ['broken'], 'local');
     expect(notes).toEqual(['broken: Unknown placeholder ${nope.nope}']);
     expect(script).not.toContain('run_broken');
+  });
+
+  describe('of a whole flow', () => {
+    const flows = Manifest.parse({
+      version: 1,
+      name: 'flows',
+      nodes: {
+        api: {
+          kind: 'service',
+          endpoints: {
+            create: { method: 'POST', path: '/orders' },
+            one: { method: 'GET', path: '/orders/{id}' },
+          },
+        },
+      },
+      environments: { local: { kind: 'local', urls: { api: 'http://127.0.0.1:4401' } } },
+      auth: { shopper: { type: 'bearer', token: '${env:SHOP_TOKEN}' } },
+      flows: {
+        checkout: {
+          budget: { total: '3s' },
+          steps: [
+            {
+              id: 'order',
+              call: 'api.create',
+              auth: 'shopper',
+              body: { ref: '${uuid()}' },
+              expect: { status: 201 },
+              extract: { id: '$.id' },
+            },
+            { wait: '500ms' },
+            { hop: 'api -> api' },
+            {
+              id: 'paid',
+              call: 'api.one',
+              auth: 'shopper',
+              params: { id: '${steps.order.id}' },
+              until: {
+                body: { '$.status': 'paid', '$.tries': { lt: 5 } },
+                interval: '200ms',
+                timeout: '2s',
+              },
+              expect: { status: [200, 203], body: { '$.total': { gt: 0 } } },
+            },
+          ],
+        },
+      },
+      tests: {
+        shoppers: { type: 'load', flow: 'checkout', profile: { rps: 2, duration: '10s' } },
+        strict: {
+          type: 'load',
+          flow: 'checkout',
+          profile: { vus: 1, duration: '5s' },
+          thresholds: { p95: '2s', errorRate: '5%' },
+        },
+      },
+    } as unknown);
+    const graph = buildGraph(flows);
+
+    it('runs every step in order, passing on what earlier steps saved', () => {
+      const { script, notes } = exportK6(flows, graph, ['shoppers'], 'local');
+      expect(() => program(script)).not.toThrow();
+      expect(script).toContain('import { check, sleep } from "k6";');
+      expect(script).toContain('const runsFailed = new Rate("runs_failed");');
+      expect(script).toContain('export function run_shoppers(session) {');
+      // The order's id, saved by the first step, fills the second step's address.
+      expect(script).toContain('steps["order"] = { "id": res.json("id") };');
+      expect(script).toContain('/orders/${encodeURIComponent(steps["order"]["id"])}');
+      expect(script).toContain('sleep(0.5);');
+      // until: up to 11 tries, 200ms apart, for as long as the body is not as wanted.
+      expect(script).toContain(
+        'if ((res.json("status") === "paid") && (res.json("tries") < 5)) break;',
+      );
+      expect(script).toContain('if (tries >= 11) { runsFailed.add(1); return; }');
+      expect(script).toContain('sleep(0.2);');
+      expect(script).toContain(
+        'if (!check(res, { "shoppers: paid answers as expected": (r) => [200,203].includes(r.status) })) { runsFailed.add(1); return; }',
+      );
+      expect(script).toContain('"Authorization": `Bearer ${__ENV.SHOP_TOKEN}`');
+      expect(notes).toEqual([
+        'shoppers: step paid has its status checked in k6, not its other checks.',
+      ]);
+    });
+
+    it('judges whole runs as SystemScope does', () => {
+      const budgeted = exportK6(flows, graph, ['shoppers'], 'local').script;
+      // The flow's total, with the budget's warning band: runs fail only 25% past it.
+      expect(budgeted).toContain('"iteration_duration{scenario:shoppers}": ["p(95)<=3750"],');
+      expect(budgeted).toContain('"runs_failed{scenario:shoppers}": ["rate==0"],');
+      const strict = exportK6(flows, graph, ['strict'], 'local').script;
+      expect(strict).toContain('"iteration_duration{scenario:strict}": ["p(95)<=2000"],');
+      expect(strict).toContain('"runs_failed{scenario:strict}": ["rate<=0.05"],');
+    });
+
+    it('never lets text from a flow run as code', () => {
+      const hostile = Manifest.parse({
+        version: 1,
+        name: 'x',
+        nodes: { api: { kind: 'service', endpoints: { a: { method: 'GET', path: '/a/{id}' } } } },
+        environments: { local: { kind: 'local', urls: { api: 'http://127.0.0.1:1' } } },
+        flows: {
+          f: {
+            steps: [
+              {
+                id: 'first',
+                call: 'api.a',
+                params: { id: '1' },
+                extract: { x: '$["a); globalThis.pwnedPath = (1"]' },
+              },
+              {
+                call: 'api.a',
+                params: { id: '${steps.first.x}' },
+                until: {
+                  body: { '$["s); globalThis.pwnedKey = (1"]': '"); globalThis.pwnedValue = ("' },
+                },
+              },
+            ],
+          },
+        },
+        tests: { load: { type: 'load', flow: 'f', profile: { vus: 1, duration: '1s' } } },
+      } as unknown);
+      const { script } = exportK6(hostile, buildGraph(hostile), ['load'], 'local');
+      expect([...identifiers(script)].filter((name) => /pwned/i.test(name))).toEqual([]);
+    });
+
+    it('says what it cannot carry over, and leaves out a flow that is not there', () => {
+      const missing = Manifest.parse({
+        version: 1,
+        name: 'm',
+        nodes: { api: { kind: 'service' } },
+        flows: { f: { steps: [{ hop: 'api -> api' }] } },
+        tests: { load: { type: 'load', flow: 'gone', profile: { vus: 1, duration: '1s' } } },
+        environments: { local: { kind: 'local', urls: { api: 'http://127.0.0.1:1' } } },
+      } as unknown);
+      const { script, notes } = exportK6(missing, buildGraph(missing), ['load'], 'local');
+      expect(notes).toEqual(['load: there is no flow gone.']);
+      expect(script).not.toContain('run_load');
+    });
   });
 });
