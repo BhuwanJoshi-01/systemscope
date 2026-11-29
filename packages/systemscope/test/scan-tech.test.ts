@@ -353,3 +353,26 @@ describe('pyproject.toml', () => {
     }
   });
 });
+
+describe('dependency files of tests', () => {
+  it('leaves out the tooling of tests and the projects in their fixtures', async () => {
+    const testDir = await mkdtemp(join(tmpdir(), 'ss-scan-tech-tests-'));
+    try {
+      const files: Record<string, string> = {
+        'package.json': JSON.stringify({ dependencies: { express: '^5.1.0' } }),
+        'test/fixtures/rails/Gemfile': 'gem "sidekiq", "~> 8.0"\n',
+        'e2e/package.json': JSON.stringify({ devDependencies: { '@playwright/test': '1.55.0' } }),
+        'tests/requirements.txt': 'fastapi==0.115.0\n',
+      };
+      for (const [path, content] of Object.entries(files)) {
+        await mkdir(dirname(join(testDir, path)), { recursive: true });
+        await writeFile(join(testDir, path), content);
+      }
+      const scan = await scanProject(testDir);
+      expect(scan.tech.map((t) => t.id)).toEqual(['express']);
+      expect(scan.modules.map((m) => m.path)).toEqual(['.']);
+    } finally {
+      await rm(testDir, { recursive: true, force: true });
+    }
+  });
+});
