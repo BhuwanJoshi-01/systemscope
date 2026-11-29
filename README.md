@@ -11,7 +11,7 @@ You describe the architecture in one `systemscope.yaml` file. It works with any 
 
 > **Status: early development.** The pieces below are being built in the open, one pull request at a time. Nothing is released yet.
 
-## What it will do
+## What it does
 
 - **Map**: services, endpoints, data stores, queues and external APIs on one canvas, with the protocol on every arrow (HTTP, SQL, Redis, queues, WebSockets…).
 - **Stack view**: languages, frameworks, runtimes and versions, with a card per technology.
