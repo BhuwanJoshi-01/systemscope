@@ -7,7 +7,7 @@ import {
   type StepRecord,
 } from '@systemscope/spec';
 import { Play } from 'lucide-react';
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { useRun, useRuns } from '../api/runs.ts';
 import { useDemo } from '../demo/demo.ts';
 import { useRoute } from '../router.ts';
@@ -16,6 +16,7 @@ import { useEnvironment } from '../state/environment.ts';
 import { useTests } from '../state/tests.ts';
 import { MethodBadge } from '../ui/parts.tsx';
 import { timeAgo } from '../ui/time.ts';
+import { rowState, SPEEDS, useReplay } from './replay.ts';
 import { waterfall } from './waterfall.ts';
 
 /** What a step does, as its definition says: the call it makes, the hop it describes, the wait. */
@@ -54,19 +55,23 @@ function Bar({
   width,
   mark,
   step,
+  dim,
 }: {
   start: number;
   width: number;
   mark: boolean;
   step: StepRecord;
+  /** During a replay, a step the playhead has not reached yet. */
+  dim: boolean;
 }) {
   const color = STATUS_COLOR[step.status];
+  const opacity = dim ? 0.3 : 1;
   if (mark) {
     return (
       <span
         aria-hidden
         className="absolute top-1/2 h-2 w-2 -translate-x-1/2 -translate-y-1/2 rotate-45 border border-text-3 bg-panel"
-        style={{ left: `${start * 100}%` }}
+        style={{ left: `${start * 100}%`, opacity }}
       />
     );
   }
@@ -74,7 +79,12 @@ function Bar({
     <span
       aria-hidden
       className="absolute top-1/2 h-2.5 -translate-y-1/2 rounded-sm"
-      style={{ left: `${start * 100}%`, width: `max(3px, ${width * 100}%)`, background: color }}
+      style={{
+        left: `${start * 100}%`,
+        width: `max(3px, ${width * 100}%)`,
+        background: color,
+        opacity,
+      }}
     />
   );
 }
@@ -103,6 +113,16 @@ export function FlowsPage({ graph, manifest }: { graph: Graph; manifest: Manifes
     asked.flow === selected &&
     !(latest && Date.parse(latest.startedAt) >= asked.at - 2000);
 
+  const timeline = run.data ? waterfall(run.data.steps) : undefined;
+  const replay = useReplay(timeline?.totalMs ?? 0);
+  const { reset } = replay;
+  // A new run, or another flow's, starts without a replay.
+  const shown = run.data?.id;
+  useEffect(() => {
+    void shown;
+    reset();
+  }, [shown, reset]);
+
   if (flows.length === 0) {
     return (
       <div className="grid h-full place-items-center p-8 text-center text-text-3">
@@ -118,7 +138,6 @@ export function FlowsPage({ graph, manifest }: { graph: Graph; manifest: Manifes
     );
   }
 
-  const timeline = run.data ? waterfall(run.data.steps) : undefined;
   // A flow's steps are fixed and in order: their number is who they are.
   const numbered = (flow?.steps ?? []).map((step, position) => ({ step, number: position + 1 }));
   return (
@@ -175,19 +194,51 @@ export function FlowsPage({ graph, manifest }: { graph: Graph; manifest: Manifes
               'Not run yet: run it to see each step and how long it took.'
             )}
           </p>
+          {timeline ? (
+            <div
+              className="mb-2 flex items-center gap-2 text-[12.5px] text-text-3"
+              data-testid="replay"
+              data-state={replay.playing ? 'playing' : replay.at === 1 ? 'done' : 'idle'}
+            >
+              <span>Replay</span>
+              {SPEEDS.map((speed) => (
+                <button
+                  key={speed}
+                  type="button"
+                  onClick={() => replay.play(speed)}
+                  className="rounded-md border border-line px-2 py-0.5 tabular-nums text-text-2 hover:border-line-strong hover:text-text"
+                >
+                  {speed}×
+                </button>
+              ))}
+              {replay.at !== undefined ? (
+                <span className="tabular-nums">
+                  {formatMs(replay.at * timeline.totalMs)} of {formatMs(timeline.totalMs)}
+                </span>
+              ) : null}
+            </div>
+          ) : null}
           <ol className="m-0 list-none rounded-lg border border-line p-0" data-testid="waterfall">
             {numbered.map(({ step, number }) => {
               const row = timeline?.rows[number - 1];
+              const state = row ? rowState(row.start, row.width, replay.at) : 'idle';
               return (
                 <li
                   key={number}
-                  className="grid grid-cols-[28px_minmax(0,1.2fr)_minmax(0,1fr)_72px] items-center gap-3 border-b border-line px-3 py-2 last:border-b-0"
+                  data-replay={state}
+                  className={`grid grid-cols-[28px_minmax(0,1.2fr)_minmax(0,1fr)_72px] items-center gap-3 border-b border-line px-3 py-2 last:border-b-0 ${state === 'running' ? 'bg-raised' : ''}`}
                 >
                   <span className="text-right text-[12px] text-text-3 tabular-nums">{number}</span>
                   <StepDefinition step={step} graph={graph} />
                   <span className="relative h-4" aria-hidden={!row}>
                     <span className="absolute inset-x-0 top-1/2 h-px bg-line" />
-                    {row ? <Bar {...row} /> : null}
+                    {row ? <Bar {...row} dim={state === 'waiting'} /> : null}
+                    {replay.at !== undefined ? (
+                      <span
+                        className="absolute inset-y-[-8px] w-px bg-accent"
+                        style={{ left: `${replay.at * 100}%` }}
+                      />
+                    ) : null}
                   </span>
                   <span className="text-right text-[12px] text-text-2 tabular-nums">
                     {row && !row.mark && row.step.durationMs !== undefined
