@@ -315,8 +315,14 @@ export class CallService {
     for (const summary of [...summaries].reverse()) {
       const run = await this.#store?.get(summary.id);
       if (!run) continue;
-      this.stats.record(run);
-      count += 1;
+      // Stored runs are files anyone could have put there: one that cannot be read is skipped,
+      // rather than keep the runner from starting.
+      try {
+        this.stats.record(run);
+        count += 1;
+      } catch {
+        // skipped
+      }
     }
     return count;
   }

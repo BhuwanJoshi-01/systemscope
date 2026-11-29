@@ -1,4 +1,4 @@
-import { mkdtemp, realpath, rm, writeFile } from 'node:fs/promises';
+import { mkdir, mkdtemp, realpath, rm, writeFile } from 'node:fs/promises';
 import { createServer, type Server } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { tmpdir } from 'node:os';
@@ -11,6 +11,7 @@ import { EventHub } from '../src/runner/events.ts';
 import { followStats } from '../src/runner/server.ts';
 import { createSessions } from '../src/runner/session.ts';
 import { Workspace } from '../src/runner/workspace.ts';
+import { ulidFactory } from '../src/runs/ulid.ts';
 import { TrustStore } from '../src/trust/store.ts';
 
 const PORT = 7357;
@@ -340,6 +341,32 @@ describe('speed stats', () => {
   });
 
   it('rebuilds the stats from stored runs when the runner starts again', async () => {
+    const fresh = new CallService({
+      workspace,
+      trust: new TrustStore(join(project, 'config', 'trust.json')),
+      allowFiles: [],
+      dataDir: join(project, '.systemscope'),
+    });
+    expect(await fresh.rebuildStats()).toBeGreaterThan(0);
+    expect(fresh.statsFor('local').nodes.api).toMatchObject({ source: 'health checks' });
+  });
+
+  it('skips a stored run it cannot read rather than fail to start', async () => {
+    // A run file anyone could have put there, of the right name but the wrong shape.
+    const id = ulidFactory(() => Date.now())();
+    const day = new Date().toISOString().slice(0, 10);
+    await mkdir(join(project, '.systemscope', 'runs', day), { recursive: true });
+    await writeFile(
+      join(project, '.systemscope', 'runs', day, `${id}.json`),
+      JSON.stringify({
+        id,
+        kind: 'test',
+        env: 'local',
+        status: 'passed',
+        startedAt: new Date().toISOString(),
+        steps: [null],
+      }),
+    );
     const fresh = new CallService({
       workspace,
       trust: new TrustStore(join(project, 'config', 'trust.json')),

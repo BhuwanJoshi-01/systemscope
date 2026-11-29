@@ -56,7 +56,7 @@ export class StatsBook {
         this.#push(key(run.env, 'node', step.node), step.probe.ms, at);
         continue;
       }
-      const total = step.response?.timings.total;
+      const total = step.response?.timings?.total;
       if (step.endpoint && typeof total === 'number') {
         this.#push(key(run.env, 'endpoint', step.endpoint), total, at);
       }
