@@ -102,6 +102,10 @@ export function createProgram(setExit: (code: ExitCode) => void = () => {}): Com
     .argument('[path]', 'manifest file or project folder (default: the current folder)')
     .option('-p, --port <port>', 'port to listen on (default: 7357, or the next free one)')
     .option('--no-open', 'do not open the browser')
+    .option(
+      '--otlp-listen <address>',
+      'also take OpenTelemetry spans at host:port, for services in containers (e.g. 0.0.0.0:4318)',
+    )
     .action(async (path: string | undefined, options) => {
       setExit(await serveCommand(path, options, stdoutOutput()));
     });
@@ -111,6 +115,10 @@ export function createProgram(setExit: (code: ExitCode) => void = () => {}): Com
     .description('open the map of a made-up system, to look around before mapping your own')
     .option('-p, --port <port>', 'port to listen on (default: 7357, or the next free one)')
     .option('--no-open', 'do not open the browser')
+    .option(
+      '--otlp-listen <address>',
+      'also take OpenTelemetry spans at host:port, for services in containers (e.g. 0.0.0.0:4318)',
+    )
     .action(async (options) => {
       setExit(await demoCommand(options, stdoutOutput()));
     });

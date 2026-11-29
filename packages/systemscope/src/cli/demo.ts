@@ -64,7 +64,7 @@ export async function tidyDemo(dir: string, source: string): Promise<boolean> {
   return true;
 }
 
-export type DemoOptions = Pick<ServeOptions, 'port' | 'open'>;
+export type DemoOptions = Pick<ServeOptions, 'port' | 'open' | 'otlpListen'>;
 
 /**
  * `systemscope demo`: opens the map of Demo Shop, a made-up system. It serves a fresh copy in a
