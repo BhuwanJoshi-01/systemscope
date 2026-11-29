@@ -40,7 +40,7 @@ export async function exportK6Command(
 
   const tests = manifest.tests ?? {};
   for (const id of ids) {
-    const test = tests[id];
+    const test = Object.hasOwn(tests, id) ? tests[id] : undefined;
     if (!test) return fail(`There is no test ${id}.`);
     if (test.type !== 'load') return fail(`${id} is a ${test.type} test, not a load test.`);
   }
