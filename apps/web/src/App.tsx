@@ -25,6 +25,7 @@ import { EnvironmentPicker } from './shell/EnvironmentPicker.tsx';
 import { BrokenManifest, ProblemsBanner } from './shell/ProblemsBanner.tsx';
 import { Shell } from './shell/Shell.tsx';
 import { StatusPill } from './shell/StatusPill.tsx';
+import { Toast } from './shell/Toast.tsx';
 import { TrustBanner } from './shell/TrustBanner.tsx';
 import { RunSmoke } from './tests/RunSmoke.tsx';
 import { TestGuards } from './tests/TestGuards.tsx';
@@ -165,6 +166,7 @@ export function App() {
       )}
       <CommandPalette graph={graph} />
       <TestGuards />
+      <Toast />
     </Shell>
   );
 }

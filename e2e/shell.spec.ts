@@ -11,7 +11,7 @@ test.beforeEach(async ({ page }) => {
 test('loads the demo workspace and goes live', async ({ page }) => {
   await expect(page.getByRole('banner')).toContainText('Demo Shop');
   await expect(page.getByRole('banner')).toContainText('systemscope.yaml');
-  await expect(page.getByRole('status')).toHaveText('Live');
+  await expect(page.getByRole('banner').getByRole('status')).toHaveText('Live');
 });
 
 test('shows the shell with every page in the rail', async ({ page }) => {
