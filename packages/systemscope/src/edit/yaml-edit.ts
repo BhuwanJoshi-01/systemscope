@@ -45,8 +45,13 @@ function parse(source: string): Parsed {
 
 /** The plain value of a YAML text, or undefined when it does not parse. */
 function readBack(source: string): unknown {
-  const doc = parseDocument(source, { uniqueKeys: true });
-  return doc.errors.length > 0 ? undefined : doc.toJS();
+  try {
+    const doc = parseDocument(source, { uniqueKeys: true });
+    return doc.errors.length > 0 ? undefined : doc.toJS();
+  } catch {
+    // An alias whose anchor is gone, for one, only fails when the value is built.
+    return undefined;
+  }
 }
 
 function sameValue(a: unknown, b: unknown): boolean {
