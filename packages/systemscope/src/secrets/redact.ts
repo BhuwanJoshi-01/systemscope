@@ -77,10 +77,20 @@ export class Redactor {
     this.#extraKeys = new Set(keys.map(normalize));
   }
 
-  /** Remembers a secret value, and its URL-encoded and JSON-escaped forms, to hide it everywhere. */
+  /**
+   * Remembers a secret value to hide it everywhere, in each form it can take on the way out: as
+   * it is, URL-encoded, form-encoded (query strings and form bodies write a space as `+` and
+   * encode `!'()~`, unlike encodeURIComponent) and JSON-escaped.
+   */
   track(value: string): void {
     if (value.length < MIN_TRACKED_LENGTH) return;
-    for (const form of [value, encodeURIComponent(value), JSON.stringify(value).slice(1, -1)]) {
+    const forms = [
+      value,
+      encodeURIComponent(value),
+      new URLSearchParams({ v: value }).toString().slice(2),
+      JSON.stringify(value).slice(1, -1),
+    ];
+    for (const form of forms) {
       this.#values.add(form);
     }
     this.#pattern = undefined;

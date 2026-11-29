@@ -55,7 +55,7 @@ A manifest, a redirect or a DNS answer could point a call at an internal service
 
 - **Calls go only to the environment's hosts**: its URLs and connections, its extra `hosts`, external nodes' hosts and OAuth token URLs. Entries from URLs allow exactly their port.
 - **The host comes from the URL alone.** No call may set a `Host` header, from an endpoint, a test, a flow or a sign-in profile. On a shared CDN or ingress, one address serves many sites, and the header would choose another one, a site the trust prompt never showed; Node would even ask TLS for that name, so its certificate would pass. TLS always asks for the URL's host.
-- **Every redirect is checked again**, by hand, at most 5. Credentials (`Authorization`, `Cookie`, API keys) are dropped when a redirect leaves the original origin.
+- **Every redirect is checked again**, by hand, at most 5. When a redirect leaves the original origin, only headers that cannot carry a secret go with it (`Accept`, `User-Agent`, `Content-Type`, trace context and the like): an API key can travel under any header name a sign-in profile gives it.
 - **Cloud metadata and link-local addresses are always refused**, even when a manifest names them: `169.254.0.0/16`, `100.100.100.200`, `fe80::/10`, `fd00:ec2::254`, their IPv4-mapped IPv6 forms, and the metadata host names.
 - **DNS is checked too**: a friendly name that resolves to a metadata address is refused. Database drivers never look names up themselves: SystemScope resolves the name through the same check and hands them the address.
 - **Database sign-ins use the connection URL only.** The Postgres driver would otherwise fall back to `PGPASSWORD`, `~/.pgpass` and other `PG…` variables, and send *your* password to whichever host a manifest names; SystemScope sets every value itself, so it cannot.
@@ -67,7 +67,7 @@ Tests: `guards-hosts.test.ts`, `http-send.test.ts` (redirects out of the environ
 Even when a call is fine, its secrets could end up in a log, a stored result, the live event stream or the page in your browser.
 
 - **Only the runner resolves secrets.** The page never sees them: it sends placeholders, and gets back redacted results.
-- **Every value the runner resolves is tracked and hidden** wherever it appears, including its URL-encoded and JSON-escaped forms. Tokens obtained by signing in are tracked too.
+- **Every value the runner resolves is tracked and hidden** wherever it appears, in each form it takes on the way out: as it is, URL-encoded, form-encoded (as query strings and form bodies write it, with `+` for a space) and JSON-escaped. Tokens obtained by signing in are tracked too.
 - **Credential headers and secret fields are hidden by name**: `Authorization` keeps its scheme (`Bearer [redacted]`), cookies keep their names, and fields such as `password`, `token`, `apiKey` or your manifest's `redact.keys` are hidden in bodies and query strings.
 - **Error messages never quote secrets**, for example for an unreadable TOTP secret or a `.env` line that cannot be read.
 - **Copy as curl** uses shell variables (`${AUTHORIZATION}`) in place of hidden values.
