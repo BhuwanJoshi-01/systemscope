@@ -22,5 +22,16 @@ test('runs the checkout flow and shows each step in time', async ({ page }) => {
   await expect(steps.nth(2)).toContainText('described');
   // The last step waits for the worker to mark the order paid, so it asks more than once.
   await expect(steps.nth(6)).toContainText(/\d+ tries/);
+
+  // Played back at 20 times the speed, the whole run is over in a moment.
+  const replay = page.getByTestId('replay');
+  await replay.getByRole('button', { name: '20×' }).click();
+  await expect(replay).toHaveAttribute('data-state', 'done');
+  await expect(replay).toContainText(/of 1\.\d+s/);
+  await expect(steps.and(page.locator('[data-replay="done"]'))).toHaveCount(7);
+  // At real speed it plays out: the last step is still to come a moment in.
+  await replay.getByRole('button', { name: '1×' }).click();
+  await expect(replay).toHaveAttribute('data-state', 'playing');
+  await expect(steps.nth(6)).toHaveAttribute('data-replay', /waiting|running/);
   await page.screenshot({ path: test.info().outputPath('flows.png') });
 });
