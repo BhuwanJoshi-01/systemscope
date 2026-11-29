@@ -1,18 +1,21 @@
 import { create } from 'zustand';
 import { demoRequested } from '../demo/demo.ts';
+import { holdsSnapshot } from '../snapshot/element.ts';
 
 /**
  * What is behind the page:
  * - `runner`: a SystemScope runner, which serves the workspace and makes every call;
  * - `demo`: the bundled demo, because the address asked for it;
- * - `no-runner`: the bundled demo, because no runner answered.
+ * - `no-runner`: the bundled demo, because no runner answered;
+ * - `snapshot`: a map written by `systemscope export static`, held in the page itself.
  *
  * Only a runner can call, run or save anything: everything else is for looking.
  */
-export type Source = 'runner' | 'demo' | 'no-runner';
+export type Source = 'runner' | 'demo' | 'no-runner' | 'snapshot';
 
-/** The source a page starts with, from its address. */
-export function initialSource(search: string): Source {
+/** The source a page starts with: its own map, if it holds one, else what its address asks. */
+export function initialSource(search: string, snapshot = false): Source {
+  if (snapshot) return 'snapshot';
   return demoRequested(search) ? 'demo' : 'runner';
 }
 
@@ -23,7 +26,10 @@ interface SourceState {
 }
 
 export const useSource = create<SourceState>((set) => ({
-  source: typeof window === 'undefined' ? 'runner' : initialSource(window.location.search),
+  source:
+    typeof window === 'undefined'
+      ? 'runner'
+      : initialSource(window.location.search, holdsSnapshot(document)),
   noRunner: () => set({ source: 'no-runner' }),
 }));
 

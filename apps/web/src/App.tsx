@@ -23,9 +23,11 @@ import { DemoBanner } from './shell/DemoBanner.tsx';
 import { EnvironmentPicker } from './shell/EnvironmentPicker.tsx';
 import { BrokenManifest, ProblemsBanner } from './shell/ProblemsBanner.tsx';
 import { Shell } from './shell/Shell.tsx';
+import { SnapshotBanner } from './shell/SnapshotBanner.tsx';
 import { StatusPill } from './shell/StatusPill.tsx';
 import { Toast } from './shell/Toast.tsx';
 import { TrustBanner } from './shell/TrustBanner.tsx';
+import { SnapshotError } from './snapshot/snapshot.ts';
 import { useRunner, useSource } from './state/source.ts';
 import { RunSmoke } from './tests/RunSmoke.tsx';
 import { TestGuards } from './tests/TestGuards.tsx';
@@ -79,6 +81,15 @@ export function App() {
   useEffect(() => {
     if (offline && runner) useSource.getState().noRunner();
   }, [offline, runner]);
+
+  if (workspace.error instanceof SnapshotError) {
+    return (
+      <EmptyState title="This map could not be read">
+        {workspace.error.message} Export it again with{' '}
+        <code className="text-text">systemscope export static</code>.
+      </EmptyState>
+    );
+  }
 
   if (workspace.error instanceof SessionError) {
     return (
@@ -136,6 +147,7 @@ export function App() {
       notice={
         <>
           <DemoBanner />
+          <SnapshotBanner name={data?.manifest?.name} />
           {trust.data ? <TrustBanner trust={trust.data} /> : null}
           {data ? <ProblemsBanner workspace={data} /> : null}
         </>

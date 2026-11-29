@@ -9,6 +9,12 @@ describe('what is behind the page', () => {
     expect(initialSource('?demo=0')).toBe('runner');
   });
 
+  it('is the page itself when it holds a map, whatever its address asks', () => {
+    expect(initialSource('', true)).toBe('snapshot');
+    expect(initialSource('?demo=1', true)).toBe('snapshot');
+    expect(isDemo('snapshot')).toBe(false);
+  });
+
   it('shows the demo for either reason', () => {
     expect(isDemo('demo')).toBe(true);
     expect(isDemo('no-runner')).toBe(true);
