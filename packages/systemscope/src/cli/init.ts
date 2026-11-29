@@ -1,10 +1,10 @@
 import { existsSync } from 'node:fs';
-import { appendFile, readFile, writeFile } from 'node:fs/promises';
-import { basename, join, relative, resolve } from 'node:path';
+import { appendFile, mkdir, readFile, writeFile } from 'node:fs/promises';
+import { basename, dirname, join, relative, resolve, sep } from 'node:path';
 import { MANIFEST_FILE, SCHEMA_URL } from '@systemscope/spec';
 import { ExitCode } from '../exit-codes.ts';
 import { scanProject } from '../scan/scan.ts';
-import { starterFromScan } from '../scan/starter.ts';
+import { projectLines, starterFromScan } from '../scan/starter.ts';
 import { displayPath, type Output, paint } from './output.ts';
 
 export interface InitOptions {
@@ -14,6 +14,11 @@ export interface InitOptions {
   schema?: string;
   /** Write the starter from a scan of the code, not from the template. */
   scan?: boolean;
+  /**
+   * Where to write the manifest, a file or a folder, when it should not sit with the code (a
+   * private map of someone else's repository). Its `project.root` then points back at the code.
+   */
+  out?: string;
   cwd?: string;
 }
 
@@ -35,7 +40,7 @@ function yamlString(text: string): string {
 }
 
 /** The starter manifest: valid as written, with comments that explain each section. */
-export function starterManifest(name: string, schema: string = SCHEMA_URL): string {
+export function starterManifest(name: string, schema: string = SCHEMA_URL, root?: string): string {
   return [
     `# yaml-language-server: $schema=${schema}`,
     '#',
@@ -46,6 +51,7 @@ export function starterManifest(name: string, schema: string = SCHEMA_URL): stri
     '',
     'version: 1',
     `name: ${yamlString(name)}`,
+    ...projectLines(root),
     '',
     '# Frames drawn around related nodes on the map.',
     'groups:',
@@ -82,6 +88,11 @@ export function starterManifest(name: string, schema: string = SCHEMA_URL): stri
 
 const GITIGNORE_ENTRY = '.systemscope/';
 
+/** A manifest file from `--out`: a .yaml file as given, or systemscope.yaml in a folder. */
+function manifestPathOf(out: string): string {
+  return /\.ya?ml$/i.test(out) ? out : join(out, MANIFEST_FILE);
+}
+
 /** Adds `.systemscope/` to .gitignore once. Returns true when the file changed. */
 export async function ensureGitignore(dir: string): Promise<boolean> {
   const path = join(dir, '.gitignore');
@@ -106,7 +117,12 @@ export async function initCommand(
 ): Promise<ExitCode> {
   const cwd = options.cwd ?? process.cwd();
   const target = resolve(cwd, dir ?? '.');
-  const path = join(target, MANIFEST_FILE);
+  const path = options.out
+    ? manifestPathOf(resolve(cwd, options.out))
+    : join(target, MANIFEST_FILE);
+  // Results and backups go next to the manifest; the code's folder is left alone.
+  const home = dirname(path);
+  const root = relative(home, target).split(sep).join('/') || undefined;
   const shown = displayPath(cwd, path);
   if (existsSync(path) && !options.force) {
     out.write(`${paint(out, 'red', '✖')} ${shown} already exists. Use --force to overwrite it.\n`);
@@ -114,11 +130,12 @@ export async function initCommand(
   }
   const name = options.name ?? (await guessName(target));
   const starter = options.scan
-    ? starterFromScan(await scanProject(target), name, options.schema)
+    ? starterFromScan(await scanProject(target), name, options.schema, root)
     : undefined;
   const found = starter && starter.parts + starter.stores > 0;
-  await writeFile(path, found ? starter.yaml : starterManifest(name, options.schema));
-  const ignored = await ensureGitignore(target);
+  await mkdir(home, { recursive: true });
+  await writeFile(path, found ? starter.yaml : starterManifest(name, options.schema, root));
+  const ignored = await ensureGitignore(home);
   if (starter && found) {
     const count = (n: number, word: string) => `${n} ${word}${n === 1 ? '' : 's'}`;
     out.write(
@@ -129,13 +146,15 @@ export async function initCommand(
     if (starter)
       out.write('  The scan found no services or datastores, so this is the template.\n');
   }
+  if (root) out.write(`  Its project.root points at the code in ${displayPath(cwd, target)}.\n`);
   if (ignored)
     out.write(`  Added ${GITIGNORE_ENTRY} to .gitignore (results and backups stay local).\n`);
   out.write('\nNext steps:\n');
   if (found) {
     out.write(`  1. Check every \`confidence: inferred\` in ${shown}: the scan guessed those.\n`);
     out.write('  2. Add where each service answers under environments.local.urls.\n');
-    out.write('  3. Run `systemscope check` to see what still differs from the code.\n');
+    const folder = home === cwd ? '' : ` ${displayPath(cwd, home)}`;
+    out.write(`  3. Run \`systemscope check${folder}\` to see what still differs from the code.\n`);
   } else {
     out.write(`  1. Describe your services, datastores and their connections in ${shown}.\n`);
     out.write('  2. Run `systemscope validate` to check it.\n');

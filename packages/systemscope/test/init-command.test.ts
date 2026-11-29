@@ -1,4 +1,4 @@
-import { mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
@@ -39,6 +39,35 @@ describe('initCommand', () => {
     expect(readFileSync(join(dir, 'systemscope.yaml'), 'utf8')).toContain('name: orders');
     expect(readFileSync(join(dir, '.gitignore'), 'utf8')).toContain('.systemscope/');
     expect(out.text()).toContain('Created systemscope.yaml for "orders"');
+  });
+
+  it('writes the manifest elsewhere when told to, pointing back at the code', async () => {
+    const dir = tempDir();
+    const code = join(dir, 'code');
+    const out = quiet();
+    expect(await initCommand('code', { cwd: dir, out: 'maps/private' }, out)).toBe(ExitCode.Ok);
+    const yaml = readFileSync(join(dir, 'maps/private/systemscope.yaml'), 'utf8');
+    expect(yaml).toContain(
+      'name: code\n# The code this map describes, from the folder of this file.\nproject:\n  root: ../../code\n',
+    );
+    const loaded = await loadManifest(join(dir, 'maps/private'));
+    expect(loaded.diagnostics).toEqual([]);
+    expect(loaded.projectRoot).toBe(code);
+    // The code's folder is left alone: results and backups live next to the manifest.
+    expect(existsSync(join(code, '.gitignore'))).toBe(false);
+    expect(readFileSync(join(dir, 'maps/private/.gitignore'), 'utf8')).toContain('.systemscope/');
+    expect(out.text()).toContain('Created maps/private/systemscope.yaml for "code".');
+    expect(out.text()).toContain('Its project.root points at the code in code.');
+  });
+
+  it('takes a file name for --out as given', async () => {
+    const dir = tempDir();
+    const out = quiet();
+    expect(await initCommand(undefined, { cwd: dir, out: 'elsewhere/shop.yml' }, out)).toBe(
+      ExitCode.Ok,
+    );
+    expect(readFileSync(join(dir, 'elsewhere/shop.yml'), 'utf8')).toContain('  root: ..\n');
+    expect(existsSync(join(dir, 'systemscope.yaml'))).toBe(false);
   });
 
   it('refuses to overwrite unless forced', async () => {

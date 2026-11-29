@@ -30,7 +30,7 @@ Do not use it to change the application itself, to run load tests against shared
 3. **Never invent an endpoint, a part or an arrow.** If you cannot find it in the code, leave it out, or mark it `inferred` and ask.
 4. **Ask before anything that calls the system.** `systemscope test` makes real calls. Never call shared or production environments, never send calls that change data, and never run load tests without an explicit yes. Never production.
 5. **Only the manifest is yours.** Change application code only when the user asks. Keep the user's ids, comments and order when you update a manifest.
-6. **Private projects stay private.** If the user says a project is private, keep its manifest out of any public repository.
+6. **Private projects stay private.** If the user says a project is private, keep its manifest out of any public repository. `systemscope init <project> --scan --out <folder>` writes it in a folder of its own, with `project.root` pointing back at the code; the other commands take that folder, and the project is left untouched.
 
 ## The commands
 

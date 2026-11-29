@@ -75,6 +75,25 @@ describe('systemscope init --scan', () => {
     expect(check.text).toBe('✔ The map matches the code: 1 part and 13 routes compared.\n');
   });
 
+  it('keeps the map outside the code with --out, and check still compares the code', async () => {
+    const code = await mkdtemp(join(tmpdir(), 'ss-init-scan-code-'));
+    const maps = await mkdtemp(join(tmpdir(), 'ss-init-scan-maps-'));
+    made.push(code, maps);
+    await cp(EXPRESS, code, { recursive: true });
+
+    const out = output();
+    const options = { scan: true, cwd: maps, out: 'private' };
+    expect(await initCommand(code, options, out)).toBe(ExitCode.Ok);
+    expect(out.text).toContain('  3. Run `systemscope check private` to see what still differs');
+    const yaml = await readFile(join(maps, 'private/systemscope.yaml'), 'utf8');
+    expect(yaml).toMatch(/\nproject:\n {2}root: \.\.\/\.\.\/ss-init-scan-code-\w+\n/);
+    await expect(readFile(join(code, 'systemscope.yaml'))).rejects.toThrow();
+
+    const check = output();
+    expect(await checkCommand('private', { cwd: maps }, check)).toBe(ExitCode.Ok);
+    expect(check.text).toBe('✔ The map matches the code: 1 part and 13 routes compared.\n');
+  });
+
   it('maps a monorepo: apps, services, workers and what they use', async () => {
     const dir = await project({
       'package.json': JSON.stringify({ name: 'shop', devDependencies: { typescript: '^5' } }),
