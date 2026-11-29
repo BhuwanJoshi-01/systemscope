@@ -1,6 +1,14 @@
 import { posix } from 'node:path';
 import { parse } from '@babel/parser';
-import { canonicalize, joinRoute, type ScanRoute } from '@systemscope/spec';
+import { canonicalize, joinRoute, type ScanCall, type ScanRoute } from '@systemscope/spec';
+import {
+  type CallWrapper,
+  type ForwardingCall,
+  forwardedWrapper,
+  type PendingCall,
+  readCalls,
+  throughWrapper,
+} from './calls-js.ts';
 import { isTestPath } from './files.ts';
 import {
   displayPath,
@@ -87,12 +95,23 @@ export interface FileSummary {
   mounts: MountDef[];
   /** NestJS controllers and app setup, read in the same pass. */
   nest?: NestFile;
+  /** Calls the file makes to APIs: fetch, axios, WebSocket… */
+  calls: ScanCall[];
+  /** Its functions that call an API with a URL they are given. */
+  callWrappers: CallWrapper[];
+  /** Calls to functions that may be wrappers, resolved once every file is read. */
+  pendingCalls: PendingCall[];
+  /** Parameters handed on to other functions: wrappers of wrappers. */
+  forwards: ForwardingCall[];
 }
 
 const METHODS = new Set(['get', 'post', 'put', 'patch', 'delete', 'options', 'head', 'all']);
-/** Files worth parsing: they name a framework, or export something a route file may import. */
+/**
+ * Files worth parsing: they name a framework or a client, export something a route file may
+ * import, or hold a path such as `'/api/me'` that a call through a wrapper may use.
+ */
 const WORTH_PARSING =
-  /\b(express|hono|koa|koa-router|fastify)\b|@koa\/router|@nestjs\/|\bexport\b|module\.exports/;
+  /\b(express|hono|koa|koa-router|fastify|fetch|axios|ky|ofetch|useSWR|WebSocket|EventSource)\b|@koa\/router|@nestjs\/|\$fetch|useFetch|\bexport\b|module\.exports|['"`]\//;
 /** fastify-plugin's wrapper: `fp(async (fastify) => …)`. */
 const PLUGIN_WRAPPERS = new Set(['fastify-plugin']);
 const AUTOLOAD = new Set(['@fastify/autoload', 'fastify-autoload']);
@@ -110,6 +129,10 @@ export function summarize(path: string, text: string): FileSummary | undefined {
     paramRouters: new Map(),
     routes: [],
     mounts: [],
+    calls: [],
+    callWrappers: [],
+    pendingCalls: [],
+    forwards: [],
   };
   const typescript = /\.[mc]?tsx?$/.test(path);
   const jsx = /\.(tsx|jsx|js|mjs|cjs)$/.test(path);
@@ -622,7 +645,19 @@ export function summarize(path: string, text: string): FileSummary | undefined {
 
   const nest = readNest(path, ast, s.bindings, s.constants);
   if (nest) s.nest = nest;
-  const empty = s.routers.size === 0 && s.exports.size === 0 && s.reexports.size === 0 && !nest;
+  const found = readCalls(path, ast, text, s.bindings, s.constants, new Set(s.routers.keys()));
+  s.calls = found.calls;
+  s.callWrappers = found.wrappers;
+  s.pendingCalls = found.pending;
+  s.forwards = found.forwards;
+  const empty =
+    s.routers.size === 0 &&
+    s.exports.size === 0 &&
+    s.reexports.size === 0 &&
+    !nest &&
+    s.calls.length === 0 &&
+    s.pendingCalls.length === 0 &&
+    s.callWrappers.length === 0;
   return empty ? undefined : s;
 }
 
@@ -890,5 +925,55 @@ export class JsRoutesDetector implements Detector {
 
   routes(): ScanRoute[] {
     return resolveRoutes(this.#summaries, this.#entries);
+  }
+
+  /** Calls to APIs, in the order every scan gives them, wrappers followed across files. */
+  calls(): ScanCall[] {
+    const byPath = new Map(this.#summaries.map((summary) => [summary.path, summary]));
+    const files = new Set(byPath.keys());
+    /** The wrapper a name stands for: a function of this file, or one it imports. */
+    const wrapperOf = (summary: FileSummary, name: string, depth = 0): CallWrapper | undefined => {
+      const local = summary.callWrappers.find((w) => w.name === name);
+      if (local || depth > 4) return local;
+      const binding = summary.bindings.get(name);
+      if (!binding?.source.startsWith('.')) return undefined;
+      const target = byPath.get(resolveModule(summary.path, binding.source, files) ?? '');
+      if (!target) return undefined;
+      const exported = target.exports.get(binding.imported);
+      if (exported) return wrapperOf(target, exported, depth + 1);
+      const again = target.reexports.get(binding.imported);
+      if (!again?.source.startsWith('.')) return undefined;
+      const next = byPath.get(resolveModule(target.path, again.source, files) ?? '');
+      const name2 = next?.exports.get(again.imported);
+      return next && name2 ? wrapperOf(next, name2, depth + 1) : undefined;
+    };
+    // Wrappers of wrappers: postJson(path) → sendJson('POST', path) → fetch(path, { method }).
+    for (let round = 0, grew = true; grew && round < 6; round++) {
+      grew = false;
+      for (const summary of this.#summaries) {
+        for (const forward of summary.forwards) {
+          if (summary.callWrappers.some((w) => w.name === forward.from)) continue;
+          const wrapper = wrapperOf(summary, forward.callee);
+          const derived = wrapper ? forwardedWrapper(forward, wrapper) : undefined;
+          if (derived) {
+            summary.callWrappers.push(derived);
+            grew = true;
+          }
+        }
+      }
+    }
+    const through = this.#summaries.flatMap((summary) =>
+      summary.pendingCalls.flatMap((call) => {
+        const wrapper = wrapperOf(summary, call.callee);
+        const made = wrapper ? throughWrapper(summary.path, call, wrapper) : undefined;
+        return made ? [made] : [];
+      }),
+    );
+    return [...this.#summaries.flatMap((summary) => summary.calls), ...through].sort(
+      (a, b) =>
+        a.canonical.localeCompare(b.canonical) ||
+        a.method.localeCompare(b.method) ||
+        a.evidence.localeCompare(b.evidence, undefined, { numeric: true }),
+    );
   }
 }

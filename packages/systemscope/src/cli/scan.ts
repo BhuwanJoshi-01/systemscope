@@ -108,6 +108,29 @@ export async function scanCommand(
       );
     }
   }
+  if (result.calls.length > 0) {
+    const inferred = result.calls.filter((c) => c.confidence === 'inferred').length;
+    out.write(
+      `\nCalls to APIs: ${number(result.calls.length)}${inferred ? `, ${number(inferred)} inferred` : ''}\n`,
+    );
+    const shown = result.calls.slice(0, ROUTES_SHOWN);
+    const width = Math.max(...shown.map((c) => c.path.length));
+    for (const call of shown) {
+      const mark = call.confidence === 'inferred' ? paint(out, 'yellow', ' ?') : '';
+      const base = call.base ? `${call.base} ` : '';
+      out.write(
+        `  ${call.method.padEnd(7)} ${call.path.padEnd(width)}  ${paint(out, 'dim', `${base}${call.client} ${call.evidence}`)}${mark}\n`,
+      );
+    }
+    if (result.calls.length > shown.length) {
+      out.write(
+        `  …and ${number(result.calls.length - shown.length)} more; --json lists them all.\n`,
+      );
+    }
+    if (inferred) {
+      out.write(paint(out, 'dim', '  ? inferred: a client or part of a path is a guess.\n'));
+    }
+  }
   if (options.out) out.write(`\nSaved to ${displayPath(cwd, resolve(cwd, options.out))}\n`);
   return ExitCode.Ok;
 }

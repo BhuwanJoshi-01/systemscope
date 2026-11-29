@@ -187,5 +187,6 @@ export async function scanProject(root: string, options: ScanOptions = {}): Prom
         a.method.localeCompare(b.method) ||
         a.evidence.localeCompare(b.evidence, undefined, { numeric: true }),
     ),
+    calls: jsRoutes.calls(),
   };
 }

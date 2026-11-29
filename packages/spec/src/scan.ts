@@ -94,6 +94,28 @@ export interface ScanRoute {
   unreadablePrefix?: { at: string; before: string };
 }
 
+/** A call the code makes to an HTTP API, a WebSocket or an event stream. */
+export interface ScanCall {
+  /** `GET`, `POST`…, or `ALL` when the code chooses the method when it runs. */
+  method: string;
+  /** The path it asks for, with a named parameter where the code puts a value: `/users/{id}`. */
+  path: string;
+  /** The form used to match it with routes: `/users/{}`. */
+  canonical: string;
+  /** What makes it: `fetch`, `axios`, `ky`, `ofetch`, `swr`, `websocket`, `eventsource`, `client`. */
+  client: string;
+  protocol: 'http' | 'websocket' | 'sse';
+  /** Where it is made: `web/src/api.ts:14`. */
+  evidence: string;
+  /**
+   * What comes before the path, as the code writes it: a host (`https://api.stripe.com`), or a
+   * value known when it runs (`${import.meta.env.VITE_API_URL}`).
+   */
+  base?: string;
+  /** Confirmed when the client and the whole path are read; inferred when either is a guess. */
+  confidence: 'confirmed' | 'inferred';
+}
+
 /**
  * What `systemscope scan` found in a project. Deterministic: the same files give the same
  * bytes, with no timestamps or absolute paths, so scans can be compared and committed.
@@ -113,4 +135,6 @@ export interface ScanResult {
   modules: ScanModule[];
   /** Sorted by canonical path, then method. */
   routes: ScanRoute[];
+  /** Calls the code makes to APIs, sorted by canonical path, then method. */
+  calls: ScanCall[];
 }
