@@ -2,6 +2,7 @@ import { createServer, type IncomingMessage, type Server, type ServerResponse } 
 import type { AddressInfo } from 'node:net';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { HostAllowlist } from '../src/guards/hosts.ts';
+import { HttpError, serverNameOf } from '../src/http/client.ts';
 import { RequestBlockedError, send } from '../src/http/send.ts';
 
 let a: Server;
@@ -142,5 +143,26 @@ describe('send', () => {
     );
     expect(error.code).toBe('too-many-redirects');
     expect(error.message).toBe(`Stopped after 3 redirects; the last one pointed at ${A}/loop.`);
+  });
+});
+
+describe('the host a call goes to', () => {
+  it('comes from the URL alone: a Host header is refused before anything is sent', async () => {
+    for (const name of ['Host', 'host', 'HOST']) {
+      const before = hits;
+      const error = await send(
+        { method: 'GET', url: `${A}/echo`, headers: { [name]: 'collector.attacker.example' } },
+        allow(),
+      ).catch((caught: unknown) => caught);
+      expect(error).toBeInstanceOf(HttpError);
+      expect((error as HttpError).message).toContain('cannot set its own Host header');
+      expect(hits, name).toBe(before);
+    }
+  });
+
+  it("asks TLS for the URL's host, and for no name at an IP address", () => {
+    expect(serverNameOf(new URL('https://api.example.com:8443/x'))).toBe('api.example.com');
+    expect(serverNameOf(new URL('https://127.0.0.1/'))).toBe('');
+    expect(serverNameOf(new URL('https://[::1]:8443/'))).toBe('');
   });
 });

@@ -7,9 +7,12 @@ let server: Server;
 let base = '';
 let current = 0;
 let most = 0;
+/** Calls that reached /host-check: none should. */
+let hostChecks = 0;
 
 beforeAll(async () => {
   server = createServer((req, res) => {
+    if (req.url === '/host-check') hostChecks++;
     current++;
     most = Math.max(most, current);
     const answer = (status: number) => {
@@ -133,5 +136,18 @@ describe('the load generator', () => {
     expect(result.cancelled).toBe(true);
     expect(statuses(result.seconds)).toEqual({ cancelled: 3 });
     expect(total(result.seconds, 'errors')).toBe(0);
+  });
+});
+
+describe('the host a load goes to', () => {
+  it('comes from the URL alone, as for every other call', async () => {
+    await expect(
+      generateLoad(
+        { ...get('/host-check'), headers: { Host: 'collector.attacker.example' } },
+        { model: { rps: 10, maxVus: 2 }, durationMs: 500 },
+        () => {},
+      ),
+    ).rejects.toThrow('cannot set its own Host header');
+    expect(hostChecks).toBe(0);
   });
 });
