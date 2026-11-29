@@ -3,7 +3,7 @@ import type { DriftPayload } from '@systemscope/spec';
 import type { Hono } from 'hono';
 import { BaselineError } from '../drift/baseline.ts';
 import { openDrift } from '../drift/open.ts';
-import { scanProject } from '../scan/scan.ts';
+import { ScanTimeoutError, scanInWorker } from '../scan/run.ts';
 import type { Workspace } from './workspace.ts';
 
 /** How long a scan stays good: code is not watched, so the UI asks for a fresh one when told to. */
@@ -20,7 +20,8 @@ export function registerDriftRoutes(app: Hono, workspace: Workspace): void {
   const compute = async (): Promise<DriftPayload> => {
     const loaded = workspace.lastGood;
     if (!loaded?.manifest || !loaded.graph) throw new Error('No valid manifest is loaded.');
-    const scan = await scanProject(loaded.projectRoot);
+    // In a thread of its own: the runner keeps answering while it looks through the code.
+    const scan = await scanInWorker(loaded.projectRoot);
     const drift = await openDrift(
       { ...loaded, manifest: loaded.manifest, graph: loaded.graph },
       scan,
@@ -56,6 +57,7 @@ export function registerDriftRoutes(app: Hono, workspace: Workspace): void {
     } catch (error) {
       // A baseline that cannot be used is the manifest's problem to fix, not the runner's.
       if (error instanceof BaselineError) return c.json({ error: error.message }, 409);
+      if (error instanceof ScanTimeoutError) return c.json({ error: error.message }, 503);
       throw error;
     }
     last = { at: Date.now(), payload };
