@@ -73,7 +73,8 @@ export async function findManifest(start: string): Promise<string | undefined> {
   }
 }
 
-function hashFiles(root: string, files: { path: string; source: string }[]): string {
+/** The version of a manifest: a hash of every file's name and content. */
+export function hashFiles(root: string, files: { path: string; source: string }[]): string {
   const hash = createHash('sha256');
   for (const file of [...files].sort((a, b) => a.path.localeCompare(b.path))) {
     hash.update(relative(dirname(root), file.path));
