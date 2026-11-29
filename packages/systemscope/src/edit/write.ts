@@ -126,3 +126,20 @@ export async function writePlan(plan: EditPlan, options: WriteOptions): Promise<
     throw error;
   }
 }
+
+/** Writes one file safely: a flushed temporary file renamed over it, keeping its permissions. */
+export async function writeFileAtomic(path: string, text: string): Promise<void> {
+  const target = await realpath(path).catch(() => path);
+  const mode = await stat(target).then(
+    (info) => info.mode & 0o777,
+    () => 0o644,
+  );
+  const temp = await writeTemp(target, text, mode);
+  try {
+    await rename(temp, target);
+  } catch (error) {
+    await rm(temp, { force: true });
+    throw error;
+  }
+  await syncFolder(dirname(target));
+}
