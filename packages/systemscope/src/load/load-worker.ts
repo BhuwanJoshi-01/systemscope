@@ -1,5 +1,5 @@
 import { parentPort, workerData } from 'node:worker_threads';
-import { guardedLookup } from '../http/client.ts';
+import { guardedLookup, pinnedLookup } from '../http/client.ts';
 import { generateLoad, type LoadOptions, type LoadRequest } from './generator.ts';
 import type { WorkerMessage } from './run.ts';
 
@@ -15,13 +15,15 @@ parentPort?.on('message', (message) => {
   if (message === 'cancel') cancel.abort();
 });
 try {
-  // Every connection goes through the same DNS guard as any other call.
+  // Every connection goes through the same DNS guard as any other call, and, when the runner
+  // checked where the load goes, only to the addresses it checked.
+  const host = new URL(request.url).hostname;
   const result = await generateLoad(
     request,
     options,
     (second) => post({ kind: 'second', second }),
     cancel.signal,
-    guardedLookup(),
+    guardedLookup(request.addresses ? pinnedLookup(host, request.addresses) : undefined),
   );
   post({ kind: 'done', cancelled: result.cancelled, durationMs: result.durationMs });
 } catch (error) {

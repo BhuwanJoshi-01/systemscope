@@ -26,7 +26,7 @@ import {
   toShare,
   verdict,
 } from '@systemscope/spec';
-import { hostsArePrivate } from '../guards/hosts.ts';
+import { resolveForLoad } from '../guards/hosts.ts';
 import { type LoadRun, startLoad } from '../load/run.ts';
 import { probeNode } from '../probes/node.ts';
 import { ulid } from '../runs/ulid.ts';
@@ -441,11 +441,9 @@ export class TestRunner {
     }
     const request: CallRequest = { env: options.env, endpoint: target, ...requestParts(test) };
     const host = await this.#engine.targetHost(request);
-    const permission = loadPermission(
-      environment,
-      options.env,
-      host !== undefined && (await hostsArePrivate([host])),
-    );
+    // Looked up once: the load connects only to these addresses.
+    const found = host === undefined ? undefined : await resolveForLoad(host);
+    const permission = loadPermission(environment, options.env, found?.private === true);
     if (!permission.allowed) return { id, label, status: 'blocked', error: permission.reason };
     const profile = test.profile;
     const problems = checkLoadProfile(profile, permission.caps);
@@ -469,6 +467,10 @@ export class TestRunner {
         method: prepared.http.method,
         headers: prepared.http.headers ?? {},
         ...(prepared.http.body !== undefined ? { body: String(prepared.http.body) } : {}),
+        // Pinned only when the URL names the host that was looked up.
+        ...(found && host === new URL(prepared.http.url).hostname
+          ? { addresses: found.addresses }
+          : {}),
       },
       {
         model:

@@ -102,6 +102,31 @@ const agents = {
 const BLOCKED = 'EBLOCKED';
 
 /**
+ * A lookup that answers one host with the addresses found before, and refuses every other: a
+ * load connects only where it was checked to go, whatever DNS says while it runs.
+ */
+export function pinnedLookup(
+  host: string,
+  addresses: readonly { address: string; family: number }[],
+): LookupFunction {
+  return (hostname, options, callback) => {
+    if (hostname !== host || addresses.length === 0) {
+      const refusal = Object.assign(new Error(`${hostname} was not checked for this load.`), {
+        code: 'ENOTFOUND',
+      });
+      callback(refusal, '', 0);
+      return;
+    }
+    if (options.all) {
+      (callback as unknown as (err: null, all: LookupAddress[]) => void)(null, [...addresses]);
+    } else {
+      const first = addresses[0] as LookupAddress;
+      callback(null, first.address, first.family);
+    }
+  };
+}
+
+/**
  * DNS lookup that refuses names resolving to metadata or link-local addresses: a friendly
  * name pointed at 169.254.169.254 is refused like the address itself.
  */
