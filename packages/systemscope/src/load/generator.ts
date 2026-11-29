@@ -2,6 +2,7 @@ import http from 'node:http';
 import https from 'node:https';
 import type { LookupFunction } from 'node:net';
 import { monitorEventLoopDelay, performance } from 'node:perf_hooks';
+import { refuseHostHeader, serverNameOf } from '../http/client.ts';
 
 /** The call a load test repeats, prepared once: every placeholder filled in, every guard passed. */
 export interface LoadRequest {
@@ -72,6 +73,8 @@ export async function generateLoad(
   lookup?: LookupFunction,
 ): Promise<LoadResult> {
   const url = new URL(request.url);
+  // The same rule as every other call: the host comes from the URL, never a header.
+  refuseHostHeader(request.headers);
   const secure = url.protocol === 'https:';
   const slots = 'vus' in options.model ? options.model.vus : options.model.maxVus;
   const agent = secure
@@ -80,6 +83,7 @@ export async function generateLoad(
         maxSockets: slots,
         rejectUnauthorized: request.tls?.insecure !== true,
         ...(request.tls?.ca ? { ca: request.tls.ca } : {}),
+        servername: serverNameOf(url),
       })
     : new http.Agent({ keepAlive: true, maxSockets: slots });
   const client = secure ? https : http;
