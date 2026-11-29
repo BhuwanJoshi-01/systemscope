@@ -2,6 +2,7 @@ import type { RunnerEventMap } from '@systemscope/spec';
 import { useQueryClient } from '@tanstack/react-query';
 import { useEffect } from 'react';
 import { create } from 'zustand';
+import { publishHops } from '../live/hops.ts';
 import { useLoadProgress } from '../load/progress.ts';
 import { useTests } from '../state/tests.ts';
 import { DRIFT_KEY } from './drift.ts';
@@ -49,6 +50,8 @@ export function useRunnerEvents(enabled: boolean): void {
     on('step.finished', (event) => useTests.getState().stepFinished(event));
     // A load test reports each second as it ends, for the live chart.
     on('run.progress', (progress) => useLoadProgress.getState().add(progress));
+    // Calls seen live: the map animates them as they come.
+    on('live.hops', (event) => publishHops(event));
     on('run.finished', (run) => {
       void queryClient.invalidateQueries({ queryKey: RUNS_KEY });
       useTests.getState().runFinished(run);
