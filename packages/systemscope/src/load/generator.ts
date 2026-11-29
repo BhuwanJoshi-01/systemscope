@@ -1,5 +1,6 @@
 import http from 'node:http';
 import https from 'node:https';
+import type { LookupFunction } from 'node:net';
 import { monitorEventLoopDelay, performance } from 'node:perf_hooks';
 
 /** The call a load test repeats, prepared once: every placeholder filled in, every guard passed. */
@@ -67,6 +68,8 @@ export async function generateLoad(
   options: LoadOptions,
   onSecond: (second: LoadSecond) => void,
   signal?: AbortSignal,
+  /** How host names are looked up: the runner's guard, which refuses metadata addresses. */
+  lookup?: LookupFunction,
 ): Promise<LoadResult> {
   const url = new URL(request.url);
   const secure = url.protocol === 'https:';
@@ -167,7 +170,13 @@ export async function generateLoad(
     });
     const req = client.request(
       url,
-      { agent, method: request.method, headers, timeout: options.timeoutMs ?? 30_000 },
+      {
+        agent,
+        method: request.method,
+        headers,
+        timeout: options.timeoutMs ?? 30_000,
+        ...(lookup ? { lookup } : {}),
+      },
       (res) => {
         res.resume();
         res.on('end', () => finish(String(res.statusCode ?? 0), (res.statusCode ?? 0) >= 400));
