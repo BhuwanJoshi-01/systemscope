@@ -40,13 +40,15 @@ function SearchButton() {
     <button
       type="button"
       onClick={() => setOpen(true)}
-      aria-label="Search"
       aria-keyshortcuts="Control+K Meta+K"
       className="ml-4 hidden h-8 w-60 items-center gap-2 rounded-md border border-line bg-bg px-2.5 text-text-3 hover:border-line-strong hover:text-text-2 md:flex"
     >
       <Search size={14} aria-hidden />
       <span className="flex-1 text-left">Search</span>
-      <kbd className="font-sans text-[11px]">{PALETTE_SHORTCUT}</kbd>
+      {/* aria-keyshortcuts tells assistive tech the shortcut; the button is named "Search". */}
+      <kbd aria-hidden className="font-sans text-[11px]">
+        {PALETTE_SHORTCUT}
+      </kbd>
     </button>
   );
 }
