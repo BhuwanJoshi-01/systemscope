@@ -56,7 +56,24 @@ function latencyText(step: StepRecord): string | undefined {
   return `p50 ${formatMs(l.p50)}, p95 ${formatMs(l.p95)}${limit !== undefined ? `, ${word} ${formatMs(limit)}` : ''}${warned}`;
 }
 
-/** One line per test, then a line for each step that did not pass. */
+/** What a load step did: "675 sent, 45/s answered, p95 14ms, limit 150ms, 0 failed". */
+function loadText(step: StepRecord): string | undefined {
+  const l = step.load;
+  if (!l) return undefined;
+  const limit = l.limits?.p95 ?? l.limits?.p50 ?? l.limits?.p99;
+  const word = l.strict ? 'limit' : 'budget';
+  return [
+    `${l.sent.toLocaleString('en')} sent`,
+    `${Math.round(l.throughput).toLocaleString('en')}/s answered`,
+    l.p95 !== undefined ? `p95 ${formatMs(l.p95)}` : '',
+    limit !== undefined ? `${word} ${formatMs(limit)}` : '',
+    `${l.errors.toLocaleString('en')} failed`,
+  ]
+    .filter(Boolean)
+    .join(', ');
+}
+
+/** One line per test, then a line for each step that did not pass, and any load warnings. */
 export function formatRun(run: RunRecord, out: Output, width = 0): string {
   const id = run.test ?? run.label;
   const name = id.padEnd(width);
@@ -79,7 +96,8 @@ export function formatRun(run: RunRecord, out: Output, width = 0): string {
   } else if (passed.length === 0) {
     detail = `skipped: ${skipped[0]?.error ?? 'nothing to check'}`;
   } else {
-    const timing = run.steps.length === 1 && passed[0] ? latencyText(passed[0]) : undefined;
+    const only = run.steps.length === 1 ? passed[0] : undefined;
+    const timing = only ? (latencyText(only) ?? loadText(only)) : undefined;
     const counts = [
       `${passed.length} passed`,
       skipped.length > 0 ? `${skipped.length} skipped` : '',
@@ -93,6 +111,10 @@ export function formatRun(run: RunRecord, out: Output, width = 0): string {
   ];
   for (const step of bad) {
     lines.push(`      ${mark(step.status, out)} ${step.label}: ${step.error ?? step.status}`);
+  }
+  // A load can pass and still deserve doubt: the generator fell behind, or a rate limit was hit.
+  for (const warning of run.steps.flatMap((step) => step.load?.warnings ?? [])) {
+    lines.push(`      ${paint(out, 'yellow', '!')} ${warning}`);
   }
   return `${lines.join('\n')}\n`;
 }
@@ -151,6 +173,7 @@ function stepMs(step: StepRecord): number | undefined {
   if (typeof total === 'number') return total;
   if (step.probe) return step.probe.ms;
   if (step.latency) return step.latency.mean * (step.latency.count + step.latency.errors);
+  if (step.load) return step.load.durationMs;
   return undefined;
 }
 
