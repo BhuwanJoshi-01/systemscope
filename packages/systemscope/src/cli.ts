@@ -1,5 +1,6 @@
 import { createInterface } from 'node:readline/promises';
 import { Command, CommanderError, Option } from 'commander';
+import { checkCommand } from './cli/check.ts';
 import { demoCommand } from './cli/demo.ts';
 import { initCommand } from './cli/init.ts';
 import { stdoutOutput } from './cli/output.ts';
@@ -56,6 +57,22 @@ export function createProgram(setExit: (code: ExitCode) => void = () => {}): Com
     .option('--strict', 'exit with code 1 when there are warnings')
     .action(async (path: string | undefined, options) => {
       setExit(await validateCommand(path, options, stdoutOutput()));
+    });
+
+  program
+    .command('check')
+    .description('check that the map matches the code: no calls, no secrets, safe in CI')
+    .argument('[path]', 'manifest file or project folder (default: the current folder)')
+    .addOption(
+      new Option('--format <format>', 'output format')
+        .choices(['text', 'json', 'github', 'markdown'])
+        .default('text'),
+    )
+    .option('--json', 'same as --format json')
+    .option('--strict', 'exit with code 1 for warnings too')
+    .option('--update-baseline', "save today's drift as known, so only new drift fails")
+    .action(async (path: string | undefined, options) => {
+      setExit(await checkCommand(path, options, stdoutOutput()));
     });
 
   program
