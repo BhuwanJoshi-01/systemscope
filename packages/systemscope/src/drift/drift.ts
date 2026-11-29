@@ -139,6 +139,7 @@ export const ROUTE_FRAMEWORKS: ReadonlySet<string> = new Set([
   'rails',
   'laravel',
   'phoenix',
+  'ktor',
   'aspnet',
   'axum',
   'actix',

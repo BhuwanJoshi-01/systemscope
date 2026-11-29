@@ -156,6 +156,9 @@ export const TECH_CATALOG: Record<string, TechInfo> = {
     icon: 'django',
   }),
   rails: t('Ruby on Rails', 'framework', 'A full-stack Ruby framework.', { icon: 'rubyonrails' }),
+  ktor: t('Ktor', 'framework', 'A Kotlin framework for servers, with a routing DSL.', {
+    icon: 'ktor',
+  }),
   phoenix: t('Phoenix', 'framework', 'A web framework for Elixir, with real-time LiveView pages.', {
     icon: 'phoenixframework',
   }),
