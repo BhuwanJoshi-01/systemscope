@@ -46,7 +46,7 @@ pnpm ss schema --out ../my-project/systemscope.schema.json   # offline editor au
 
 `validate` exits with 0 when the manifest is valid and 2 when it has errors, so you can use it in CI today. `test` runs health, smoke, contract and latency tests, with `--junit` reports for CI. For both, `--format github` turns problems into pull request annotations.
 
-In the map, press **Run smoke tests** and watch each part turn green with its speed against its budget, or open **Console** to call any endpoint: the demo comes with stand-in services and a fresh sign-in for every run. On your own project, a chip at the top right of the map lists where the map and the code differ.
+In the map, press **Run smoke tests** and watch each part turn green with its speed against its budget, or open **Console** to call any endpoint: the demo comes with stand-in services and a fresh sign-in for every run. Press **E** to edit the map itself: rename and add parts, draw arrows, move things around; **Save** shows the diff of your YAML before writing it, and only the lines you changed are touched. On your own project, a chip at the top right of the map lists where the map and the code differ, and adds what is missing.
 
 Reference: [manifest](docs/manifest.md) · [testing](docs/testing.md) · [drift and CI](docs/drift-and-ci.md) · [diagnostic codes](docs/diagnostics.md) · [security model](docs/security.md) · [demo manifest](examples/demo-shop/systemscope.yaml)
 
@@ -62,7 +62,7 @@ A small local runner reads your manifest, calls your services and streams result
 | M2 "call it" | the Console, secrets, sign-in profiles, safety guards, workspace trust, stored runs | done |
 | M3 "test it" | health, smoke, contract and latency tests; the map turns green or red, with each part's speed against its budget | done |
 | M4 "map my repo" | the scanner, the drift check and the agent skill | done: routes for 26 frameworks across JavaScript, TypeScript, Python, Go, Java, Kotlin, Ruby, PHP, C# and Rust |
-| M5 "edit it" | edit the map in the browser and save it back to YAML | planned |
+| M5 "edit it" | edit the map in the browser and save it back to YAML | done: edits keep every other byte of the file, with a diff before saving, safe writes and conflict handling |
 | M6 "flows" | multi-step flow tests with a waterfall and replay | planned |
 | M7 "load" | load tests and k6 export | planned |
 | M8 "live" | OpenTelemetry live mode | planned |
