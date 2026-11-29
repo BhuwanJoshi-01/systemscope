@@ -1,6 +1,7 @@
 import { createHash } from 'node:crypto';
 import {
   type AuthProfile,
+  collectPlaceholders,
   environmentPolicy,
   type Graph,
   hasPlaceholders,
@@ -25,10 +26,12 @@ import { AuthError, OAuth2Tokens } from './auth-oauth2.ts';
 import {
   assembleRequest,
   CallError,
+  type CallParts,
   type CallSpec,
   type PlannedCall,
   planCall,
 } from './build-request.ts';
+import { type Hole, renderWithHoles } from './holes.ts';
 import { RenderError, render } from './render.ts';
 import { newSpanId, newTraceId } from './trace.ts';
 
@@ -376,6 +379,92 @@ export class CallEngine {
       const verdict = tools.allowlist.check(http.url);
       if (!verdict.ok) return { ok: false, status: 'blocked', reason: verdict.message };
       return { ok: true, http, plan };
+    } catch (error) {
+      return { ok: false, status: 'error', reason: explain(error) };
+    }
+  }
+
+  /**
+   * Prepares a flow step's call for a load: planned, guarded and signed in once, as `prepare`
+   * does, but rendered with holes for what changes in each run (values earlier steps save, and
+   * functions such as `${uuid()}`), which the load fills in itself. Its address must not depend
+   * on an earlier step, so the host checked here is the host the load reaches; and a one-time
+   * code is refused, since a load would send the same one again and again.
+   */
+  async prepareWithHoles(
+    request: CallRequest,
+    options: { confirmed?: boolean } = {},
+  ): Promise<
+    | {
+        ok: true;
+        plan: PlannedCall;
+        parts: CallParts;
+        holes: Hole[];
+        auth: AuthAddition;
+        host: string;
+      }
+    | { ok: false; status: 'error' | 'blocked'; reason: string }
+  > {
+    let plan: PlannedCall;
+    try {
+      plan = planCall(this.#o.graph, this.#o.manifest, request.env, request);
+    } catch (error) {
+      if (!(error instanceof CallError)) throw error;
+      return { ok: false, status: 'error', reason: error.message };
+    }
+    if (!this.#o.trusted) {
+      return { ok: false, status: 'blocked', reason: 'This workspace is not trusted yet.' };
+    }
+    const decision = decide(
+      environmentPolicy(this.#o.manifest.environments?.[request.env] ?? {}),
+      request.env,
+      { kind: 'test', mutating: plan.mutating, label: plan.label },
+      { unlocked: this.unlocks.isUnlocked(request.env), confirmed: options.confirmed === true },
+    );
+    if (decision.action !== 'allow')
+      return { ok: false, status: 'blocked', reason: decision.reason };
+    const oneTime = collectPlaceholders(plan.parts).find(
+      ({ placeholder }) => placeholder.type === 'secret' && placeholder.source.kind === 'totp',
+    );
+    if (oneTime) {
+      return {
+        ok: false,
+        status: 'blocked',
+        reason: `${plan.label} sends a one-time code (${oneTime.placeholder.raw}), which a load would send again and again.`,
+      };
+    }
+    try {
+      const tools = await this.#tools(request.env, request.timeoutMs);
+      const { renderWith, renderString, sender, secret, vars } = tools;
+      const profile = plan.auth ? this.#profile(request.env, plan.auth) : undefined;
+      const auth =
+        profile && plan.auth
+          ? await this.#signIn(request.env, plan.auth, profile, {
+              renderString,
+              sender,
+              secret,
+              vars,
+            })
+          : { added: NO_AUTH, values: {} };
+      const rendered = await renderWithHoles(plan.parts, renderWith(auth.values));
+      if (rendered.holes.some((hole) => hole.path[0] === 'base')) {
+        return {
+          ok: false,
+          status: 'blocked',
+          reason: `The address of ${plan.label} depends on an earlier step, so a load cannot check where it goes.`,
+        };
+      }
+      const parts = rendered.value as CallParts;
+      const verdict = tools.allowlist.check(parts.base);
+      if (!verdict.ok) return { ok: false, status: 'blocked', reason: verdict.message };
+      return {
+        ok: true,
+        plan,
+        parts,
+        holes: rendered.holes,
+        auth: auth.added,
+        host: new URL(parts.base).host,
+      };
     } catch (error) {
       return { ok: false, status: 'error', reason: explain(error) };
     }
