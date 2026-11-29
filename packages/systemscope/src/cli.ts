@@ -2,6 +2,7 @@ import { createInterface } from 'node:readline/promises';
 import { Command, CommanderError, Option } from 'commander';
 import { checkCommand } from './cli/check.ts';
 import { demoCommand } from './cli/demo.ts';
+import { exportK6Command } from './cli/export.ts';
 import { initCommand } from './cli/init.ts';
 import { stdoutOutput } from './cli/output.ts';
 import { scanCommand } from './cli/scan.ts';
@@ -192,6 +193,26 @@ export function createProgram(setExit: (code: ExitCode) => void = () => {}): Com
     .option('--fragment', 'the schema of included files instead of the root manifest')
     .action(async (options) => {
       setExit(await schemaCommand(options, stdoutOutput()));
+    });
+
+  const exporting = program
+    .command('export')
+    .description("write the manifest's tests in another tool's format");
+  exporting
+    .command('k6')
+    .description('write load tests as a k6 script, for bigger loads or places the runner refuses')
+    .argument('[tests...]', 'ids of the load tests (default: every load test)')
+    .option(
+      '-m, --manifest <path>',
+      'manifest file or project folder (default: the current folder)',
+    )
+    .option(
+      '-e, --env <env>',
+      'environment whose URLs the script calls (default: the default one, or local)',
+    )
+    .option('-o, --out <file>', 'write the script to this file instead of printing it')
+    .action(async (ids: string[], options) => {
+      setExit(await exportK6Command(ids, options, stdoutOutput()));
     });
 
   return program;
