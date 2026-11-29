@@ -37,6 +37,7 @@ describe('environmentPolicy', () => {
       locked: true,
       confirm: 'mutating',
       allowLoad: false,
+      propagateTrace: false,
     });
   });
   it('lets explicit settings win', () => {
@@ -48,6 +49,13 @@ describe('environmentPolicy', () => {
     expect(environmentPolicy({ kind: 'local' }).confirm).toBe('none');
     expect(environmentPolicy({ kind: 'staging' }).confirm).toBe('mutating');
     expect(environmentPolicy({}).confirm).toBe('mutating');
+  });
+  it('sends trace context on this machine only, unless set', () => {
+    expect(environmentPolicy({ kind: 'local' }).propagateTrace).toBe(true);
+    expect(environmentPolicy({ kind: 'staging' }).propagateTrace).toBe(false);
+    expect(environmentPolicy({}).propagateTrace).toBe(false);
+    expect(environmentPolicy({ kind: 'staging', propagateTrace: true }).propagateTrace).toBe(true);
+    expect(environmentPolicy({ kind: 'local', propagateTrace: false }).propagateTrace).toBe(false);
   });
   it('leaves load permission to the hosts unless set', () => {
     expect(environmentPolicy({ kind: 'local' }).allowLoad).toBe('auto');

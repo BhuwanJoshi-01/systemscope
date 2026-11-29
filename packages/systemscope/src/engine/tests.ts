@@ -5,6 +5,7 @@ import {
   defaultBudget,
   defaultProbe,
   type Expect,
+  environmentPolicy,
   evaluateExpect,
   formatMs,
   type Graph,
@@ -32,6 +33,7 @@ import { ulid } from '../runs/ulid.ts';
 import type { CallEngine, CallRequest } from './call-engine.ts';
 import { extractAll } from './extract.ts';
 import { SchemaChecker, type SchemaContext, SchemaError } from './schema.ts';
+import { newTraceId } from './trace.ts';
 
 type TestSpec = NonNullable<Manifest['tests']>[string];
 
@@ -41,6 +43,8 @@ export interface TestRunOptions {
   confirmed?: boolean;
   /** A flow run started by itself rather than as a test. */
   kind?: 'test' | 'flow';
+  /** Set by the run itself: the trace its calls carry. */
+  traceId?: string;
 }
 
 export interface TestFilter {
@@ -229,6 +233,11 @@ export class TestRunner {
     options: TestRunOptions,
   ): Promise<RunRecord> {
     const started = Date.now();
+    // Calls carry the run's trace where the environment allows: live mode links real spans to it.
+    const environment = this.#manifest.environments?.[options.env];
+    const traceId =
+      environment && environmentPolicy(environment).propagateTrace ? newTraceId() : undefined;
+    if (traceId) options = { ...options, traceId };
     const run: RunRecord = {
       id: ulid(),
       kind: options.kind ?? 'test',
@@ -237,6 +246,7 @@ export class TestRunner {
       label: test?.label ?? id,
       // A flow run by itself is not one of the manifest's tests.
       ...(options.kind === 'flow' ? {} : { test: id }),
+      ...(traceId ? { traceId } : {}),
       startedAt: new Date(started).toISOString(),
       steps: [],
     };
@@ -653,6 +663,7 @@ export class TestRunner {
       ...(step.body !== undefined ? { body: step.body } : {}),
       ...(step.auth ? { auth: step.auth } : {}),
       ...(extra.timeoutMs ? { timeoutMs: extra.timeoutMs } : {}),
+      ...(options.traceId ? { trace: { traceId: options.traceId } } : {}),
       steps: saved,
     };
     const { until } = step;
@@ -729,6 +740,7 @@ export class TestRunner {
         endpoint: ref,
         ...extra.parts,
         ...(extra.timeoutMs ? { timeoutMs: extra.timeoutMs } : {}),
+        ...(options.traceId ? { trace: { traceId: options.traceId } } : {}),
       },
       { id: ref, ...(options.confirmed ? { confirmed: true } : {}) },
     );

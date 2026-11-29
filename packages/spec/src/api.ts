@@ -118,6 +118,11 @@ export interface StepRecord {
   id: string;
   label: string;
   status: RunStatus;
+  /**
+   * The W3C trace context the call carried: the run's trace, and this step's own span as the
+   * parent of whatever the service did. Live mode finds the step's real spans by it.
+   */
+  trace?: { traceId: string; spanId: string };
   /** The node this step is about, so the map can colour it. */
   node?: string;
   /** The endpoint this step called, by its reference (`api.products.list`). */
@@ -152,6 +157,8 @@ export interface RunRecord {
   test?: string;
   /** The flow a flow run or a flow test ran. */
   flow?: string;
+  /** The trace its calls carried, when the environment sends a traceparent header. */
+  traceId?: string;
   startedAt: string;
   finishedAt?: string;
   durationMs?: number;

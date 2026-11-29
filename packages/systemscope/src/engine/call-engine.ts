@@ -30,6 +30,7 @@ import {
   planCall,
 } from './build-request.ts';
 import { RenderError, render } from './render.ts';
+import { newSpanId, newTraceId } from './trace.ts';
 
 /** A call someone asked the runner to make. */
 export interface CallRequest extends CallSpec {
@@ -39,6 +40,8 @@ export interface CallRequest extends CallSpec {
   timeoutMs?: number;
   /** `${steps.id.name}`: values saved by earlier steps of a flow. */
   steps?: Readonly<Record<string, Readonly<Record<string, unknown>>>>;
+  /** The run's trace: the call carries it, with a span of its own, where the environment allows. */
+  trace?: { traceId: string };
 }
 
 export type CallOutcome =
@@ -205,7 +208,22 @@ export class CallEngine {
         })) as typeof plan.parts;
         return withAuth(assembleRequest(plan.method, parts), auth.added);
       };
-      let http = await build();
+      // The run's trace and a span for this call, as a W3C traceparent header, unless the
+      // manifest sends one of its own: then the call is the service's to link.
+      const policy = environmentPolicy(this.#o.manifest.environments?.[request.env] ?? {});
+      const spanId = request.trace && policy.propagateTrace ? newSpanId() : undefined;
+      const traced = async () => {
+        const built = await build();
+        if (!request.trace || !spanId) return built;
+        const headers = built.headers ?? {};
+        if (Object.keys(headers).some((name) => name.toLowerCase() === 'traceparent')) return built;
+        step.trace = { traceId: request.trace.traceId, spanId };
+        return {
+          ...built,
+          headers: { ...headers, traceparent: `00-${request.trace.traceId}-${spanId}-01` },
+        };
+      };
+      let http = await traced();
       let response = await sender(http);
 
       // Sign in again once when the profile says so (refreshOn), or when a token was refused.
@@ -217,7 +235,7 @@ export class CallEngine {
       if (refresh && plan.auth) {
         this.#forget(request.env, plan.auth, profile);
         auth = await signIn();
-        http = await build();
+        http = await traced();
         response = await sender(http);
       }
 
@@ -385,6 +403,7 @@ export class CallEngine {
 
   async #run(request: CallRequest, plan: PlannedCall): Promise<RunRecord> {
     const started = Date.now();
+    const traceId = newTraceId();
     const run: RunRecord = {
       id: ulid(),
       kind: 'request',
@@ -397,7 +416,8 @@ export class CallEngine {
     this.startRun(run);
     const step: StepRecord = { id: 'call', label: plan.label, status: 'running' };
     run.steps.push(step);
-    await this.#execute(request, plan, step);
+    await this.#execute({ ...request, trace: { traceId } }, plan, step);
+    if (step.trace) run.traceId = traceId;
     run.status = step.status as RunStatus;
     if (step.error) run.error = step.error;
     const finished = Date.now();
