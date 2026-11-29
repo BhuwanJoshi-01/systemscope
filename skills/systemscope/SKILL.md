@@ -114,7 +114,7 @@ Let drift lead. Run `systemscope check --json` and work through `items`:
 | kind | what to do |
 |---|---|
 | `endpoint-missing-in-map` | Read the route at `at`. If it is real, add the `suggestion.yaml` line under `suggestion.under`, adjusting the id if the team's naming differs. |
-| `endpoint-missing-in-code` | The endpoint may be gone, renamed, or served by a framework the scanner cannot read. Check the code, then ask the user before removing it. |
+| `endpoint-missing-in-code` | The endpoint may be gone, renamed, served by a framework the scanner cannot read, or mounted at a prefix it cannot read (the message then says so). Check the code, then ask the user before removing it. |
 | `code-folder-missing` | The part's code moved. Fix `code:`. |
 | `evidence-stale` | The file moved or was deleted. Find the new place and fix `evidence:`. |
 | `unverifiable` | Set `code:` on the part, or check its endpoints by reading the code. |

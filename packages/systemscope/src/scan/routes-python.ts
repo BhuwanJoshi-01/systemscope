@@ -36,6 +36,7 @@ interface Router {
   prefix?: string;
   /** Django REST framework routers end paths with a slash unless `trailing_slash=False`. */
   trailingSlash: boolean;
+  line: number;
 }
 
 interface Route {
@@ -55,6 +56,7 @@ interface Mount {
   prefix?: string;
   /** Flask: a `url_prefix` given at registration replaces the blueprint's own. */
   replacesOwn: boolean;
+  line: number;
 }
 
 /** A call that passes names on, such as `register_blueprints(app)`. */
@@ -65,8 +67,8 @@ interface Call {
 }
 
 /** A Django URL pattern: a view, an `include()` of a URL conf or a list, or a router's `.urls`. */
-type Pattern = { prefix: string; regex: boolean } & (
-  | { kind: 'view'; line: number }
+type Pattern = { prefix: string; regex: boolean; line: number } & (
+  | { kind: 'view' }
   | { kind: 'include'; module: string }
   | { kind: 'ref'; parts: string[] }
   | { kind: 'list'; patterns: Pattern[] }
@@ -460,6 +462,7 @@ export function summarizePython(path: string, raw: string): PythonFile {
       app: kind.app,
       ...(prefix !== undefined ? { prefix } : {}),
       trailingSlash: args.keyword('trailing_slash')?.trim() !== 'False',
+      line: lineOf(match.index),
     });
   }
 
@@ -607,6 +610,7 @@ export function summarizePython(path: string, raw: string): PythonFile {
       child,
       ...(prefix !== undefined ? { prefix } : {}),
       replacesOwn: kind === 'register_blueprint' && prefix !== undefined,
+      line: lineOf(match.index),
     });
   }
 
@@ -683,7 +687,15 @@ export function summarizePython(path: string, raw: string): PythonFile {
     }
     const urls = /^([A-Za-z_]\w*(?:\.[A-Za-z_]\w*)*)\.urls$/.exec(expr);
     return urls?.[1]
-      ? [{ kind: 'ref', prefix: '""', regex: false, parts: [...urls[1].split('.'), 'urls'] }]
+      ? [
+          {
+            kind: 'ref',
+            prefix: '""',
+            regex: false,
+            line: lineOf(span.start),
+            parts: [...urls[1].split('.'), 'urls'],
+          },
+        ]
       : [];
   }
 
@@ -701,30 +713,33 @@ export function summarizePython(path: string, raw: string): PythonFile {
     if (!first || !second || KEYWORD_ARG.test(slice(first))) return [];
     const prefix = slice(first);
     const regex = call[1] !== 'path';
+    const line = lineOf(span.start);
     const target = slice(second);
     const include = /^include[ \t]*\(/.exec(target);
     if (include) {
       const inner = second.start + include[0].length - 1;
       const [module] = split(text, inner + 1, closing(text, inner));
-      return module ? includeOf(module, prefix, regex) : [];
+      return module ? includeOf(module, prefix, regex, line) : [];
     }
     const urls = /^([A-Za-z_]\w*(?:\.[A-Za-z_]\w*)*)\.urls$/.exec(target);
-    if (urls?.[1]) return [{ kind: 'ref', prefix, regex, parts: [...urls[1].split('.'), 'urls'] }];
-    return [{ kind: 'view', prefix, regex, line: lineOf(span.start) }];
+    if (urls?.[1]) {
+      return [{ kind: 'ref', prefix, regex, line, parts: [...urls[1].split('.'), 'urls'] }];
+    }
+    return [{ kind: 'view', prefix, regex, line }];
   }
 
   /** What an `include()` names: a module, a list of patterns, a tuple with a namespace, a name. */
-  function includeOf(span: Span, prefix: string, regex: boolean): Pattern[] {
+  function includeOf(span: Span, prefix: string, regex: boolean, line: number): Pattern[] {
     const expr = slice(span);
     const module = literal(expr);
-    if (module !== undefined) return [{ kind: 'include', prefix, regex, module }];
+    if (module !== undefined) return [{ kind: 'include', prefix, regex, line, module }];
     if (expr.startsWith('['))
-      return [{ kind: 'list', prefix, regex, patterns: termPatterns(span) }];
+      return [{ kind: 'list', prefix, regex, line, patterns: termPatterns(span) }];
     if (expr.startsWith('(')) {
       const [first] = split(text, span.start + 1, closing(text, span.start));
-      return first ? includeOf(first, prefix, regex) : [];
+      return first ? includeOf(first, prefix, regex, line) : [];
     }
-    return DOTTED.test(expr) ? [{ kind: 'ref', prefix, regex, parts: expr.split('.') }] : [];
+    return DOTTED.test(expr) ? [{ kind: 'ref', prefix, regex, line, parts: expr.split('.') }] : [];
   }
 }
 
@@ -925,13 +940,15 @@ export function resolvePythonRoutes(summaries: readonly PythonFile[]): ScanRoute
     }
   }
 
+  type Unreadable = ScanRoute['unreadablePrefix'];
   const found: ScanRoute[] = [];
   const emit = (
     framework: Framework,
     method: string,
     full: string,
     evidence: string,
-    note?: string,
+    note: string | undefined,
+    unreadable: Unreadable,
   ) => {
     found.push({
       method,
@@ -941,7 +958,20 @@ export function resolvePythonRoutes(summaries: readonly PythonFile[]): ScanRoute
       evidence,
       confidence: note ? 'inferred' : 'confirmed',
       ...(note ? { note } : {}),
+      ...(unreadable ? { unreadablePrefix: unreadable } : {}),
     });
+  };
+  /** The unreadable prefix routes sit under: the one above, or this one when it cannot be read. */
+  const under = (
+    above: Unreadable,
+    text: { value: string | undefined },
+    at: string,
+    base: string,
+    framework: Framework,
+  ): Unreadable => {
+    if (above || text.value !== undefined) return above;
+    const before = canonicalize(base || '/', DIALECT[framework]);
+    return { at, before: before === '/' ? '' : before };
   };
 
   // FastAPI and Flask: from each application down through every router it mounts.
@@ -950,40 +980,41 @@ export function resolvePythonRoutes(summaries: readonly PythonFile[]): ScanRoute
     base: string,
     replaceOwn: boolean,
     note: string | undefined,
+    unreadable: Unreadable,
     seen: ReadonlySet<string>,
   ) => {
     const router = routers.get(id);
     if (!router || router.framework === 'django' || seen.has(id)) return;
     const own = replaceOwn ? { value: '', defaulted: false } : prefixOf(router.file, router.prefix);
+    const cut = under(
+      unreadable,
+      own,
+      `${router.file.path}:${router.line}`,
+      base,
+      router.framework,
+    );
     const here = joinPython(base, own.value ?? '');
     const why = note ?? doubt(own);
     for (const { file, route } of routesOf.get(id) ?? []) {
       const path = read(file, route.path);
       if (path.value === undefined) continue;
       const evidence = `${file.path}:${route.line}`;
-      emit(
-        router.framework,
-        route.method,
-        joinPython(here, path.value),
-        evidence,
-        why ?? doubt(path),
-      );
+      const full = joinPython(here, path.value);
+      emit(router.framework, route.method, full, evidence, why ?? doubt(path), cut);
     }
     const next = new Set(seen).add(id);
     for (const edge of edges.get(id) ?? []) {
       const prefix = prefixOf(edge.file, edge.mount.prefix);
-      const childWhy = why ?? doubt(prefix);
-      walk(
-        edge.child,
-        joinPython(here, prefix.value ?? ''),
-        edge.mount.replacesOwn,
-        childWhy,
-        next,
-      );
+      const at = `${edge.file.path}:${edge.mount.line}`;
+      const below = under(cut, prefix, at, here, router.framework);
+      const childBase = joinPython(here, prefix.value ?? '');
+      walk(edge.child, childBase, edge.mount.replacesOwn, why ?? doubt(prefix), below, next);
     }
   };
   for (const [id, router] of routers) {
-    if (!mounted.has(id)) walk(id, '', false, router.app ? undefined : ORPHAN, new Set());
+    if (!mounted.has(id)) {
+      walk(id, '', false, router.app ? undefined : ORPHAN, undefined, new Set());
+    }
   }
 
   // Django: from ROOT_URLCONF down through every include(), and REST framework routers.
@@ -1003,7 +1034,12 @@ export function resolvePythonRoutes(summaries: readonly PythonFile[]): ScanRoute
     const binding = file.bindings.get(parts[0] ?? '');
     return binding ? confOf(file, [moduleOf(binding), ...parts.slice(1)].join('.')) : undefined;
   };
-  const emitViewSets = (id: string, base: string, note: string | undefined) => {
+  const emitViewSets = (
+    id: string,
+    base: string,
+    note: string | undefined,
+    unreadable: Unreadable,
+  ) => {
     reachedRouters.add(id);
     const slash = routers.get(id)?.trailingSlash === false ? '' : '/';
     for (const { file, route } of routesOf.get(id) ?? []) {
@@ -1011,9 +1047,10 @@ export function resolvePythonRoutes(summaries: readonly PythonFile[]): ScanRoute
       if (prefix?.value === undefined) continue;
       const why = note ?? doubt(prefix) ?? VIEW_SET;
       const list = joinRoute(base, prefix.value);
+      const item = `${joinRoute(base, prefix.value, '<pk>')}${slash}`;
       const evidence = `${file.path}:${route.line}`;
-      emit('django', 'ALL', list === '/' ? list : `${list}${slash}`, evidence, why);
-      emit('django', 'ALL', `${joinRoute(base, prefix.value, '<pk>')}${slash}`, evidence, why);
+      emit('django', 'ALL', list === '/' ? list : `${list}${slash}`, evidence, why, unreadable);
+      emit('django', 'ALL', item, evidence, why, unreadable);
     }
   };
   const visit = (
@@ -1021,12 +1058,18 @@ export function resolvePythonRoutes(summaries: readonly PythonFile[]): ScanRoute
     patterns: readonly Pattern[],
     base: string,
     note: string | undefined,
+    unreadable: Unreadable,
     seen: ReadonlySet<string>,
   ) => {
-    const enter = (conf: PythonFile | undefined, here: string, why: string | undefined) => {
+    const enter = (
+      conf: PythonFile | undefined,
+      here: string,
+      why: string | undefined,
+      cut: Unreadable,
+    ) => {
       if (!conf || seen.has(conf.path)) return;
       reachedConfs.add(conf.path);
-      visit(conf, conf.patterns ?? [], here, why, new Set(seen).add(conf.path));
+      visit(conf, conf.patterns ?? [], here, why, cut, new Set(seen).add(conf.path));
     };
     for (const pattern of patterns) {
       const text = read(file, pattern.prefix);
@@ -1038,13 +1081,15 @@ export function resolvePythonRoutes(summaries: readonly PythonFile[]): ScanRoute
           : { path: raw ?? '', approximate: false };
       const here = joinPython(base, part.path);
       const why = note ?? doubt(text) ?? (part.approximate ? APPROXIMATE : undefined);
-      if (pattern.kind === 'view') emit('django', 'ALL', here, `${file.path}:${pattern.line}`, why);
-      else if (pattern.kind === 'list') visit(file, pattern.patterns, here, why, seen);
-      else if (pattern.kind === 'include') enter(confOf(file, pattern.module), here, why);
+      const cut = under(unreadable, text, `${file.path}:${pattern.line}`, base, 'django');
+      if (pattern.kind === 'view') {
+        emit('django', 'ALL', here, `${file.path}:${pattern.line}`, why, cut);
+      } else if (pattern.kind === 'list') visit(file, pattern.patterns, here, why, cut, seen);
+      else if (pattern.kind === 'include') enter(confOf(file, pattern.module), here, why, cut);
       else {
         const router = viewSetRouter(file, pattern.parts);
         if (router !== undefined) {
-          emitViewSets(router, here, why);
+          emitViewSets(router, here, why, cut);
           continue;
         }
         const [name = '', attr] = pattern.parts;
@@ -1052,8 +1097,9 @@ export function resolvePythonRoutes(summaries: readonly PythonFile[]): ScanRoute
           pattern.parts.length <= 2
             ? find(file, attr ? { name, attr } : { name }, (f, n) => f.patternLists.has(n))
             : undefined;
-        if (list) visit(list.file, list.file.patternLists.get(list.name) ?? [], here, why, seen);
-        else enter(refConf(file, pattern.parts), here, why);
+        if (list) {
+          visit(list.file, list.file.patternLists.get(list.name) ?? [], here, why, cut, seen);
+        } else enter(refConf(file, pattern.parts), here, why, cut);
       }
     }
   };
@@ -1081,7 +1127,7 @@ export function resolvePythonRoutes(summaries: readonly PythonFile[]): ScanRoute
   }
   const start = (conf: PythonFile, note?: string) => {
     reachedConfs.add(conf.path);
-    visit(conf, conf.patterns ?? [], '', note, new Set([conf.path]));
+    visit(conf, conf.patterns ?? [], '', note, undefined, new Set([conf.path]));
   };
   if (roots.size > 0) {
     for (const root of roots) start(root);
@@ -1092,7 +1138,9 @@ export function resolvePythonRoutes(summaries: readonly PythonFile[]): ScanRoute
     for (const conf of confs) if (!included.has(conf.path)) start(conf);
   }
   for (const [id, router] of routers) {
-    if (router.framework === 'django' && !reachedRouters.has(id)) emitViewSets(id, '', ORPHAN);
+    if (router.framework === 'django' && !reachedRouters.has(id)) {
+      emitViewSets(id, '', ORPHAN, undefined);
+    }
   }
 
   // The same route found twice: once is enough, and confirmed beats inferred.

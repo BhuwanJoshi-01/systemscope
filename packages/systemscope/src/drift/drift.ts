@@ -12,6 +12,105 @@ import {
 } from '@systemscope/spec';
 import type { LoadedManifest } from '../manifest/load.ts';
 
+/** A map endpoint, as drift compares it. */
+export interface MappedEndpoint {
+  method: string;
+  canonical: string;
+  path: string;
+}
+
+/** The segments of a path: `/api/v1/` is `api`, `v1` and an empty last one. */
+const segmentsOf = (path: string) => (path === '/' || path === '' ? [] : path.split('/').slice(1));
+
+/** What follows `before` in a canonical path, on a segment boundary; `` when nothing does. */
+function tailOf(canonical: string, before: string): string | undefined {
+  const path = canonical === '/' ? '' : canonical;
+  if (path === before) return '';
+  return path.startsWith(`${before}/`) ? path.slice(before.length) : undefined;
+}
+
+/** The part of `canonical` between `before` and `tail`, as a path (`/api/v1`), if it has that shape. */
+function middleOf(canonical: string, before: string, tail: string): string | undefined {
+  const rest = tailOf(canonical, before);
+  if (rest === undefined || !rest.endsWith(tail)) return undefined;
+  const middle = rest.slice(0, rest.length - tail.length);
+  return middle === '' || (middle.startsWith('/') && !middle.endsWith('/')) ? middle : undefined;
+}
+
+/**
+ * Routes mounted at a prefix the scan could not read lack that prefix. The routes mounted at
+ * the same place share it, so it is read from the map: the prefix that places the most of
+ * them onto endpoints. Those routes get their full path; a group the map cannot place stays
+ * as it was, and is counted as unplaced.
+ */
+export function placeUnreadable(
+  routes: readonly ScanRoute[],
+  mapped: readonly MappedEndpoint[],
+): { routes: ScanRoute[]; unplaced: number } {
+  const groups = new Map<string, ScanRoute[]>();
+  for (const route of routes) {
+    if (!route.unreadablePrefix) continue;
+    const id = `${route.unreadablePrefix.at}\0${route.unreadablePrefix.before}`;
+    groups.set(id, [...(groups.get(id) ?? []), route]);
+  }
+  // Endpoints the other routes already account for need no placing, and get no vote.
+  const known = routes.filter((r) => !r.unreadablePrefix);
+  const exact = new Set(known.map((r) => `${r.method} ${r.canonical}`));
+  const anyMethod = new Set(known.filter((r) => r.method === 'ALL').map((r) => r.canonical));
+  const open = mapped.filter(
+    (e) => !exact.has(`${e.method} ${e.canonical}`) && !anyMethod.has(e.canonical),
+  );
+  const placed = new Map<ScanRoute, ScanRoute>();
+  let unplaced = 0;
+  for (const group of groups.values()) {
+    const before = group[0]?.unreadablePrefix?.before ?? '';
+    const votes = new Map<string, { routes: Set<ScanRoute>; shown: string }>();
+    for (const route of group) {
+      const tail = tailOf(route.canonical, before);
+      if (tail === undefined) continue;
+      for (const endpoint of open) {
+        if (route.method !== 'ALL' && endpoint.method !== route.method) continue;
+        const middle = middleOf(endpoint.canonical, before, tail);
+        if (middle === undefined) continue;
+        // The prefix as the map writes it, parameters named.
+        const from = segmentsOf(before).length;
+        const shown = segmentsOf(endpoint.path).slice(from, from + segmentsOf(middle).length);
+        const vote = votes.get(middle) ?? {
+          routes: new Set(),
+          shown: shown.length > 0 ? `/${shown.join('/')}` : '',
+        };
+        vote.routes.add(route);
+        votes.set(middle, vote);
+      }
+    }
+    const best = [...votes.entries()].sort(
+      ([a, x], [b, y]) =>
+        y.routes.size - x.routes.size || a.length - b.length || a.localeCompare(b),
+    )[0];
+    if (!best) {
+      unplaced += group.length;
+      continue;
+    }
+    const [middle, { shown }] = best;
+    if (middle === '') continue;
+    for (const route of group) {
+      const tail = tailOf(route.canonical, before) ?? '';
+      const segments = segmentsOf(route.path);
+      const cut = segmentsOf(before).length;
+      const head = segments.slice(0, cut);
+      const rest = segments.slice(cut);
+      const path = `${head.length > 0 ? `/${head.join('/')}` : ''}${shown}${rest.length > 0 ? `/${rest.join('/')}` : ''}`;
+      placed.set(route, {
+        ...route,
+        path: path || '/',
+        canonical: `${before}${middle}${tail}` || '/',
+        note: `${route.note ? `${route.note} ` : ''}The map puts it under ${shown}.`,
+      });
+    }
+  }
+  return { routes: routes.map((route) => placed.get(route) ?? route), unplaced };
+}
+
 /** Frameworks whose routes the scanner can find: nodes built with them can be checked. */
 export const ROUTE_FRAMEWORKS: ReadonlySet<string> = new Set([
   'express',
@@ -145,6 +244,12 @@ export async function computeDrift(input: DriftInput): Promise<DriftReport> {
 
     comparedNodes += 1;
     comparedRoutes += found.length;
+    const mapped = http.map((e) => ({
+      method: e.endpoint.method ?? '',
+      canonical: canonicalize(e.endpoint.path ?? '/', 'openapi'),
+      path: e.endpoint.path ?? '/',
+    }));
+    const { routes, unplaced } = placeUnreadable(found, mapped);
 
     // In the code, not on the map.
     const onMap = new Set(
@@ -152,7 +257,7 @@ export async function computeDrift(input: DriftInput): Promise<DriftReport> {
     );
     const anyMethod = new Set(http.map((e) => canonicalize(e.endpoint.path ?? '/', 'openapi')));
     const taken = new Set(node.endpointIds);
-    for (const route of found) {
+    for (const route of routes) {
       const known =
         route.method === 'ALL'
           ? anyMethod.has(route.canonical)
@@ -182,22 +287,28 @@ export async function computeDrift(input: DriftInput): Promise<DriftReport> {
     }
 
     // On the map, not in the code.
-    const inCode = new Set(found.map((r) => `${r.method} ${r.canonical}`));
-    const anyInCode = new Set(found.filter((r) => r.method === 'ALL').map((r) => r.canonical));
+    const inCode = new Set(routes.map((r) => `${r.method} ${r.canonical}`));
+    const anyInCode = new Set(routes.filter((r) => r.method === 'ALL').map((r) => r.canonical));
     for (const entry of http) {
       const canonical = canonicalize(entry.endpoint.path ?? '/', 'openapi');
       if (inCode.has(`${entry.endpoint.method} ${canonical}`) || anyInCode.has(canonical)) continue;
       const id = entry.ref.slice(node.id.length + 1);
+      // Routes the map could not place may be this endpoint: the scan cannot be sure it is gone.
+      const doubtful = unplaced > 0;
       items.push({
         kind: 'endpoint-missing-in-code',
-        severity: entry.endpoint.confidence === 'inferred' ? 'warning' : 'error',
+        severity: entry.endpoint.confidence === 'inferred' || doubtful ? 'warning' : 'error',
         fingerprint: fingerprint(
           'endpoint-missing-in-code',
           node.id,
           entry.endpoint.method ?? '',
           canonical,
         ),
-        message: `${entry.endpoint.method} ${entry.endpoint.path} is on the map but not in ${node.label}'s code.`,
+        message:
+          `${entry.endpoint.method} ${entry.endpoint.path} is on the map but not in ${node.label}'s code.` +
+          (doubtful
+            ? ` Some of ${node.label}'s routes are mounted at a prefix the scan cannot read, so it may be one of them.`
+            : ''),
         node: node.id,
         endpoint: entry.ref,
         at: where(['nodes', node.id, 'endpoints', id]),

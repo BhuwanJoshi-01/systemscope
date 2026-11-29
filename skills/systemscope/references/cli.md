@@ -38,6 +38,8 @@ Each item has `kind`, `severity` (`error`, `warning` or `info`), a stable `finge
 
 Only **confirmed** facts fail. Inferred ones are warnings, which fail only with `--strict`.
 
+A route mounted at a prefix the scan cannot read (one set from the environment, for example) carries `unreadablePrefix` in `scan --json`. `check` reads that prefix from the map, so write the endpoints with their real, full paths.
+
 To adopt the check in an existing repository: `check --update-baseline` saves today's drift to `systemscope.baseline.json`, and from then on only new drift fails. To leave something out for good, list its fingerprint or a glob of code paths under `drift.ignore`.
 
 ## Running tests
