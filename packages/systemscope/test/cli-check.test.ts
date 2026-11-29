@@ -1,4 +1,4 @@
-import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
+import { mkdir, mkdtemp, readFile, rm, symlink, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
@@ -146,6 +146,25 @@ describe('systemscope check', () => {
     });
     await writeFile(join(dir, 'systemscope.yaml'), `${MANIFEST(ALL.slice(0, 1))}\n`);
     expect((await check(dir)).code).toBe(ExitCode.Failed);
+  });
+
+  it('never writes or reads the baseline through a link, and says what is wrong with it', async () => {
+    const dir = await project(MANIFEST(ALL.slice(0, 2)));
+    await writeFile(join(dir, 'theirs.txt'), 'keep me');
+    await symlink(join(dir, 'theirs.txt'), join(dir, 'systemscope.baseline.json'));
+    const written = await check(dir, { updateBaseline: true });
+    expect(written.code).toBe(ExitCode.Usage);
+    expect(written.text).toContain('is a link');
+    const read = await check(dir);
+    expect(read.code).toBe(ExitCode.Usage);
+    expect(read.text).toContain('is a link');
+    expect(await readFile(join(dir, 'theirs.txt'), 'utf8')).toBe('keep me');
+
+    await rm(join(dir, 'systemscope.baseline.json'));
+    await writeFile(join(dir, 'systemscope.baseline.json'), '{ not json');
+    const broken = await check(dir);
+    expect(broken.code).toBe(ExitCode.Usage);
+    expect(broken.text).toContain('is not valid JSON');
   });
 
   it('writes a table and the YAML to add for a pull request comment', async () => {

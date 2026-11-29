@@ -1,8 +1,9 @@
 import { dirname, resolve } from 'node:path';
 import { type DriftItem, hasErrors } from '@systemscope/spec';
-import { writeBaseline } from '../drift/baseline.ts';
+import { BaselineError, writeBaseline } from '../drift/baseline.ts';
 import { openDrift } from '../drift/open.ts';
 import { ExitCode } from '../exit-codes.ts';
+import { NotOwnError } from '../files/own.ts';
 import { loadManifest } from '../manifest/load.ts';
 import { scanProject } from '../scan/scan.ts';
 import {
@@ -59,14 +60,25 @@ export async function checkCommand(
   }
 
   const scan = await scanProject(loaded.projectRoot);
-  const drift = await openDrift(
-    { ...loaded, manifest: loaded.manifest, graph: loaded.graph },
-    scan,
-  );
+  let drift: Awaited<ReturnType<typeof openDrift>>;
+  try {
+    drift = await openDrift({ ...loaded, manifest: loaded.manifest, graph: loaded.graph }, scan);
+  } catch (error) {
+    if (!(error instanceof BaselineError)) throw error;
+    out.write(`${paint(out, 'red', '✖')} ${error.message}\n`);
+    return ExitCode.Usage;
+  }
   const { report, kept, ignored, baselinePath } = drift;
 
   if (options.updateBaseline) {
-    const saved = await writeBaseline(baselinePath, kept);
+    let saved: number;
+    try {
+      saved = await writeBaseline(baselinePath, kept);
+    } catch (error) {
+      if (!(error instanceof NotOwnError)) throw error;
+      out.write(`${paint(out, 'red', '✖')} ${error.message}\n`);
+      return ExitCode.Usage;
+    }
     out.write(
       `Saved ${plural(saved, 'known drift item')} to ${displayPath(cwd, baselinePath)}. check passes until something new drifts.\n`,
     );

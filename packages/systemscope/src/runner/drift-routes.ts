@@ -1,6 +1,7 @@
 import { dirname, relative, sep } from 'node:path';
 import type { DriftPayload } from '@systemscope/spec';
 import type { Hono } from 'hono';
+import { BaselineError } from '../drift/baseline.ts';
 import { openDrift } from '../drift/open.ts';
 import { scanProject } from '../scan/scan.ts';
 import type { Workspace } from './workspace.ts';
@@ -49,7 +50,14 @@ export function registerDriftRoutes(app: Hono, workspace: Workspace): void {
     running ??= compute().finally(() => {
       running = undefined;
     });
-    const payload = await running;
+    let payload: DriftPayload;
+    try {
+      payload = await running;
+    } catch (error) {
+      // A baseline that cannot be used is the manifest's problem to fix, not the runner's.
+      if (error instanceof BaselineError) return c.json({ error: error.message }, 409);
+      throw error;
+    }
     last = { at: Date.now(), payload };
     return c.json(payload);
   });
