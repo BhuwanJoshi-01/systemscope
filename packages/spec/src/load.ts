@@ -1,9 +1,24 @@
 import { type Environment, environmentPolicy } from './schema/environment.ts';
 import type { Until } from './schema/expect.ts';
 import type { Flow } from './schema/flow.ts';
-import type { Limits } from './schema/primitives.ts';
+import type { Budget, Limits } from './schema/primitives.ts';
 import type { LoadProfile } from './schema/test.ts';
 import { toMs } from './units.ts';
+
+/**
+ * What each run of a flow under load is held to: the test's thresholds or the flow's budget,
+ * whose `total` is the whole run's time, so it stands for p95 when no p95 is given.
+ */
+export function runBudget(budget: Budget | undefined): Budget | undefined {
+  if (!budget) return undefined;
+  const p95 = budget.p95 ?? budget.total;
+  return {
+    ...(budget.p50 !== undefined ? { p50: budget.p50 } : {}),
+    ...(p95 !== undefined ? { p95 } : {}),
+    ...(budget.p99 !== undefined ? { p99: budget.p99 } : {}),
+    ...(budget.errorRate !== undefined ? { errorRate: budget.errorRate } : {}),
+  };
+}
 
 /** How long `until` waits between tries, unless it says. */
 export const UNTIL_INTERVAL_MS = 500;

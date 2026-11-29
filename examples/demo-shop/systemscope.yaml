@@ -299,6 +299,7 @@ tests:
   catalogue-fast: { type: latency, target: api.products.list, samples: 50, warmup: 3, thresholds: { p95: 80ms }, tags: [perf] }
   checkout-works: { type: flow, flow: checkout, env: [local], tags: [ci] }
   catalogue-load: { type: load, target: api.products.list, profile: { rps: 50, duration: 15s, rampUp: 3s }, thresholds: { p95: 150ms, errorRate: 1% }, env: [local], tags: [perf] }
+  browsing-load: { type: load, flow: browse, profile: { vus: 4, duration: 5s }, env: [local], tags: [perf] }
 
 issues:
   redis-single:
