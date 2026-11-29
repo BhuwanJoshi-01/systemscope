@@ -15,6 +15,8 @@ export default defineConfig({
     index: 'src/index.ts',
     // startLoad() starts it from the file next to its own: dist/load-worker.js.
     'load-worker': 'src/load/load-worker.ts',
+    // And scanInWorker() starts dist/scan-worker.js the same way.
+    'scan-worker': 'src/scan/scan-worker.ts',
   },
   platform: 'node',
   format: 'esm',
