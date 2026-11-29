@@ -8,6 +8,11 @@ What changed in each SystemScope release. Versions follow [semantic versioning](
   GitHub Pages: read-only, it calls nothing. Environment addresses and issues stay out unless
   asked for. See [sharing the map](docs/sharing.md).
 - The Tests page no longer asks for stored runs when no runner is behind the page.
+- Load tests of a whole flow: `{ type: load, flow: checkout }`. Each run goes through every
+  step, with its own values and what earlier steps saved. The caps count every call a run can
+  make, and the result has each step's own calls and why runs failed. The demo has one: four
+  virtual users browsing the catalogue.
+- A load in a shared environment whose calls change data asks once, and now says both.
 - The map's comparison with the code scans in a thread of its own, and stops after 2 minutes:
   the runner keeps answering however slow a scan is.
 
