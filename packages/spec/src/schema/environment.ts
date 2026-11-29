@@ -110,6 +110,8 @@ export interface EnvironmentPolicy {
   confirm: ConfirmMode;
   /** 'auto' means: allowed only when every host is loopback or private (decided by the runner). */
   allowLoad: boolean | 'auto';
+  /** Calls carry a W3C traceparent header, so live mode can link real spans to each step. */
+  propagateTrace: boolean;
 }
 
 /**
@@ -124,5 +126,7 @@ export function environmentPolicy(env: Environment): EnvironmentPolicy {
     locked: env.locked ?? production,
     confirm: env.confirm ?? (local ? 'none' : 'mutating'),
     allowLoad: env.allowLoad ?? (production ? false : 'auto'),
+    // An extra header is harmless on this machine; elsewhere it is asked for.
+    propagateTrace: env.propagateTrace ?? local,
   };
 }
