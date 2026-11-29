@@ -29,3 +29,8 @@ workspaces/*
 .idea/
 *.swp
 *.log
+
+# Copied beside the CLI's package.json when it is built, for npm.
+packages/systemscope/LICENSE
+packages/systemscope/NOTICE
+*.tgz
