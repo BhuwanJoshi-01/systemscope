@@ -259,6 +259,137 @@ function fillEmpty(source: string, nodes: (Node | undefined)[], value: unknown):
   return splice(source, at, at, [tail, ...rest].join(nl));
 }
 
+/** Where a node's text ends: after its last character that is not white space. */
+function contentEnd(source: string, node: Node): number {
+  const [start, end] = rangeOf(node);
+  let at = end;
+  while (at > start && /\s/.test(source[at - 1] ?? '')) at--;
+  return at;
+}
+
+/** The end of the line an offset is on, before its line break. */
+function lineEnd(source: string, offset: number): number {
+  const newline = source.indexOf('\n', offset);
+  if (newline === -1) return source.length;
+  return source[newline - 1] === '\r' ? newline - 1 : newline;
+}
+
+const lineStart = (source: string, offset: number) => source.lastIndexOf('\n', offset - 1) + 1;
+
+/** Where the text after a key's colon starts. */
+const afterColon = (source: string, key: Node) => source.indexOf(':', rangeOf(key)[1]) + 1;
+
+/** Where a block list item's dash is. */
+const dashOf = (source: string, item: Node) => source.lastIndexOf('-', rangeOf(item)[0]);
+
+const isBlockScalar = (node: Node) =>
+  isScalar(node) && (node.type === 'BLOCK_LITERAL' || node.type === 'BLOCK_FOLDED');
+
+/** Replaces a value with any other: a collection, or a collection with a scalar. */
+function replaceValue(source: string, nodes: (Node | undefined)[], value: unknown): string {
+  const target = nodes.at(-1) as Node;
+  const holder = nodes.at(-2);
+  if (inFlow(nodes)) {
+    return splice(source, rangeOf(target)[0], rangeOf(target)[1], renderFlow(value));
+  }
+  const unit = indentUnit(source);
+  const nl = lineBreak(source);
+  const style = isCollection(target) ? (target.flow ? 'flow' : 'block') : undefined;
+  const end = lineEnd(source, contentEnd(source, target));
+  const key = keyOf(holder, target);
+  if (key) {
+    const [first = '', ...rest] = entryLines(
+      'k',
+      value,
+      columnAt(source, rangeOf(key)[0]),
+      unit,
+      style,
+    );
+    // `k:` stands in for the key: only what follows the colon is new.
+    const tail = first.slice(first.indexOf(':') + 1);
+    return splice(source, afterColon(source, key), end, [tail, ...rest].join(nl));
+  }
+  if (isSeq(holder) && !holder.flow) {
+    const dash = dashOf(source, target);
+    const [first = '', ...rest] = itemLines(value, columnAt(source, dash), unit, style);
+    return splice(source, dash, end, [first.trimStart(), ...rest].join(nl));
+  }
+  return '';
+}
+
+/** Writes a block scalar (`|`) again, so a long text keeps its lines. */
+function setBlockScalar(source: string, nodes: (Node | undefined)[], value: unknown): string {
+  const target = nodes.at(-1) as Node;
+  const key = keyOf(nodes.at(-2), target);
+  // A first line that starts with a space would need an indent indicator: quoted is safer.
+  if (typeof value !== 'string' || !key || /^[ \t]/.test(value)) return '';
+  const nl = lineBreak(source);
+  const indent = ' '.repeat(columnAt(source, rangeOf(key)[0]) + indentUnit(source));
+  const body = value.replace(/\n+$/, '');
+  const breaks = value.length - body.length;
+  const chomp = breaks === 0 ? '-' : breaks === 1 ? '' : '+';
+  const lines = body.split('\n').map((line) => (line === '' ? '' : indent + line));
+  const extra = Array.from({ length: Math.max(0, breaks - 1) }, () => '');
+  const end = lineEnd(source, contentEnd(source, target));
+  return splice(
+    source,
+    afterColon(source, key),
+    end,
+    ` |${chomp}${nl}${[...lines, ...extra].join(nl)}`,
+  );
+}
+
+/** Removes a key from its map, or an item from its list. */
+function removeEntry(source: string, nodes: (Node | undefined)[]): string {
+  const target = nodes.at(-1);
+  const parent = nodes.at(-2);
+  if (target === undefined || !isCollection(parent)) return '';
+  const pairs = isMap(parent) ? parent.items : undefined;
+  const index = pairs
+    ? pairs.findIndex((pair) => pair.value === target)
+    : (parent.items as unknown[]).indexOf(target);
+  if (index === -1) return '';
+  const empty = isMap(parent) ? '{}' : '[]';
+  const startOf = (i: number) => rangeOf(pairs ? pairs[i]?.key : parent.items[i])[0];
+  const endOf = (i: number) =>
+    rangeOf(pairs ? (pairs[i]?.value ?? pairs[i]?.key) : parent.items[i])[1];
+
+  if (parent.flow) {
+    if (parent.items.length === 1)
+      return splice(source, rangeOf(parent)[0], rangeOf(parent)[1], empty);
+    // The entry and one comma go: the one before it, or for the first entry the one after it.
+    return index > 0
+      ? splice(source, endOf(index - 1), endOf(index), '')
+      : splice(source, startOf(0), startOf(1), '');
+  }
+  if (parent.items.length === 1) {
+    // The last entry: the map or list stays, empty, where it was.
+    const holder = nodes.at(-3);
+    const end = lineEnd(source, contentEnd(source, parent));
+    const key = keyOf(holder, parent);
+    if (key) return splice(source, afterColon(source, key), end, ` ${empty}`);
+    if (isSeq(holder) && !holder.flow) return splice(source, rangeOf(parent)[0], end, empty);
+    return '';
+  }
+  const start = pairs ? startOf(index) : dashOf(source, target);
+  const from = lineStart(source, start);
+  let to = nextLineStart(source, rangeOf(target)[2]);
+  if (source.slice(from, start).trim() === '') {
+    // The last line of a file with no final line break: the break before it goes instead.
+    if (to === source.length && !source.endsWith('\n')) {
+      const before = from - lineBreak(source).length;
+      return before >= 0 ? source.slice(0, before) : '';
+    }
+    return splice(source, from, to, '');
+  }
+  // The first entry of a list item shares the dash's line: the next entry moves up to the dash.
+  if (pairs && index === 0) {
+    to = startOf(1);
+    return splice(source, start, to, '');
+  }
+  return '';
+}
+
 /**
  * Applies one edit to the text of one YAML file and returns the new text. Only the lines the edit
  * is about change: comments, quotes, blank lines, line endings and key order stay as they were.
@@ -273,18 +404,27 @@ export function editYaml(source: string, edit: EditOp): string {
   const target = nodes.length === edit.path.length + 1 ? nodes.at(-1) : undefined;
 
   const key = edit.path.at(-1);
+  const scalarEdit = edit.op === 'set' && isScalar(target) && isScalarValue(edit.value);
   let result = '';
-  if (edit.op === 'set' && target === undefined && typeof key === 'string') {
-    result = addKey(source, nodes, key, edit.value);
-  } else if (edit.op === 'set' && isScalar(target) && target.value === null) {
+  if (edit.op === 'remove') {
+    result = removeEntry(source, nodes);
+  } else if (edit.op === 'append') {
+    if (target !== undefined) result = appendItem(source, nodes, edit.value);
+    else if (typeof key === 'string') result = addKey(source, nodes, key, [edit.value]);
+  } else if (target === undefined) {
+    if (typeof key === 'string') result = addKey(source, nodes, key, edit.value);
+  } else if (
+    isScalar(target) &&
+    target.value === null &&
+    rangeOf(target)[0] === rangeOf(target)[1]
+  ) {
     result = fillEmpty(source, nodes, edit.value);
-  }
-  if (result === '' && edit.op === 'set' && isScalar(target) && isScalarValue(edit.value)) {
+  } else if (scalarEdit && isBlockScalar(target)) {
+    result = setBlockScalar(source, nodes, edit.value) || replaceValue(source, nodes, edit.value);
+  } else if (scalarEdit) {
     result = setScalar(parsed, nodes, edit.value);
-  } else if (edit.op === 'append' && target === undefined && typeof key === 'string') {
-    result = addKey(source, nodes, key, [edit.value]);
-  } else if (edit.op === 'append' && target !== undefined) {
-    result = appendItem(source, nodes, edit.value);
+  } else {
+    result = replaceValue(source, nodes, edit.value);
   }
   if (result === '') {
     throw new EditError(
