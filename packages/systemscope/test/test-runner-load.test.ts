@@ -12,15 +12,28 @@ import { TotpLedger } from '../src/secrets/totp-ledger.ts';
 
 let server: Server;
 let base = '';
+/** How many times each order was looked at, by id - 1. */
+const orders: number[] = [];
 let dir = '';
 beforeAll(async () => {
   dir = await mkdtemp(join(tmpdir(), 'ss-load-'));
   server = createServer((req, res) => {
-    const answer = (status = 200) => {
+    const answer = (status = 200, body: unknown = { items: [] }) => {
       res.writeHead(status, { 'content-type': 'application/json' });
-      res.end('{"items":[]}');
+      res.end(JSON.stringify(body));
     };
-    if (req.url === '/slow') setTimeout(answer, 20);
+    const order = /^\/orders\/(\d+)$/.exec(req.url ?? '');
+    if (req.method === 'POST' && req.url === '/orders') {
+      orders.push(0);
+      answer(201, { id: orders.length });
+    } else if (order) {
+      const index = Number(order[1]) - 1;
+      const looks = orders[index];
+      if (looks === undefined) return answer(404, { error: 'no such order' });
+      orders[index] = looks + 1;
+      // Slow enough to be over a 1ms budget, whatever the machine.
+      setTimeout(() => answer(200, { status: looks >= 2 ? 'paid' : 'pending' }), 5);
+    } else if (req.url === '/slow') setTimeout(answer, 20);
     else if (req.url === '/fail') answer(500);
     else answer();
   });
@@ -46,6 +59,8 @@ function runner() {
           slow: { method: 'GET', path: '/slow' },
           broken: { method: 'GET', path: '/fail' },
           login: { method: 'GET', path: '/fast', limits: { requests: 20, window: '60s' } },
+          'orders.create': { method: 'POST', path: '/orders' },
+          'orders.get': { method: 'GET', path: '/orders/{id}', budget: { p95: '1ms' } },
         },
       },
     },
@@ -54,6 +69,32 @@ function runner() {
       shared: { kind: 'staging', urls: { api: base } },
       public: { kind: 'staging', urls: { api: 'http://93.184.216.34' } },
       prod: { kind: 'production', urls: { api: base } },
+      // An address that would come from an earlier step: no load can check where it goes.
+      odd: { kind: 'local', urls: { api: 'http://${steps.login.host}' } },
+    },
+    flows: {
+      checkout: {
+        budget: { total: '5s' },
+        steps: [
+          {
+            id: 'order',
+            call: 'api.orders.create',
+            body: { sku: 'DEMO-1', ref: '${uuid()}' },
+            expect: { status: 201 },
+            extract: { id: '$.id' },
+          },
+          { wait: '10ms' },
+          {
+            id: 'paid',
+            call: 'api.orders.get',
+            params: { id: '${steps.order.id}' },
+            until: { body: { '$.status': 'paid' }, interval: '10ms', timeout: '1s' },
+            expect: { status: 200 },
+          },
+        ],
+      },
+      broken: { steps: [{ call: 'api.broken' }, { call: 'api.fast' }] },
+      coded: { steps: [{ call: 'api.fast', headers: { 'x-code': '${totp:env:SHOP_TOTP}' } }] },
     },
     tests: {
       quick: { type: 'smoke', calls: ['api.fast'], tags: ['smoke'] },
@@ -78,6 +119,10 @@ function runner() {
         profile: { rps: 20, duration: '500ms' },
         thresholds: { errorRate: '50%' },
       },
+      shoppers: { type: 'load', flow: 'checkout', profile: { vus: 3, duration: '600ms' } },
+      crowd: { type: 'load', flow: 'checkout', profile: { rps: 30, duration: '1s' } },
+      outage: { type: 'load', flow: 'broken', profile: { vus: 1, duration: '300ms' } },
+      'one-time': { type: 'load', flow: 'coded', profile: { vus: 1, duration: '300ms' } },
     },
   });
   const graph = buildGraph(manifest);
@@ -97,6 +142,7 @@ function runner() {
   return {
     tests: new TestRunner(engine, manifest, graph, { projectRoot: dir, manifestDir: dir }),
     events,
+    engine,
   };
 }
 
@@ -115,6 +161,10 @@ describe('load tests', () => {
       'limited',
       'long',
       'failing',
+      'shoppers',
+      'crowd',
+      'outage',
+      'one-time',
     ]);
   });
 
@@ -204,5 +254,85 @@ describe('load tests', () => {
     expect(run.steps[0]).toMatchObject({ status: 'cancelled', error: 'Stopped before the end.' });
     expect(run.durationMs).toBeLessThan(5000);
     expect(tests.cancel(run.id)).toBe(false);
+  });
+
+  describe('of a whole flow', () => {
+    it('runs it again and again, each run with its own order, and judges whole runs', async () => {
+      const { tests, events } = runner();
+      const before = orders.length;
+      const run = await tests.run('shoppers', { env: 'local' });
+      const step = run.steps[0];
+      expect(step).toMatchObject({ label: 'Load on the checkout flow', status: 'passed' });
+      const load = step?.load;
+      expect(load).toMatchObject({ flow: 'checkout', vus: 3, errors: 0, strict: false });
+      const runs = load?.done ?? 0;
+      expect(runs).toBeGreaterThanOrEqual(3);
+      // Every run made its own order, and looked at it until it was paid: three looks each.
+      expect(orders.length - before).toBe(runs);
+      expect(orders.slice(before).every((looks) => looks === 3)).toBe(true);
+      expect(load?.calls).toBe(runs * 4);
+      // Each step's own calls, and the step over its endpoint's budget said so as a warning.
+      expect(load?.steps?.map((s) => [s.id, s.label, s.calls, s.errors])).toEqual([
+        ['order', 'POST /orders', runs, 0],
+        ['paid', 'GET /orders/{id}', runs * 3, 0],
+      ]);
+      expect(load?.steps?.[1]).toMatchObject({ budget: 1, verdict: 'over' });
+      expect(load?.warnings).toEqual([
+        expect.stringMatching(
+          /^Step paid \(GET \/orders\/\{id\}\) had a p95 of .+, over the 1ms its endpoint expects\.$/,
+        ),
+      ]);
+      // Runs are held to the flow's total budget.
+      expect(load?.limits).toEqual({ p95: 5000 });
+      const progress = events
+        .filter((e) => e.type === 'run.progress')
+        .map((e) => e.data as LoadProgress);
+      expect(progress.reduce((sum, second) => sum + (second.calls ?? 0), 0)).toBe(runs * 4);
+    });
+
+    it('holds a rate to the cap on calls, counting every try its until allows', async () => {
+      const { tests } = runner();
+      const run = await tests.run('crowd', { env: 'local' });
+      expect(run.steps[0]).toMatchObject({
+        status: 'blocked',
+        error:
+          '30 runs per second of a flow that makes up to 102 calls a run could be 3060 calls per second, over the cap of 2000 here.',
+      });
+    });
+
+    it('stops each run at the step that fails, and says which and why', async () => {
+      const { tests } = runner();
+      const run = await tests.run('outage', { env: 'local' });
+      const load = run.steps[0]?.load;
+      const runs = load?.done ?? 0;
+      expect(runs).toBeGreaterThan(0);
+      expect(run.steps[0]).toMatchObject({
+        status: 'failed',
+        error: `${runs} of ${runs} runs failed: step-1: it answered 500`,
+      });
+      expect(load?.failures).toEqual([{ reason: 'step-1: it answered 500', count: runs }]);
+      expect(load?.steps?.map((s) => s.calls)).toEqual([runs, 0]);
+    });
+
+    it('prepares no step whose address an earlier step would choose', async () => {
+      const { engine } = runner();
+      // The environment's addresses are filled in whole to know where it may go, so this one
+      // is refused there, before a step could leave a hole in it.
+      expect(await engine.prepareWithHoles({ env: 'odd', endpoint: 'api.fast' })).toEqual({
+        ok: false,
+        status: 'error',
+        reason: 'Step login has not run yet, so ${steps.login.host} has no value.',
+      });
+    });
+
+    it('refuses a step that sends a one-time code, before anything is sent', async () => {
+      const { tests } = runner();
+      const run = await tests.run('one-time', { env: 'local' });
+      expect(run.steps[0]).toMatchObject({
+        status: 'blocked',
+        error:
+          'Step 1 (api.fast): GET /fast sends a one-time code (${totp:env:SHOP_TOTP}), which a load would send again and again.',
+      });
+    });
   });
 });

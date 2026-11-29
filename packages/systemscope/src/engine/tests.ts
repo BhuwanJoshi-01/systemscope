@@ -1,6 +1,7 @@
 import {
   type Budget,
   type CallStep,
+  callsPerRun,
   checkLoadProfile,
   defaultBudget,
   defaultProbe,
@@ -21,15 +22,18 @@ import {
   type StepRecord,
   type StoredLatency,
   type StoredLoad,
+  type StoredLoadStep,
   summarize,
   toMs,
   toShare,
   UNTIL_INTERVAL_MS,
   UNTIL_TIMEOUT_MS,
+  untilTries,
   verdict,
 } from '@systemscope/spec';
 import { resolveForLoad } from '../guards/hosts.ts';
-import { type LoadRun, startLoad } from '../load/run.ts';
+import type { LoadFlowStep } from '../load/flow.ts';
+import { type LoadRun, startFlowLoad, startLoad } from '../load/run.ts';
 import { probeNode } from '../probes/node.ts';
 import { ulid } from '../runs/ulid.ts';
 import type { CallEngine, CallRequest } from './call-engine.ts';
@@ -122,6 +126,8 @@ function judge(
   budget: Budget | undefined,
   strict: boolean,
   calls = summary.count + errors,
+  /** What the errors and `calls` count: calls, or whole runs of a flow. */
+  noun: 'calls' | 'runs' = 'calls',
 ): { limits: StoredLatency['limits']; verdicts: StoredLatency['verdicts']; problems: string[] } {
   const limits: StoredLatency['limits'] = {};
   const verdicts: StoredLatency['verdicts'] = {};
@@ -148,11 +154,11 @@ function judge(
     verdicts.errorRate = rate <= limit ? 'ok' : 'over';
     if (rate > limit) {
       problems.push(
-        `${errors} of ${calls} calls failed (${percent(rate)}); the limit is ${percent(limit)}.`,
+        `${errors} of ${calls} ${noun} failed (${percent(rate)}); the limit is ${percent(limit)}.`,
       );
     }
   } else if (errors > 0) {
-    problems.push(`${errors} of ${calls} calls failed: ${firstError}`);
+    problems.push(`${errors} of ${calls} ${noun} failed: ${firstError}`);
   }
   return { limits, verdicts, problems };
 }
@@ -214,14 +220,19 @@ export class TestRunner {
       case 'latency':
         return [test.target];
       case 'flow':
-        return (this.#manifest.flows?.[test.flow]?.steps ?? []).flatMap((step) =>
-          'call' in step ? [step.call] : [],
-        );
+        return this.#flowCalls(test.flow);
       case 'load':
-        return test.target ? [test.target] : [];
+        // A load of a whole flow makes every call the flow makes.
+        return test.target ? [test.target] : test.flow ? this.#flowCalls(test.flow) : [];
       default:
         return [];
     }
+  }
+
+  #flowCalls(name: string): string[] {
+    return (this.#manifest.flows?.[name]?.steps ?? []).flatMap((step) =>
+      'call' in step ? [step.call] : [],
+    );
   }
 
   async run(id: string, options: TestRunOptions): Promise<RunRecord> {
@@ -429,12 +440,9 @@ export class TestRunner {
     const id = 'load';
     const target = test.target;
     if (!target) {
-      return {
-        id,
-        label: 'Load',
-        status: 'skipped',
-        error: 'Load tests of a whole flow are not available yet.',
-      };
+      return test.flow
+        ? this.#flowLoad(test, test.flow, options, runId)
+        : { id, label: 'Load', status: 'error', error: 'A load test needs a target or a flow.' };
     }
     const label = `Load on ${target}`;
     const environment = this.#manifest.environments?.[options.env];
@@ -557,6 +565,285 @@ export class TestRunner {
       id,
       label,
       ...(entry ? { node: entry.node, endpoint: entry.ref } : {}),
+      status,
+      load,
+      ...(outcome.cancelled
+        ? { error: 'Stopped before the end.' }
+        : judged.problems.length > 0
+          ? { error: judged.problems.join(' ') }
+          : {}),
+    };
+  }
+
+  /**
+   * A load of a whole flow: each run goes through every step in order, as a flow run does, with
+   * values that steps save passed on and fresh ones made for each run. Its hosts and caps are
+   * checked before anyone signs in; then each step is prepared once, and the load fills in what
+   * changes. Runs are judged against the test's thresholds or the flow's budget, and each step's
+   * own calls against its endpoint's budget, as warnings.
+   */
+  async #flowLoad(
+    test: Extract<TestSpec, { type: 'load' }>,
+    name: string,
+    options: TestRunOptions,
+    runId: string,
+  ): Promise<StepRecord> {
+    const id = 'load';
+    const label = `Load on the ${name} flow`;
+    const flow = this.#manifest.flows?.[name];
+    if (!flow) return { id, label, status: 'error', error: `There is no flow ${name}.` };
+    const environment = this.#manifest.environments?.[options.env];
+    if (!environment) {
+      return { id, label, status: 'error', error: `There is no environment ${options.env}.` };
+    }
+    const callSteps = flow.steps.flatMap((step, index) =>
+      'call' in step ? [{ step, index, id: step.id ?? `step-${index + 1}` }] : [],
+    );
+    if (callSteps.length === 0) {
+      return { id, label, status: 'error', error: `The ${name} flow has no call to load.` };
+    }
+    // Each host looked up once, before anything is sent: the load connects only to these.
+    const names = await Promise.all(
+      callSteps.map(({ step }) =>
+        this.#engine.targetHost({ env: options.env, endpoint: step.call }),
+      ),
+    );
+    const hosts = [...new Set(names.filter((host): host is string => host !== undefined))];
+    const found = new Map(
+      await Promise.all(hosts.map(async (host) => [host, await resolveForLoad(host)] as const)),
+    );
+    const everyPrivate =
+      names.every((host) => host !== undefined) && [...found.values()].every((f) => f.private);
+    const permission = loadPermission(environment, options.env, everyPrivate);
+    if (!permission.allowed) return { id, label, status: 'blocked', error: permission.reason };
+    const profile = test.profile;
+    const problems = checkLoadProfile(profile, permission.caps, callsPerRun(flow));
+    if (problems.length > 0) return { id, label, status: 'blocked', error: problems.join(' ') };
+
+    const steps: LoadFlowStep[] = [];
+    const shown: Omit<StoredLoadStep, 'calls' | 'errors'>[] = [];
+    const warnings: string[] = [];
+    for (const [index, step] of flow.steps.entries()) {
+      const stepId = ('id' in step && step.id) || `step-${index + 1}`;
+      if ('hop' in step) continue;
+      if ('wait' in step) {
+        steps.push({ kind: 'wait', id: stepId, ms: toMs(step.wait) });
+        continue;
+      }
+      const ready = await this.#engine.prepareWithHoles(
+        {
+          env: options.env,
+          endpoint: step.call,
+          ...(step.params ? { params: step.params } : {}),
+          ...(step.query ? { query: step.query } : {}),
+          ...(step.headers ? { headers: step.headers } : {}),
+          ...(step.body !== undefined ? { body: step.body } : {}),
+          ...(step.auth ? { auth: step.auth } : {}),
+        },
+        options.confirmed ? { confirmed: true } : {},
+      );
+      if (!ready.ok) {
+        return {
+          id,
+          label,
+          status: ready.status,
+          error: `Step ${index + 1} (${step.call}): ${ready.reason}`,
+        };
+      }
+      const { schema, ...checks } = step.expect ?? {};
+      if (schema !== undefined) {
+        warnings.push(`Under load, step ${stepId}'s answers are not checked against its schema.`);
+      }
+      const until = step.until;
+      steps.push({
+        kind: 'call',
+        id: stepId,
+        label: ready.plan.label,
+        method: ready.plan.method,
+        parts: ready.parts,
+        holes: ready.holes,
+        auth: ready.auth,
+        host: ready.host,
+        ...(step.expect ? { expect: checks } : {}),
+        ...(until
+          ? {
+              until: {
+                expect: {
+                  ...(until.status !== undefined ? { status: until.status } : {}),
+                  ...(until.body ? { body: until.body } : {}),
+                },
+                intervalMs: until.interval ? toMs(until.interval) : UNTIL_INTERVAL_MS,
+                timeoutMs: until.timeout ? toMs(until.timeout) : UNTIL_TIMEOUT_MS,
+              },
+            }
+          : {}),
+        ...(step.extract ? { extract: step.extract } : {}),
+      });
+      const entry = resolveEndpointRef(this.#graph, step.call);
+      const graphNode = entry ? this.#graph.nodes.get(entry.node) : undefined;
+      const budget =
+        entry?.endpoint.budget ??
+        (graphNode ? defaultBudget(graphNode.kind, graphNode.node.budget) : undefined);
+      shown.push({
+        id: stepId,
+        label: ready.plan.label,
+        ...(entry ? { endpoint: entry.ref, node: entry.node } : {}),
+        ...(budget?.p95 !== undefined ? { budget: toMs(budget.p95) } : {}),
+      });
+      // A service's own rate limit, against every call this step makes at the rate asked.
+      if (entry?.endpoint.limits) {
+        const tries = step.until ? untilTries(step.until) : 1;
+        const asked =
+          profile.rps === undefined ? profile : { ...profile, rps: profile.rps * tries };
+        const tooMany = limitWarning(asked, entry.endpoint.limits, ready.plan.label);
+        if (tooMany) warnings.push(tooMany);
+      }
+    }
+
+    const seconds: LoadSecondSummary[] = [];
+    const runTimes: number[] = [];
+    const totals = { sent: 0, done: 0, errors: 0, dropped: 0, saturated: 0, calls: 0 };
+    const stepTimes = new Map<string, number[]>();
+    const stepCounts = new Map<string, { calls: number; errors: number }>();
+    const reasons = new Map<string, number>();
+    const addresses = Object.fromEntries(
+      [...found].filter(([, f]) => f.addresses.length > 0).map(([host, f]) => [host, f.addresses]),
+    );
+    const run = startFlowLoad(
+      { steps, ...(Object.keys(addresses).length > 0 ? { addresses } : {}) },
+      {
+        model:
+          profile.rps !== undefined
+            ? { rps: profile.rps, maxVus: profileConcurrency(profile, permission.caps) }
+            : { vus: profile.vus ?? 1 },
+        durationMs: toMs(profile.duration),
+        ...(profile.rampUp ? { rampUpMs: toMs(profile.rampUp) } : {}),
+        ...(test.timeout ? { timeoutMs: toMs(test.timeout) } : {}),
+      },
+      (second) => {
+        let calls = 0;
+        for (const [stepId, stats] of Object.entries(second.steps ?? {})) {
+          calls += stats.done;
+          const times = stepTimes.get(stepId) ?? [];
+          for (const ms of stats.latencies) times.push(ms);
+          stepTimes.set(stepId, times);
+          const counted = stepCounts.get(stepId) ?? { calls: 0, errors: 0 };
+          counted.calls += stats.done;
+          counted.errors += stats.errors;
+          stepCounts.set(stepId, counted);
+        }
+        for (const [reason, count] of Object.entries(second.failures ?? {})) {
+          reasons.set(reason, (reasons.get(reason) ?? 0) + count);
+        }
+        const timed = summarize(second.latencies);
+        const summary: LoadSecondSummary = {
+          second: second.second,
+          sent: second.sent,
+          done: second.done,
+          errors: second.errors,
+          dropped: second.dropped,
+          ...(timed.count > 0 ? { p50: timed.p50, p95: timed.p95, max: timed.max } : {}),
+          calls,
+          saturated: second.saturated,
+        };
+        seconds.push(summary);
+        for (const ms of second.latencies) runTimes.push(ms);
+        totals.sent += second.sent;
+        totals.done += second.done;
+        totals.errors += second.errors;
+        totals.dropped += second.dropped;
+        totals.calls += calls;
+        if (second.saturated) totals.saturated++;
+        this.#engine.progress({ runId, ...summary });
+      },
+    );
+    this.#loads.set(runId, run);
+    const outcome = await run.done;
+    this.#loads.delete(runId);
+    if (!outcome.ok) return { id, label, status: 'error', error: outcome.error };
+
+    const failures = [...reasons]
+      .sort((a, b) => b[1] - a[1])
+      .map(([reason, count]) => ({ reason, count }));
+    const summary = summarize(runTimes, totals.errors);
+    const strict = test.thresholds !== undefined;
+    const declared = test.thresholds ?? flow.budget;
+    // A flow's budget gives its whole time as `total`: that is what each run is held to.
+    const budget: Budget | undefined = declared
+      ? {
+          ...(declared.p50 !== undefined ? { p50: declared.p50 } : {}),
+          ...((declared.p95 ?? declared.total) !== undefined
+            ? { p95: declared.p95 ?? declared.total }
+            : {}),
+          ...(declared.p99 !== undefined ? { p99: declared.p99 } : {}),
+          ...(declared.errorRate !== undefined ? { errorRate: declared.errorRate } : {}),
+        }
+      : undefined;
+    const judged = judge(
+      summary,
+      totals.errors,
+      failures[0]?.reason,
+      budget,
+      strict,
+      totals.done,
+      'runs',
+    );
+    const stepResults: StoredLoadStep[] = shown.map((step) => {
+      const counted = stepCounts.get(step.id) ?? { calls: 0, errors: 0 };
+      const timed = summarize(stepTimes.get(step.id) ?? [], counted.errors);
+      const result: StoredLoadStep = {
+        ...step,
+        calls: counted.calls,
+        errors: counted.errors,
+        ...(timed.count > 0
+          ? { p50: timed.p50, p95: timed.p95, p99: timed.p99, max: timed.max }
+          : {}),
+      };
+      if (step.budget !== undefined && timed.count > 0) {
+        result.verdict = verdict(timed.p95, step.budget);
+        if (result.verdict === 'over') {
+          warnings.push(
+            `Step ${step.id} (${step.label}) had a p95 of ${formatMs(timed.p95)}, over the ${formatMs(step.budget)} its endpoint expects.`,
+          );
+        }
+      }
+      return result;
+    });
+    if (totals.saturated > 0) {
+      warnings.push(
+        `The generator fell behind in ${totals.saturated} of ${seconds.length} seconds: for this much load, export the test to k6.`,
+      );
+    }
+    const load: StoredLoad = {
+      flow: name,
+      ...(profile.rps !== undefined ? { rps: profile.rps } : { vus: profile.vus ?? 1 }),
+      durationMs: Math.round(outcome.durationMs),
+      sent: totals.sent,
+      done: totals.done,
+      errors: totals.errors,
+      dropped: totals.dropped,
+      throughput: totals.done / Math.max(0.001, outcome.durationMs / 1000),
+      ...(summary.count > 0
+        ? { p50: summary.p50, p95: summary.p95, p99: summary.p99, max: summary.max }
+        : {}),
+      saturatedSeconds: totals.saturated,
+      limits: judged.limits,
+      verdicts: judged.verdicts,
+      strict,
+      ...(warnings.length > 0 ? { warnings } : {}),
+      seconds,
+      steps: stepResults,
+      calls: totals.calls,
+      ...(failures.length > 0 ? { failures: failures.slice(0, 10) } : {}),
+    };
+    const status = outcome.cancelled
+      ? 'cancelled'
+      : judged.problems.length === 0
+        ? 'passed'
+        : 'failed';
+    return {
+      id,
+      label,
       status,
       load,
       ...(outcome.cancelled
