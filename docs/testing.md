@@ -89,7 +89,7 @@ Times one endpoint. After `warmup` untimed calls (default 2), it makes `samples`
 
 **Run smoke tests** in the top bar runs the tests tagged `smoke` in the chosen environment. A project with no such tests still gets a useful check: every part that can be checked, and every plain `GET`. It asks first, just like the Console, when the environment is locked or a test would change data.
 
-As each check finishes, the part of the map it was about takes its colour: **green** when its latest checks passed, **red** when one failed, **amber** when one was blocked. Hover the light on a card to see what was checked and what it answered. Each environment keeps its own colours, so switching environments shows how that one did.
+As each check finishes, the part of the map it was about takes its colour: **green** when its latest checks passed, **red** when one failed, **amber** when one was blocked. Hover the light on a card to see what was checked and what it answered. Each environment keeps its own colours, so switching environments shows how that one did. Checked cards also show the p95 of their health checks, and the Endpoints table a **Measured** p95 for each endpoint, both coloured against the budget.
 
 The **Tests** page lists every test by kind with its latest result in the chosen environment. Run one, every test, or the tests with one tag; pick a test to see each of its steps: what was checked, what came back, which check failed and why, and for latency tests p50, p95 and p99 against their limits. Test runs in the Runs panel open there too.
 
