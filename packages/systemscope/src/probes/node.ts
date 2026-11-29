@@ -7,6 +7,7 @@ import {
 } from '@systemscope/spec';
 import { HostAllowlist } from '../guards/hosts.ts';
 import type { SendOptions } from '../http/client.ts';
+import { probeGrpc } from './grpc.ts';
 import { probeMongo } from './mongo.ts';
 import { probeRedis } from './redis.ts';
 import { type ProbeOptions, type ProbeResult, probeTcp } from './socket.ts';
@@ -76,6 +77,25 @@ export async function probeNode(
           })
         : await probeWebSocket(`${base}${path}`, deps.allowlist, deps.options);
     return { node: node.id, kind, result };
+  }
+
+  if (kind === 'grpc') {
+    const address = url ?? connection;
+    if (!address) return { node: node.id, skipped: 'It has no URL in this environment.' };
+    let resolvedUrl: string;
+    try {
+      resolvedUrl = await deps.resolve(address);
+    } catch (error) {
+      return {
+        node: node.id,
+        skipped: `Its URL could not be filled in: ${(error as Error).message}`,
+      };
+    }
+    return {
+      node: node.id,
+      kind,
+      result: await probeGrpc(resolvedUrl, deps.allowlist, deps.options),
+    };
   }
 
   const address = connection ?? url;

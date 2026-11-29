@@ -1,9 +1,11 @@
 import { createHash } from 'node:crypto';
 import { createServer as createHttpServer, type Server as HttpServer } from 'node:http';
+import http2, { type Http2Server } from 'node:http2';
 import { type AddressInfo, createServer, type Server, type Socket } from 'node:net';
 import { buildGraph, Manifest } from '@systemscope/spec';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { HostAllowlist } from '../src/guards/hosts.ts';
+import { grpcFrame } from '../src/probes/grpc.ts';
 import { decodeMessage, encodeMessage } from '../src/probes/mongo.ts';
 import { probeNode } from '../src/probes/node.ts';
 
@@ -13,12 +15,14 @@ let badSocket: HttpServer;
 let redis: Server;
 let db: Server;
 let mongo: Server;
+let rpc: Http2Server;
 const sockets = new Set<Socket>();
 let base = '';
 let bad = '';
 let redisPort = 0;
 let dbPort = 0;
 let mongoPort = 0;
+let rpcPort = 0;
 
 const port = (s: { address(): unknown }) => (s.address() as AddressInfo).port;
 const track = (server: Server | HttpServer) =>
@@ -72,6 +76,21 @@ beforeAll(async () => {
       }
     });
   });
+  // A stand-in gRPC server: SERVING to the standard health check.
+  rpc = http2.createServer();
+  rpc.on('stream', (stream) => {
+    stream.on('data', () => {});
+    stream.on('end', () => {
+      stream.respond(
+        { ':status': 200, 'content-type': 'application/grpc' },
+        { waitForTrailers: true },
+      );
+      stream.on('wantTrailers', () => stream.sendTrailers({ 'grpc-status': '0' }));
+      stream.end(grpcFrame(Buffer.from([0x08, 0x01])));
+    });
+  });
+  await new Promise<void>((resolve) => rpc.listen(0, '127.0.0.1', resolve));
+  rpcPort = port(rpc);
   for (const server of [web, badSocket, redis, db, mongo]) {
     track(server);
     await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));
@@ -87,6 +106,7 @@ afterAll(async () => {
   for (const socket of sockets) socket.destroy();
   for (const server of [web, badSocket, redis, db, mongo])
     await new Promise((resolve) => server.close(() => resolve(null)));
+  await new Promise((resolve) => rpc.close(() => resolve(null)));
 });
 
 function setup() {
@@ -109,10 +129,19 @@ function setup() {
       cluster: { kind: 'database', tech: ['mongodb'] },
       set: { kind: 'database', tech: ['mongodb'] },
       plain: { kind: 'database', tech: ['mongodb'] },
+      orders: { kind: 'service', tech: ['go', 'grpc'] },
+      hybrid: { kind: 'service', tech: ['grpc'], health: { path: '/health' } },
     },
     environments: {
       local: {
-        urls: { api: base, down: base, live: base, broken: bad },
+        urls: {
+          api: base,
+          down: base,
+          live: base,
+          broken: bad,
+          orders: `grpc://127.0.0.1:${rpcPort}`,
+          hybrid: base,
+        },
         connections: {
           cache: '${env:REDIS_URL}',
           db: `postgres://127.0.0.1:${dbPort}/shop`,
@@ -133,6 +162,7 @@ function setup() {
     bad,
     `postgres://127.0.0.1:${dbPort}`,
     `mongodb://127.0.0.1:${mongoPort}`,
+    `grpc://127.0.0.1:${rpcPort}`,
   ]);
   const deps = {
     allowlist,
@@ -229,6 +259,15 @@ describe('probeNode', () => {
       skipped:
         'Its connection lists several servers; give one of them, such as mongodb://db1:27017, to check it.',
     });
+  });
+
+  it('asks a gRPC service for its health, unless it gives an HTTP path', async () => {
+    const { probe } = setup();
+    expect(await probe('orders')).toMatchObject({
+      kind: 'grpc',
+      result: { ok: true, detail: 'SERVING', target: `127.0.0.1:${rpcPort}` },
+    });
+    expect(await probe('hybrid')).toMatchObject({ kind: 'http', result: { ok: true } });
   });
 
   it('refuses connections outside the environment', async () => {
