@@ -89,7 +89,7 @@ export interface FileSummary {
 const METHODS = new Set(['get', 'post', 'put', 'patch', 'delete', 'options', 'head', 'all']);
 /** Files worth parsing: they name a framework, or export something a route file may import. */
 const WORTH_PARSING =
-  /\b(express|hono|koa|@koa\/router|koa-router|fastify)\b|\bexport\b|module\.exports/;
+  /\b(express|hono|koa|koa-router|fastify)\b|@koa\/router|\bexport\b|module\.exports/;
 /** fastify-plugin's wrapper: `fp(async (fastify) => …)`. */
 const PLUGIN_WRAPPERS = new Set(['fastify-plugin']);
 const AUTOLOAD = new Set(['@fastify/autoload', 'fastify-autoload']);
