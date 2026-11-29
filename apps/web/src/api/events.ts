@@ -3,6 +3,7 @@ import { useQueryClient } from '@tanstack/react-query';
 import { useEffect } from 'react';
 import { create } from 'zustand';
 import { useTests } from '../state/tests.ts';
+import { DRIFT_KEY } from './drift.ts';
 import { RUNS_KEY } from './runs.ts';
 import { STATS_KEY } from './stats.ts';
 import { TRUST_KEY } from './trust.ts';
@@ -38,6 +39,7 @@ export function useRunnerEvents(enabled: boolean): void {
     });
     on('workspace.changed', () => {
       void queryClient.invalidateQueries({ queryKey: WORKSPACE_KEY });
+      void queryClient.invalidateQueries({ queryKey: DRIFT_KEY });
       // A new manifest may reach new hosts or files, which needs trust again.
       void queryClient.invalidateQueries({ queryKey: TRUST_KEY });
     });
