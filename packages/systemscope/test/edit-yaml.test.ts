@@ -261,6 +261,214 @@ describe('editing a scalar in place', () => {
   });
 });
 
+interface Addition {
+  fixture: string;
+  edit: EditOp;
+  removed?: string[];
+  added: string[];
+}
+
+/** New entries and items, in the style of what is around them, and nothing else changed. */
+const ADDITIONS: Addition[] = [
+  {
+    fixture: 'basic.yaml',
+    edit: { op: 'set', path: ['nodes', 'db'], value: { kind: 'database', label: 'Orders' } },
+    added: ['  db:', '    kind: database', '    label: Orders'],
+  },
+  {
+    fixture: 'basic.yaml',
+    edit: {
+      op: 'set',
+      path: ['nodes', 'api', 'endpoints', 'orders.list'],
+      value: { method: 'GET', path: '/orders' },
+    },
+    added: ['      orders.list: { method: GET, path: /orders }'],
+  },
+  {
+    fixture: 'basic.yaml',
+    edit: { op: 'append', path: ['nodes', 'web', 'uses'], value: { to: 'cdn', protocol: 'http' } },
+    added: ['      - { to: cdn, protocol: http }'],
+  },
+  {
+    fixture: 'basic.yaml',
+    edit: { op: 'append', path: ['nodes', 'api', 'uses'], value: { to: 'db', protocol: 'sql' } },
+    added: ['    uses:', '      - { to: db, protocol: sql }'],
+  },
+  {
+    fixture: 'basic.yaml',
+    edit: { op: 'set', path: ['nodes', 'api', 'owner'], value: 'team-a' },
+    added: ['    owner: team-a'],
+  },
+  {
+    fixture: 'basic.yaml',
+    edit: { op: 'set', path: ['tests'], value: { up: { type: 'health', target: 'api' } } },
+    added: ['tests:', '  up: { type: health, target: api }'],
+  },
+  {
+    fixture: 'four-space.yaml',
+    edit: {
+      op: 'set',
+      path: ['nodes', 'api', 'endpoints', 'ready'],
+      value: { method: 'GET', path: '/ready' },
+    },
+    added: ['            ready: { method: GET, path: /ready }'],
+  },
+  {
+    fixture: 'four-space.yaml',
+    edit: { op: 'set', path: ['nodes', 'db'], value: { kind: 'database' } },
+    added: ['    db:', '        kind: database'],
+  },
+  {
+    fixture: 'comments.yaml',
+    edit: { op: 'set', path: ['nodes', 'web'], value: { kind: 'frontend' } },
+    added: ['  web:', '    kind: frontend'],
+  },
+  {
+    fixture: 'flow-nodes.yaml',
+    edit: { op: 'set', path: ['nodes', 'cache'], value: { kind: 'cache' } },
+    added: ['  cache: { kind: cache }'],
+  },
+  {
+    fixture: 'flow-nodes.yaml',
+    edit: { op: 'set', path: ['nodes', 'db', 'tech'], value: ['postgresql'] },
+    removed: ['  db: { kind: database, label: Orders }'],
+    added: ['  db: { kind: database, label: Orders, tech: [postgresql] }'],
+  },
+  {
+    fixture: 'flow-nodes.yaml',
+    edit: { op: 'append', path: ['nodes', 'api', 'uses'], value: { to: 'cache' } },
+    removed: ['  api: { kind: service, label: API, uses: [{ to: db, protocol: sql }] }'],
+    added: [
+      '  api: { kind: service, label: API, uses: [{ to: db, protocol: sql }, { to: cache }] }',
+    ],
+  },
+  {
+    fixture: 'quoted-double.yaml',
+    edit: { op: 'set', path: ['nodes', 'api', 'owner'], value: 'team-a' },
+    removed: ['  api: { kind: "service", label: "API" }'],
+    added: ['  api: { kind: "service", label: "API", owner: team-a }'],
+  },
+  {
+    fixture: 'compact-seq.yaml',
+    edit: {
+      op: 'append',
+      path: ['nodes', 'web', 'uses'],
+      value: { to: 'queue', protocol: 'amqp' },
+    },
+    added: ['    - to: queue', '      protocol: amqp'],
+  },
+  {
+    fixture: 'block-seq.yaml',
+    edit: { op: 'append', path: ['nodes', 'web', 'uses'], value: { to: 'queue' } },
+    added: ['      - to: queue'],
+  },
+  {
+    fixture: 'includes-part.yaml',
+    edit: {
+      op: 'set',
+      path: ['tests', 'worker-ready'],
+      value: { type: 'health', target: 'worker' },
+    },
+    added: ['  worker-ready: { type: health, target: worker }'],
+  },
+  {
+    fixture: 'document-markers.yaml',
+    edit: { op: 'set', path: ['nodes', 'db'], value: { kind: 'database' } },
+    added: ['  db: { kind: database }'],
+  },
+  {
+    fixture: 'blank-lines.yaml',
+    edit: { op: 'set', path: ['nodes', 'db'], value: { kind: 'database' } },
+    added: ['  db:', '    kind: database'],
+  },
+  {
+    fixture: 'block-scalar.yaml',
+    edit: { op: 'set', path: ['nodes', 'api', 'owner'], value: 'team-a' },
+    added: ['    owner: team-a'],
+  },
+  {
+    fixture: 'modeline.yaml',
+    edit: { op: 'set', path: ['nodes', 'web'], value: { kind: 'frontend' } },
+    added: ['  web: { kind: frontend }'],
+  },
+  {
+    fixture: 'unicode.yaml',
+    edit: { op: 'set', path: ['nodes', 'api', 'description'], value: 'Serves café orders ☕' },
+    added: ['    description: Serves café orders ☕'],
+  },
+  {
+    fixture: 'starter.yaml',
+    edit: {
+      op: 'set',
+      path: ['nodes', 'api', 'endpoints', 'users.list'],
+      value: { method: 'GET', path: '/users', confidence: 'inferred' },
+    },
+    added: ['      users.list: { method: GET, path: /users, confidence: inferred }'],
+  },
+  {
+    fixture: 'no-final-newline.yaml',
+    edit: { op: 'set', path: ['nodes', 'api', 'owner'], value: 'team-a' },
+    added: ['    owner: team-a'],
+  },
+  {
+    fixture: 'looks-like-a-number.yaml',
+    edit: { op: 'set', path: ['vars', 'my key'], value: 'yes' },
+    added: ['  "my key": yes'],
+  },
+  {
+    fixture: 'empty-sections.yaml',
+    edit: { op: 'set', path: ['groups', 'core'], value: { label: 'Core' } },
+    removed: ['groups: {}'],
+    added: ['groups:', '  core: { label: Core }'],
+  },
+  {
+    fixture: 'empty-sections.yaml',
+    edit: { op: 'set', path: ['nodes', 'web', 'owner'], value: 'team-a' },
+    removed: ['    owner:'],
+    added: ['    owner: team-a'],
+  },
+  {
+    fixture: 'empty-sections.yaml',
+    edit: { op: 'set', path: ['nodes', 'web', 'tech'], value: ['react'] },
+    removed: ['    tech:'],
+    added: ['    tech: [react]'],
+  },
+  {
+    fixture: 'empty-sections.yaml',
+    edit: { op: 'append', path: ['nodes', 'web', 'uses'], value: { to: 'api', protocol: 'http' } },
+    removed: ['    uses: []'],
+    added: ['    uses:', '      - { to: api, protocol: http }'],
+  },
+  {
+    fixture: 'empty-sections.yaml',
+    edit: { op: 'set', path: ['tests', 'up'], value: { type: 'health', target: 'web' } },
+    removed: ['tests: {}'],
+    added: ['tests:', '  up: { type: health, target: web }'],
+  },
+];
+
+describe('adding entries and items', () => {
+  it.each(ADDITIONS)(
+    '$fixture: $edit.op $edit.path',
+    ({ fixture: name, edit, removed = [], added }) => {
+      const source = fixture(name);
+      expect(hunk(source, editYaml(source, edit))).toEqual({ removed, added });
+    },
+  );
+
+  it("adds lines with the file's own line endings, and keeps a missing final newline missing", () => {
+    const crlf = fixture('basic.yaml').replace(/\n/g, '\r\n');
+    const after = editYaml(crlf, { op: 'set', path: ['nodes', 'db'], value: { kind: 'database' } });
+    expect(hunk(crlf, after).added).toEqual(['  db:\r', '    kind: database\r']);
+    const bare = fixture('no-final-newline.yaml');
+    expect(
+      editYaml(bare, { op: 'set', path: ['nodes', 'api', 'owner'], value: 'a' }).endsWith(
+        'owner: a',
+      ),
+    ).toBe(true);
+  });
+});
+
 describe('what the writer refuses', () => {
   it('will not edit through an alias', () => {
     const source = fixture('anchors.yaml');
@@ -287,8 +495,8 @@ describe('what the writer refuses', () => {
       editYaml(source, { op: 'set', path: ['nodes', 'api', 'description'], value: 'Short.' }),
     ).toThrow('nodes.api.description: this kind of change cannot be written yet.');
     expect(() =>
-      editYaml(source, { op: 'set', path: ['nodes', 'api', 'health'], value: { path: '/health' } }),
-    ).toThrow('nodes.api.health: this kind of change cannot be written yet.');
+      editYaml(source, { op: 'set', path: ['nodes', 'api', 'kind'], value: { a: 1 } }),
+    ).toThrow('nodes.api.kind: this kind of change cannot be written yet.');
   });
 
   it('refuses text that is not one valid YAML document', () => {
