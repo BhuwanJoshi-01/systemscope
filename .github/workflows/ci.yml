@@ -22,7 +22,8 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        node: [22, 24]
+        # The oldest Node the package supports (its engines field), and the newest.
+        node: ['22.19', 24]
     steps:
       - uses: actions/checkout@v7
       - uses: pnpm/action-setup@v6
@@ -38,6 +39,8 @@ jobs:
         run: for manifest in examples/*/systemscope.yaml skills/systemscope/examples/*.yaml; do pnpm -s ss validate "$manifest" || exit 1; done
       - run: pnpm test
       - run: pnpm build
+      - name: The packed package installs and works in an empty folder
+        run: pnpm pack:check
 
   secrets:
     name: secret scan
