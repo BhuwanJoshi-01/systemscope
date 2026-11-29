@@ -13,7 +13,8 @@ test.beforeEach(async ({ page, baseURL }) => {
 test('runs the checkout flow and shows each step in time', async ({ page }) => {
   await page.goto('/flows?flow=checkout');
   await expect(page.getByRole('heading', { name: 'A customer places an order' })).toBeVisible();
-  const steps = page.getByTestId('waterfall').getByRole('listitem');
+  // The steps only: each may hold a list of what the services did for it.
+  const steps = page.getByTestId('waterfall').locator(':scope > li');
   await expect(steps).toHaveCount(7);
   await expect(steps.nth(2)).toContainText('api → jobs');
 
@@ -34,6 +35,23 @@ test('runs the checkout flow and shows each step in time', async ({ page }) => {
   await expect(replay).toHaveAttribute('data-state', 'playing');
   await expect(steps.nth(6)).toHaveAttribute('data-replay', /waiting|running/);
   await page.screenshot({ path: test.info().outputPath('flows.png') });
+});
+
+test('shows what the services did for each step, from their own spans', async ({ page }) => {
+  await page.goto('/flows?flow=checkout');
+  await page.getByRole('button', { name: /^Run in local/ }).click();
+  await expect(page.getByText(/^Last run passed in local/)).toBeVisible({ timeout: 20_000 });
+  // The demo's services trace their work: the order step holds the API's spans and, after the
+  // queue, the worker's.
+  const order = page.getByRole('list', { name: 'What the services did for step 2' });
+  await expect(order).toContainText('shop-api POST /orders', { timeout: 15_000 });
+  await expect(order).toContainText('shop-api INSERT shop.orders');
+  await expect(order).toContainText('shop-worker order.created process', { timeout: 15_000 });
+  await expect(order).toContainText('shop-worker POST');
+  await expect(page.getByRole('list', { name: 'What the services did for step 1' })).toContainText(
+    'shop-api POST /cart/items',
+  );
+  await page.screenshot({ path: test.info().outputPath('flow-spans.png'), fullPage: true });
 });
 
 test('shows a flow on the map, numbered by step, and clears it', async ({ page }) => {
