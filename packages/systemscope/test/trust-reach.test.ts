@@ -55,7 +55,7 @@ const manifest = Manifest.parse({
 describe('reachOf', () => {
   it('lists every host, hidden address, file and variable', () => {
     expect(reachOf(manifest, '/work/shop')).toEqual({
-      projectRoot: '/work/shop',
+      fileRoot: '/work/shop',
       hosts: ['127.0.0.1:4401', 'api.payments.example', 'auth.example.com', 'cdn.example.com'],
       hiddenAddresses: [
         'api (staging): https://${vars.region}.api.example.com',
@@ -94,9 +94,9 @@ describe('reachCovers', () => {
 
   it('needs the same project folder: the same names there are other files', () => {
     const base = reachOf(manifest, '/work/shop');
-    expect(reachCovers(base, { ...base, projectRoot: '/work' })).toBe(false);
+    expect(reachCovers(base, { ...base, fileRoot: '/work' })).toBe(false);
     // Trust saved before the folder was part of it covers nothing, so it asks again.
-    const { projectRoot: _old, ...saved } = base;
+    const { fileRoot: _old, ...saved } = base;
     expect(reachCovers(saved as typeof base, base)).toBe(false);
   });
 });

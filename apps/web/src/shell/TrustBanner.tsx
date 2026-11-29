@@ -67,9 +67,9 @@ export function TrustBanner({ trust }: { trust: TrustPayload }) {
         <p className="mb-0 mt-1.5 text-text-2">
           Only trust manifests you wrote or reviewed. Once trusted, SystemScope may call these
           addresses and read these files and variables to fill in secrets. It asks again if the
-          manifest adds anything new or moves its project folder.
+          manifest adds anything new.
         </p>
-        <List title="Project folder, where it reads files" items={[reach.projectRoot]} />
+        <List title="Folder it reads files from" items={[reach.fileRoot]} />
         <List title="Addresses it may call" items={reach.hosts} />
         <List title="Addresses that come from a secret" items={reach.hiddenAddresses} />
         <List title="Files it may read" items={reach.files} />

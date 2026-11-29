@@ -1,5 +1,5 @@
 import { realpath } from 'node:fs/promises';
-import { join, relative, resolve } from 'node:path';
+import { dirname, join, relative, resolve } from 'node:path';
 import type { Reach } from '@systemscope/spec';
 import { configDir } from '../config/user-config.ts';
 import { ExitCode } from '../exit-codes.ts';
@@ -27,7 +27,7 @@ export function describeReach(reach: Reach): string {
     ['Environment variables it may read', reach.envVars],
   ];
   // Every file is read inside this folder, or from your own allowFiles.
-  const lines: string[] = ['Project folder, where it reads files:', `  ${reach.projectRoot}`, ''];
+  const lines: string[] = ['Folder it reads files from:', `  ${reach.fileRoot}`, ''];
   for (const [title, items] of lists) {
     if (items.length === 0) continue;
     lines.push(`${title}:`, ...items.map((item) => `  ${item}`), '');
@@ -60,10 +60,8 @@ export async function trustCommand(
     return ExitCode.Ok;
   }
 
-  const reach = reachOf(
-    loaded.manifest,
-    await realpath(loaded.projectRoot).catch(() => loaded.projectRoot),
-  );
+  const folder = dirname(loaded.path);
+  const reach = reachOf(loaded.manifest, await realpath(folder).catch(() => folder));
   if (await store.isTrusted(loaded.path, reach)) {
     out.write(`${paint(out, 'green', '✔')} ${name} is already trusted.\n`);
     return ExitCode.Ok;
