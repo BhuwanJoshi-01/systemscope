@@ -3,7 +3,12 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { Hono } from 'hono';
 import { describe, expect, it } from 'vitest';
-import { resolveUiDir, safeJoin, staticHandler } from '../src/runner/static.ts';
+import {
+  resolveUiDir,
+  safeJoin,
+  staticHandler,
+  withAbsoluteAddresses,
+} from '../src/runner/static.ts';
 
 function uiRoot(): string {
   const dir = mkdtempSync(join(tmpdir(), 'ss-ui-'));
@@ -54,6 +59,34 @@ describe('staticHandler', () => {
     expect(route.status).toBe(200);
     expect(await route.text()).toContain('<title>ui</title>');
     expect((await app(root).request('http://127.0.0.1/assets/missing.js')).status).toBe(404);
+  });
+
+  it('serves pages with absolute addresses, at every depth', async () => {
+    const root = uiRoot();
+    writeFileSync(
+      join(root, 'index.html'),
+      '<!doctype html><script src="./theme.js"></script>' +
+        '<script type="module" crossorigin src="./assets/app-1a2b.js"></script>' +
+        '<link rel="stylesheet" href="./assets/app.css"><a href="https://example.com/./x">x</a>',
+    );
+    for (const path of ['/', '/endpoints', '/a/b/c', '/index.html']) {
+      const html = await (await app(root).request(`http://127.0.0.1${path}`)).text();
+      expect(html, path).toContain('<script src="/theme.js">');
+      expect(html, path).toContain('src="/assets/app-1a2b.js"');
+      expect(html, path).toContain('href="/assets/app.css"');
+      expect(html, path).toContain('href="https://example.com/./x"');
+    }
+    // Assets themselves are served exactly as built.
+    writeFileSync(join(root, 'assets', 'app-1a2b.js'), 'import("./chunk.js")');
+    expect(await (await app(root).request('http://127.0.0.1/assets/app-1a2b.js')).text()).toBe(
+      'import("./chunk.js")',
+    );
+  });
+
+  it('changes only src and href addresses that start with ./', () => {
+    expect(withAbsoluteAddresses('<img src="./a.png" alt="./b"> <p>./c</p>')).toBe(
+      '<img src="/a.png" alt="./b"> <p>./c</p>',
+    );
   });
 
   it('never serves files outside the root', async () => {
