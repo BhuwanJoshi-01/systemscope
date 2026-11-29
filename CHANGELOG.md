@@ -23,6 +23,7 @@ What changed in each SystemScope release. Versions follow [semantic versioning](
   parts get arrows from what they start after and the hosts their environment names, and the
   local environment gets its addresses from the ports Compose publishes. Other services Compose
   runs are named in a comment.
+- `check` finds services Compose runs that the map has no node for, and offers the node to add.
 - MongoDB is checked by saying `hello`, not only by opening a connection: the result says what part
   the server plays, such as the primary of a replica set, and its version. It needs no package.
 - The map's comparison with the code scans in a thread of its own, and stops after 2 minutes:
