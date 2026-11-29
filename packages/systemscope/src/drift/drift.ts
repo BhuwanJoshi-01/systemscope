@@ -134,6 +134,8 @@ export const ROUTE_FRAMEWORKS: ReadonlySet<string> = new Set([
   'rails',
   'laravel',
   'aspnet',
+  'axum',
+  'actix',
   'fastapi',
   'flask',
   'django',
