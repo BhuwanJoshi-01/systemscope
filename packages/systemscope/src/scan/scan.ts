@@ -11,6 +11,7 @@ import {
   saysGenerated,
 } from './languages.ts';
 import { JsRoutesDetector } from './routes-js.ts';
+import { PythonRoutesDetector } from './routes-python.ts';
 import { TechDetector } from './tech.ts';
 
 /** Files larger than this are counted but not read. */
@@ -64,7 +65,8 @@ export async function scanProject(root: string, options: ScanOptions = {}): Prom
   const limit = options.maxFileBytes ?? MAX_SCAN_FILE_BYTES;
   const tech = new TechDetector();
   const jsRoutes = new JsRoutesDetector();
-  const detectors = [tech, jsRoutes, ...(options.detectors ?? [])];
+  const pythonRoutes = new PythonRoutesDetector();
+  const detectors = [tech, jsRoutes, pythonRoutes, ...(options.detectors ?? [])];
   const { files, source } = await listFiles(root);
   const skipped = { tooLarge: 0, binary: 0, vendored: 0, generated: 0, symlink: 0 };
   const counts = new Map<string, { language: Language; files: number; lines: number }>();
@@ -141,6 +143,11 @@ export async function scanProject(root: string, options: ScanOptions = {}): Prom
     tech: tech.tech(),
     runtimes: tech.runtimes(),
     modules: tech.modules(),
-    routes: jsRoutes.routes(),
+    routes: [...jsRoutes.routes(), ...pythonRoutes.routes()].sort(
+      (a, b) =>
+        a.canonical.localeCompare(b.canonical) ||
+        a.method.localeCompare(b.method) ||
+        a.evidence.localeCompare(b.evidence, undefined, { numeric: true }),
+    ),
   };
 }
