@@ -52,7 +52,7 @@ If `systemscope` is not installed, see [references/cli.md](references/cli.md). E
    - `modules`: folders with a dependency file, usually one per service or app;
    - `tech`: frameworks, datastores, queues, search, storage, email and outside services, each with its packages, versions and files;
    - `runtimes` and `languages`;
-   - `routes`: full paths with `file:line`, today for **Express, Fastify, Hono, Koa, NestJS, Next.js API routes, FastAPI, Flask and Django** (with REST framework routers). For other frameworks, read the routes yourself (step 4).
+   - `routes`: full paths with `file:line`, today for **Express, Fastify, Hono, Koa, NestJS, the API routes of Next.js, SvelteKit and Nuxt, FastAPI, Flask and Django** (with REST framework routers). For other frameworks, read the routes yourself (step 4).
 3. **Start the file.** `systemscope init --scan` writes a valid starter: a part per service, app and worker, its endpoints, a node per datastore, queue and outside service, and arrows guessed from dependency files. Read it.
 4. **Read the code for what a scan cannot know.** Use the playbook for the stack:
    [Node](references/discovery-node.md) · [Python](references/discovery-python.md) · [Go](references/discovery-go.md) · [JVM](references/discovery-jvm.md) · [Ruby, PHP and .NET](references/discovery-ruby-php-dotnet.md) · [mobile](references/discovery-mobile.md) · [infrastructure](references/discovery-infra.md).

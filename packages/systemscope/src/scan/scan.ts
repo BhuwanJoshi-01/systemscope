@@ -12,7 +12,9 @@ import {
 } from './languages.ts';
 import { JsRoutesDetector } from './routes-js.ts';
 import { NextRoutesDetector } from './routes-next.ts';
+import { NuxtRoutesDetector } from './routes-nuxt.ts';
 import { PythonRoutesDetector } from './routes-python.ts';
+import { SvelteKitRoutesDetector } from './routes-sveltekit.ts';
 import { TechDetector } from './tech.ts';
 
 /** Files larger than this are counted but not read. */
@@ -67,8 +69,12 @@ export async function scanProject(root: string, options: ScanOptions = {}): Prom
   const tech = new TechDetector();
   const jsRoutes = new JsRoutesDetector();
   const pythonRoutes = new PythonRoutesDetector();
-  const nextRoutes = new NextRoutesDetector();
-  const detectors = [tech, jsRoutes, pythonRoutes, nextRoutes, ...(options.detectors ?? [])];
+  const fileRouters = [
+    new NextRoutesDetector(),
+    new SvelteKitRoutesDetector(),
+    new NuxtRoutesDetector(),
+  ];
+  const detectors = [tech, jsRoutes, pythonRoutes, ...fileRouters, ...(options.detectors ?? [])];
   const { files, source } = await listFiles(root);
   const skipped = { tooLarge: 0, binary: 0, vendored: 0, generated: 0, symlink: 0 };
   const counts = new Map<string, { language: Language; files: number; lines: number }>();
@@ -145,7 +151,11 @@ export async function scanProject(root: string, options: ScanOptions = {}): Prom
     tech: tech.tech(),
     runtimes: tech.runtimes(),
     modules: tech.modules(),
-    routes: [...jsRoutes.routes(), ...pythonRoutes.routes(), ...nextRoutes.routes()].sort(
+    routes: [
+      ...jsRoutes.routes(),
+      ...pythonRoutes.routes(),
+      ...fileRouters.flatMap((detector) => detector.routes()),
+    ].sort(
       (a, b) =>
         a.canonical.localeCompare(b.canonical) ||
         a.method.localeCompare(b.method) ||

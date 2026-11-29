@@ -1,0 +1,10 @@
+{
+  "name": "svelte-store",
+  "private": true,
+  "type": "module",
+  "devDependencies": {
+    "@sveltejs/adapter-node": "^5.3.2",
+    "@sveltejs/kit": "^2.43.2",
+    "svelte": "^5.39.6"
+  }
+}
