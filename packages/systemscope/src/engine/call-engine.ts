@@ -4,6 +4,7 @@ import {
   environmentPolicy,
   type Graph,
   hasPlaceholders,
+  type LoadProgress,
   type LoginStep,
   type Manifest,
 } from '@systemscope/spec';
@@ -284,6 +285,81 @@ export class CallEngine {
     }
     const response = await this.#execute(request, plan, step);
     return response ? { step, response } : { step };
+  }
+
+  /**
+   * The host a call would go to, with the environment's placeholders filled in, and nothing
+   * sent: no sign-in, no call. Undefined when the call cannot be planned.
+   */
+  async targetHost(request: CallRequest): Promise<string | undefined> {
+    try {
+      const plan = planCall(this.#o.graph, this.#o.manifest, request.env, request);
+      const tools = await this.#tools(request.env);
+      return new URL(await tools.renderString(plan.parts.base)).hostname;
+    } catch {
+      return undefined;
+    }
+  }
+
+  /** Announces one second of a load test as it ends, for its live chart. */
+  progress(data: LoadProgress): void {
+    this.#o.onEvent?.('run.progress', data);
+  }
+
+  /**
+   * Prepares a call once without sending it, for a load test to repeat: planned, its
+   * placeholders filled in, signed in, and checked against the same guards as every call (trust,
+   * the environment's rules, its hosts). Says why not when something refuses it.
+   */
+  async prepare(
+    request: CallRequest,
+    options: { confirmed?: boolean } = {},
+  ): Promise<
+    | { ok: true; http: HttpRequest; plan: PlannedCall }
+    | { ok: false; status: 'error' | 'blocked'; reason: string }
+  > {
+    let plan: PlannedCall;
+    try {
+      plan = planCall(this.#o.graph, this.#o.manifest, request.env, request);
+    } catch (error) {
+      if (!(error instanceof CallError)) throw error;
+      return { ok: false, status: 'error', reason: error.message };
+    }
+    if (!this.#o.trusted) {
+      return { ok: false, status: 'blocked', reason: 'This workspace is not trusted yet.' };
+    }
+    const decision = decide(
+      environmentPolicy(this.#o.manifest.environments?.[request.env] ?? {}),
+      request.env,
+      { kind: 'test', mutating: plan.mutating, label: plan.label },
+      { unlocked: this.unlocks.isUnlocked(request.env), confirmed: options.confirmed === true },
+    );
+    if (decision.action !== 'allow')
+      return { ok: false, status: 'blocked', reason: decision.reason };
+    try {
+      const tools = await this.#tools(request.env, request.timeoutMs);
+      const { renderWith, renderString, sender, secret, vars } = tools;
+      const profile = plan.auth ? this.#profile(request.env, plan.auth) : undefined;
+      const auth =
+        profile && plan.auth
+          ? await this.#signIn(request.env, plan.auth, profile, {
+              renderString,
+              sender,
+              secret,
+              vars,
+            })
+          : { added: NO_AUTH, values: {} };
+      const parts = (await render(plan.parts, {
+        ...renderWith(auth.values),
+        ...(request.steps ? { steps: request.steps } : {}),
+      })) as typeof plan.parts;
+      const http = withAuth(assembleRequest(plan.method, parts), auth.added);
+      const verdict = tools.allowlist.check(http.url);
+      if (!verdict.ok) return { ok: false, status: 'blocked', reason: verdict.message };
+      return { ok: true, http, plan };
+    } catch (error) {
+      return { ok: false, status: 'error', reason: explain(error) };
+    }
   }
 
   /** Announces a run that is starting (redacted), for runs made of several steps. */
