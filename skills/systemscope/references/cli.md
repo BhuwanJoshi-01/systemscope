@@ -1,0 +1,45 @@
+# SystemScope commands
+
+Install SystemScope once it is published with `npm install -g systemscope`. Until then, run it from a clone of the repository with `pnpm ss <command>`.
+
+Every command takes the manifest file or the project folder as its argument, or `--manifest` for `test`; the current folder is the default.
+
+| command | what it does | exit codes |
+|---|---|---|
+| `scan [path] [--json] [--out file]` | Reads the code: modules, languages, tech with packages and versions, runtimes, routes. Deterministic: the same files give the same bytes. | 0, 2 when the path is not a folder |
+| `init [dir] [--scan] [--name] [--force]` | Writes `systemscope.yaml`. With `--scan`, from a scan of the code; otherwise a commented template. | 0, 2 when the file exists (use `--force`) |
+| `validate [path] [--json] [--format github] [--strict]` | Checks the manifest. Every problem has a code, a `file:line:col` and a hint. | 0 valid, 1 warnings with `--strict`, 2 errors |
+| `check [path] [--json] [--format github\|markdown] [--strict] [--update-baseline]` | Validates, scans, and compares the map with the code. No calls, no secrets: safe in CI and on pull requests from forks. | 0 matches, 1 drift, 2 invalid manifest |
+| `serve [path] [--port] [--no-open]` | Opens the live map in the browser, on 127.0.0.1 only. | runs until stopped |
+| `trust [path] [--yes] [--revoke]` | Shows what the workspace may reach (addresses, files, environment variables) and trusts it, so calls and tests may run. Trust lives in the user's settings, never in the repository. | 0, 4 when not trusted |
+| `test [ids…] [--env] [--tag] [--type] [--smoke] [--json] [--junit file] [--format github] [--trust] [--yes] [--allow-env env]` | Runs tests against an environment, with the same guards as the map. | 0 passed, 1 failed, 2 bad manifest or option, 4 a guard said no |
+| `demo` | Opens the map of a made-up shop, with stand-in services, to look around. | runs until stopped |
+| `schema [--out file]` | Prints the manifest JSON Schema, for editors without network access. | 0 |
+
+## Reading `scan --json`
+
+```jsonc
+{
+  "modules": [{ "path": "api", "files": ["package.json"], "name": "@shop/api" }],
+  "languages": [{ "id": "typescript", "lines": 12345, "share": 0.91 }],
+  "tech": [{ "id": "postgresql", "packages": [{ "name": "pg", "versions": ["8.13.0"] }], "where": ["api/package.json"] }],
+  "runtimes": [{ "id": "node", "versions": ["20"], "where": ["api/.nvmrc"] }],
+  "routes": [{ "method": "GET", "path": "/users/{id}", "canonical": "/users/{}", "framework": "express",
+               "evidence": "api/src/users.ts:12", "confidence": "confirmed" }]
+}
+```
+
+- A **package version is the package's**, not the system's: `pg 8.13.0` is the client library, not PostgreSQL.
+- A route is **inferred** when the scan could not follow every mount, for example a prefix read from configuration. Its `note` says why.
+
+## Reading `check --json`
+
+Each item has `kind`, `severity` (`error`, `warning` or `info`), a stable `fingerprint`, a `message`, `at` (the code line for things missing from the map, the manifest line otherwise) and, for things missing from the map, a `suggestion` with `under` (where in the manifest) and `yaml` (the line to add).
+
+Only **confirmed** facts fail. Inferred ones are warnings, which fail only with `--strict`.
+
+To adopt the check in an existing repository: `check --update-baseline` saves today's drift to `systemscope.baseline.json`, and from then on only new drift fails. To leave something out for good, list its fingerprint or a glob of code paths under `drift.ignore`.
+
+## Running tests
+
+`test` needs a trusted workspace. On a developer machine, ask the user to run `systemscope trust`; in CI, `--trust` trusts it for one run without saving anything. Calls that change data need `--yes`, locked environments need `--allow-env <env>`. Ask before using either.
