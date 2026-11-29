@@ -55,7 +55,10 @@ test('unlocks a locked environment when its name is typed', async ({ page }) => 
   await dialog.getByRole('textbox', { name: 'Environment name' }).fill('production');
   await dialog.getByRole('button', { name: 'Unlock and send' }).click();
   // The demo's production address does not exist: the call is made, and the failure explained.
-  await expect(answer(page).getByRole('alert')).toContainText('could not be found');
+  // Some resolvers take a few seconds to say a name does not exist.
+  await expect(answer(page).getByRole('alert')).toContainText('could not be found', {
+    timeout: 15_000,
+  });
 });
 
 test('opens an endpoint in the console from the table and the inspector', async ({ page }) => {

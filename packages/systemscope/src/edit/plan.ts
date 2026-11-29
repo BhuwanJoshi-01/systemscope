@@ -1,8 +1,12 @@
-import { readFile } from 'node:fs/promises';
 import { dirname, resolve } from 'node:path';
 import { applyOps, type Diagnostic, EditError, type EditOp } from '@systemscope/spec';
 import { parse } from 'yaml';
-import { loadWithIncludes, MERGED_SECTIONS, type ReadText } from '../manifest/includes.ts';
+import {
+  loadWithIncludes,
+  MERGED_SECTIONS,
+  type ReadText,
+  readManifestFile,
+} from '../manifest/includes.ts';
 import { hashFiles, type LoadedManifest, loadManifest } from '../manifest/load.ts';
 import { editYaml, sameValue } from './yaml-edit.ts';
 
@@ -35,7 +39,7 @@ function isRecord(value: unknown): value is Record<string, unknown> {
 export async function planEdits(
   manifestPath: string,
   edits: readonly EditOp[],
-  read: ReadText = (path) => readFile(path, 'utf8'),
+  read: ReadText = readManifestFile,
 ): Promise<EditPlan> {
   const before = await loadWithIncludes(manifestPath, read);
   const root = before.files[0];
