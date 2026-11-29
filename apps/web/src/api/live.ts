@@ -25,8 +25,11 @@ export function useLiveTraces(enabled: boolean, limit = 50) {
   });
 }
 
-/** A trace's spans, placed on the map; none when it never came or is gone. */
-export function useLiveTrace(traceId: string | undefined) {
+/**
+ * A trace's spans, placed on the map; none when it never came or is gone. `refetchMs` keeps
+ * asking while more may come: exporters send in batches, and some work finishes later.
+ */
+export function useLiveTrace(traceId: string | undefined, refetchMs: number | false = false) {
   return useQuery({
     queryKey: [...LIVE_KEY, 'trace', traceId],
     queryFn: async () => {
@@ -41,6 +44,7 @@ export function useLiveTrace(traceId: string | undefined) {
       }
     },
     enabled: traceId !== undefined && traceId !== '',
+    refetchInterval: refetchMs,
   });
 }
 
