@@ -12,6 +12,7 @@
       "!**/node_modules",
       "!**/coverage",
       "!**/test/fixtures",
+      "!**/test/__snapshots__",
       "!**/*.md",
       "!schema/*.json",
       "!**/*.yaml",
