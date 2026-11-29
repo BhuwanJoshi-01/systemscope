@@ -1,5 +1,5 @@
 import { CircleAlert, CircleCheck, LoaderCircle, Play } from 'lucide-react';
-import { useRoute } from '../router.ts';
+import { hrefFor, useRoute } from '../router.ts';
 import { useEnvironment } from '../state/environment.ts';
 import { suiteProgress, useTests } from '../state/tests.ts';
 
@@ -34,7 +34,7 @@ export function RunSmoke({ enabled }: { enabled: boolean }) {
         </span>
       ) : !running && progress ? (
         <a
-          href="/tests"
+          href={hrefFor('/tests')}
           onClick={(event) => {
             if (event.metaKey || event.ctrlKey || event.shiftKey || event.button !== 0) return;
             event.preventDefault();

@@ -10,7 +10,7 @@ import {
   TriangleAlert,
   Workflow,
 } from 'lucide-react';
-import { PAGES, type PageId, useRoute } from '../router.ts';
+import { hrefFor, PAGES, type PageId, useRoute } from '../router.ts';
 
 const ICONS: Record<PageId, LucideIcon> = {
   map: Network,
@@ -39,7 +39,7 @@ export function Rail() {
         return (
           <a
             key={p.id}
-            href={p.path}
+            href={hrefFor(p.path)}
             title={p.label}
             aria-label={p.label}
             aria-current={active ? 'page' : undefined}

@@ -1,5 +1,5 @@
 import { Send } from 'lucide-react';
-import { useRoute } from '../router.ts';
+import { hrefFor, useRoute } from '../router.ts';
 
 /** The Console address that opens an endpoint, ready to send. */
 export const tryHref = (endpointRef: string) =>
@@ -14,7 +14,7 @@ export function TryLink({ endpointRef, label }: { endpointRef: string; label: st
   const href = tryHref(endpointRef);
   return (
     <a
-      href={href}
+      href={hrefFor(href)}
       aria-label={`${label}: ${endpointRef}`}
       onClick={(event) => {
         if (event.metaKey || event.ctrlKey || event.shiftKey || event.button !== 0) return;

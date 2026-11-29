@@ -1,6 +1,6 @@
 import { formatMs, type RunStatus } from '@systemscope/spec';
 import { useRuns } from '../api/runs.ts';
-import { useRoute } from '../router.ts';
+import { hrefFor, useRoute } from '../router.ts';
 import { timeAgo } from '../ui/time.ts';
 
 /**
@@ -62,7 +62,7 @@ export function RunsPanel() {
               </td>
               <td className="max-w-[28rem] truncate px-2 py-1">
                 <a
-                  href={href}
+                  href={hrefFor(href)}
                   onClick={(event) => {
                     if (event.metaKey || event.ctrlKey || event.shiftKey || event.button !== 0)
                       return;
