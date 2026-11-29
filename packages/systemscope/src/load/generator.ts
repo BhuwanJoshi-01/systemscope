@@ -96,8 +96,8 @@ export async function generateLoad(
       : request.headers;
 
   const buckets = new Map<number, LoadSecond>();
-  const bucket = (at: number): LoadSecond => {
-    const second = Math.max(0, Math.floor((at - started) / 1000));
+  /** A second by its number. Never worked out from a time: float sums would land a hair short. */
+  const secondNumber = (second: number): LoadSecond => {
     let found = buckets.get(second);
     if (!found) {
       found = {
@@ -114,6 +114,8 @@ export async function generateLoad(
     }
     return found;
   };
+  const bucket = (at: number): LoadSecond =>
+    secondNumber(Math.max(0, Math.floor((at - started) / 1000)));
 
   // Seconds are reported once they are over, with whether the generator kept up in them.
   const lag = monitorEventLoopDelay({ resolution: 10 });
@@ -121,7 +123,7 @@ export async function generateLoad(
   let reported = 0;
   const report = (upTo: number) => {
     for (; reported < upTo; reported++) {
-      const second = bucket(started + reported * 1000);
+      const second = secondNumber(reported);
       second.saturated = lag.max / 1e6 > SATURATED_MS;
       lag.reset();
       onSecond(second);
