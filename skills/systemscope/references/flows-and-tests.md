@@ -35,6 +35,7 @@ tests:
   shapes:   { type: contract, target: [api.orders.get], tags: [ci] } # answers match the endpoint's response schema
   fast:     { type: latency, target: api.products.list, samples: 50, thresholds: { p95: 80ms } }
   checkout: { type: flow, flow: checkout, env: [local] }
+  busy:     { type: load, target: api.products.list, profile: { rps: 50, duration: 30s }, env: [local] }
 ```
 
 - **health**: every part with an address in the environment: services by a GET of their `health.path`, Redis by `PING`, databases by signing in when the connection has a user.
@@ -42,6 +43,6 @@ tests:
 - **contract**: needs `response: { schema: … }` on the endpoint, written inline or as `openapi:<file>#/<pointer>`.
 - **latency**: thresholds are hard limits; without them the endpoint's budget applies, with a 25% warning band.
 - **flow**: runs a flow's steps in order. Calls pass with their `expect` (or below 400), `extract` values for later steps, and `until` repeats a call until a result that comes later is there. Hops are described, not called. After a step fails, the rest are skipped with the reason.
-- **load** runs in a later version of SystemScope; write it now and it is skipped with a reason until then.
+- **load**: puts one endpoint under load: `rps` (calls started each second) or `vus` (users calling back to back) for a `duration`, with an optional `rampUp`. Judged like latency, and failed calls count against `errorRate`. Write load tests for local only (`env: [local]`). A load runs only when it is picked by id, `--type load` or a tag, never with every test, and never without the user's explicit yes. Other environments are capped low and asked about; production never runs one. For bigger loads, or production, `systemscope export k6` writes a k6 script for the user to run themselves.
 
 Tag the fast, safe tests `smoke` (the map's **Run smoke tests** button runs them) and `ci` (for `systemscope test --tag ci` in CI).
