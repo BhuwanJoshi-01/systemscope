@@ -422,11 +422,15 @@ function methodsOf(expr: string, framework: Framework): string[] {
 
 /** `/:id` (axum ≤ 0.7), `/{id}`, `/{*rest}`, `/*rest`, `/{tail:.*}` as the manifest writes them. */
 export function displayRustPath(path: string): string {
-  return path
-    .replace(/\{\*(\w+)\}/g, '{*$1}')
-    .replace(/\{(\w+):[^}]*\}/g, '{$1}')
-    .replace(/:(\w+)/g, '{$1}')
-    .replace(/(?<!\{)\*(\w+)/g, '{*$1}');
+  return (
+    path
+      .replace(/\{\*(\w+)\}/g, '{*$1}')
+      // actix's `{tail:.*}`: a pattern that crosses slashes is the rest of the path.
+      .replace(/\{(\w+):\.[*+]\??\}/g, '{*$1}')
+      .replace(/\{(\w+):[^}]*\}/g, '{$1}')
+      .replace(/:(\w+)/g, '{$1}')
+      .replace(/(?<!\{)\*(\w+)/g, '{*$1}')
+  );
 }
 
 /** Joins every file's routers: nests, merges, scopes, services and configure functions. */
