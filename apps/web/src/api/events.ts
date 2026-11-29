@@ -4,6 +4,7 @@ import { useEffect } from 'react';
 import { create } from 'zustand';
 import { useTests } from '../state/tests.ts';
 import { RUNS_KEY } from './runs.ts';
+import { STATS_KEY } from './stats.ts';
 import { TRUST_KEY } from './trust.ts';
 import { WORKSPACE_KEY } from './workspace.ts';
 
@@ -46,6 +47,9 @@ export function useRunnerEvents(enabled: boolean): void {
     on('run.finished', (run) => {
       void queryClient.invalidateQueries({ queryKey: RUNS_KEY });
       useTests.getState().runFinished(run);
+    });
+    on('stats.updated', ({ env }) => {
+      void queryClient.invalidateQueries({ queryKey: [...STATS_KEY, env] });
     });
     on('trust.changed', (payload) => {
       queryClient.setQueryData(TRUST_KEY, payload);

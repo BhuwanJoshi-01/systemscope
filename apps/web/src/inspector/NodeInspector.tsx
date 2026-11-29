@@ -7,8 +7,10 @@ import {
   techInfo,
   toMs,
 } from '@systemscope/spec';
+import { useNodeSpeed } from '../api/stats.ts';
 import { useSelection } from '../state/selection.ts';
 import { describeBudget, Facts, FactsSection, MethodBadge, Section, Tag } from '../ui/parts.tsx';
+import { MeasuredSpeed } from '../ui/speed.tsx';
 
 interface Props {
   graph: Graph;
@@ -27,6 +29,7 @@ const LAYER_NAMES = {
 /** Everything the manifest says about one node. */
 export function NodeInspector({ graph, id, issues }: Props) {
   const select = useSelection((s) => s.select);
+  const speed = useNodeSpeed(id);
   const node = graph.nodes.get(id);
   if (!node) return <p className="text-text-3">This node is no longer in the manifest.</p>;
   const spec = node.node;
@@ -98,6 +101,8 @@ export function NodeInspector({ graph, id, issues }: Props) {
           ]}
         />
       </Section>
+
+      <MeasuredSpeed stat={speed} />
 
       {node.endpointIds.length > 0 && (
         <Section title="Endpoints" count={node.endpointIds.length}>

@@ -26,9 +26,11 @@ import {
   Zap,
 } from 'lucide-react';
 import { memo } from 'react';
+import { useNodeSpeed } from '../api/stats.ts';
 import { useEnvironment } from '../state/environment.ts';
 import { useTests } from '../state/tests.ts';
 import { describeChecks, HEALTH_LABEL, healthOf } from '../tests/health.ts';
+import { SpeedBadge } from '../ui/speed.tsx';
 import { TECH_ICONS } from './techIcons.ts';
 import type { SystemFlowNode } from './toFlow.ts';
 
@@ -170,6 +172,7 @@ export const NodeCard = memo(function NodeCard({ data, selected }: NodeProps<Sys
   const { node, issues } = data;
   const chip = useChipZoom();
   const health = useNodeHealth(node.id);
+  const speed = useNodeSpeed(node.id);
   const silhouette = silhouetteOf(node.kind);
   const style = { '--layer': `var(--layer-${node.layer})` } as React.CSSProperties;
   if (chip) {
@@ -231,9 +234,11 @@ export const NodeCard = memo(function NodeCard({ data, selected }: NodeProps<Sys
         {node.node.confidence === 'inferred' && (
           <span title="Inferred from the code, not confirmed. Check this node.">inferred</span>
         )}
+        <span className="ml-auto" />
+        <SpeedBadge stat={speed} />
         {issues && (
           <span
-            className="ml-auto flex items-center gap-1"
+            className="flex items-center gap-1"
             title={`${issues.count} known issue${issues.count === 1 ? '' : 's'}`}
             style={{ color: SEVERITY_COLOR[issues.worst] }}
           >

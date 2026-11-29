@@ -8,8 +8,10 @@ import {
   resolveEndpointRef,
   toMs,
 } from '@systemscope/spec';
+import { useEndpointSpeed } from '../api/stats.ts';
 import { useSelection } from '../state/selection.ts';
 import { describeBudget, Facts, FactsSection, MethodBadge, Section, Tag } from '../ui/parts.tsx';
+import { MeasuredSpeed } from '../ui/speed.tsx';
 import { TryLink } from '../ui/TryLink.tsx';
 
 function JsonBlock({ value }: { value: unknown }) {
@@ -50,6 +52,7 @@ export function EndpointInspector({
   manifest?: Manifest;
 }) {
   const select = useSelection((s) => s.select);
+  const speed = useEndpointSpeed(id);
   const entry = graph.endpoints.get(id);
   if (!entry) return <p className="text-text-3">This endpoint is no longer in the manifest.</p>;
   const { endpoint } = entry;
@@ -120,6 +123,8 @@ export function EndpointInspector({
           ]}
         />
       </Section>
+
+      <MeasuredSpeed stat={speed} />
 
       {(endpoint.touches ?? []).length > 0 && (
         <Section title="Touches" count={endpoint.touches?.length}>

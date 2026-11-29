@@ -200,6 +200,10 @@ Every call a test makes goes through the same checks as the Console: trust, lock
 
 **Run smoke tests** in the top bar runs the tests tagged `smoke`, or, when there are none, a health check of every part and a call to every plain `GET`. As each check finishes, the part of the map it was about turns **green** (it passed), **red** (it failed) or **amber** (a guard stopped it). The light on the card tells you what was checked; the **Tests** page shows every step.
 
+### How fast, against what is expected
+
+Every check is timed. A part's card shows the **p95** of its recent health checks, and the Endpoints table shows each endpoint's p95 next to the p95 it is expected to have, its **budget**. Green is within the budget, amber up to 25% over, red further over. The inspector says where the numbers come from, such as *the last 8 health checks* or *a latency test of 50 calls*, and when they were measured. A latency test speaks for its endpoint for an hour, because it times many calls; after that, recent calls take over.
+
 ### From the terminal and in CI
 
 `systemscope test` runs the same tests from the command line and exits with **0** when everything passed and **1** when something failed, so CI can stop a broken change. If the map is open at the same time, it follows along: the runner watches the run log that every SystemScope process writes next to the manifest, so a run started in a terminal, or by an agent, colours the map as it goes. It can also write a JUnit report, which most CI systems display, and put failures on a pull request at the line of the manifest that defines the test.

@@ -71,3 +71,26 @@ test('failures turn a part red, and a locked environment asks first', async ({ p
   await dialog.getByRole('button', { name: 'Cancel' }).click();
   await expect(dialog).toBeHidden();
 });
+
+test('shows how fast each part and endpoint answered, against its budget', async ({ page }) => {
+  await page.goto('/');
+  await page.getByRole('button', { name: 'Run smoke tests' }).click();
+  await expect(page.getByRole('link', { name: 'All passed' })).toBeVisible({ timeout: 30_000 });
+
+  // Cards show the p95 of their health checks, coloured against the budget.
+  await expect(card(page, 'Shop API')).toContainText(/p95 \d+(\.\d+)?ms/);
+  await expect(card(page, 'Redis')).toContainText(/p95 \d/);
+  await page.screenshot({ path: 'test-results/map-speed.png' });
+
+  const inspector = page.getByRole('complementary', { name: 'Inspector' });
+  await page.getByTestId('map').getByText('Shop API').click();
+  await expect(inspector.getByRole('heading', { name: 'Measured speed' })).toBeVisible();
+  await expect(inspector).toContainText(/the last (\d+ )?health checks?/);
+  await expect(inspector).toContainText('within budget');
+
+  // Endpoints show what their calls took next to what they should take.
+  await page.getByRole('link', { name: 'Endpoints' }).click();
+  const products = page.getByRole('row').filter({ hasText: '/products' }).first();
+  await expect(products).toContainText(/p95 \d/);
+  await page.screenshot({ path: 'test-results/endpoints-speed.png' });
+});
