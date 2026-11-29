@@ -339,6 +339,8 @@ export interface StoredLoad {
   /** The limits it was held to, and how it did against each. */
   limits?: StoredLatency['limits'];
   verdicts?: StoredLatency['verdicts'];
+  /** Held to the test's own thresholds; otherwise to the endpoint's budget, with its warning band. */
+  strict: boolean;
   /** Things worth knowing before trusting the numbers, such as a service's own rate limit. */
   warnings?: string[];
   seconds: LoadSecondSummary[];

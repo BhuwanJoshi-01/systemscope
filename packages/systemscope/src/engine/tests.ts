@@ -105,7 +105,9 @@ function requestParts(test: RequestParts): RequestParts {
 /**
  * How timings measure up: against a test's own thresholds (strict: anything past a limit fails),
  * or else the endpoint's budget (only past its warning band fails). Errors count against an
- * `errorRate` when one is set, and fail the test when none is.
+ * `errorRate` when one is set, and fail the test when none is. `calls` is how many calls the
+ * errors are a share of: by default the timed ones and the failed ones, which a latency test
+ * keeps apart.
  */
 function judge(
   summary: LatencySummary,
@@ -113,6 +115,7 @@ function judge(
   firstError: string | undefined,
   budget: Budget | undefined,
   strict: boolean,
+  calls = summary.count + errors,
 ): { limits: StoredLatency['limits']; verdicts: StoredLatency['verdicts']; problems: string[] } {
   const limits: StoredLatency['limits'] = {};
   const verdicts: StoredLatency['verdicts'] = {};
@@ -132,7 +135,6 @@ function judge(
       );
     }
   }
-  const calls = summary.count + errors;
   const rate = calls ? errors / calls : 0;
   if (budget?.errorRate !== undefined) {
     const limit = toShare(budget.errorRate);
@@ -505,7 +507,9 @@ export class TestRunner {
       test.thresholds ??
       entry?.endpoint.budget ??
       (graphNode ? defaultBudget(graphNode.kind, graphNode.node.budget) : undefined);
-    const judged = judge(summary, totals.errors, firstError, budget, strict);
+    // Every call that finished is timed, failed ones too (as k6 does), so the calls that finished
+    // are what the failures are a share of: counting them again would halve the share.
+    const judged = judge(summary, totals.errors, firstError, budget, strict, totals.done);
     if (totals.saturated > 0) {
       warnings.push(
         `The generator fell behind in ${totals.saturated} of ${seconds.length} seconds: for this much load, export the test to k6.`,
@@ -526,6 +530,7 @@ export class TestRunner {
       saturatedSeconds: totals.saturated,
       limits: judged.limits,
       verdicts: judged.verdicts,
+      strict,
       ...(warnings.length > 0 ? { warnings } : {}),
       seconds,
     };
