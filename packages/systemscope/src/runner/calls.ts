@@ -148,14 +148,20 @@ export class CallService {
     if (!environment) return { kind: 'invalid', reason: `There is no environment ${request.env}.` };
     if (!trusted) return { kind: 'blocked', code: 'untrusted', reason: UNTRUSTED_REASON };
     const runner = new TestRunner(engine, manifest, graph, files);
-    const tests =
-      request.preset === 'smoke'
-        ? runner.smokeSuite()
-        : runner.select({
-            ...(request.ids ? { ids: request.ids } : {}),
-            ...(request.tags ? { tags: request.tags } : {}),
-            ...(request.types ? { types: request.types } : {}),
-          });
+    const flow = request.flow === undefined ? undefined : manifest.flows?.[request.flow];
+    if (request.flow !== undefined && !flow) {
+      return { kind: 'invalid', reason: `There is no flow ${request.flow}.` };
+    }
+    const tests: ReturnType<TestRunner['select']> =
+      request.flow !== undefined && flow
+        ? [[request.flow, { type: 'flow', flow: request.flow, label: flow.label ?? request.flow }]]
+        : request.preset === 'smoke'
+          ? runner.smokeSuite()
+          : runner.select({
+              ...(request.ids ? { ids: request.ids } : {}),
+              ...(request.tags ? { tags: request.tags } : {}),
+              ...(request.types ? { types: request.types } : {}),
+            });
     if (tests.length === 0) return { kind: 'invalid', reason: 'No tests match.' };
     if (this.#suite) {
       return {
@@ -200,12 +206,16 @@ export class CallService {
         kind: 'confirm',
         confirmId: this.#confirmations.ask(fingerprint),
         reason: mutating
-          ? `These tests make calls that can change data in ${request.env}: ${[...changing].join(', ')}. Run them?`
-          : `${request.env} asks before every call. Run these tests?`,
+          ? `${request.flow ? 'This flow makes' : 'These tests make'} calls that can change data in ${request.env}: ${[...changing].join(', ')}. ${request.flow ? 'Run it?' : 'Run them?'}`
+          : `${request.env} asks before every call. ${request.flow ? 'Run this flow?' : 'Run these tests?'}`,
       };
     }
 
-    const options = { env: request.env, ...(confirmed ? { confirmed: true } : {}) };
+    const options = {
+      env: request.env,
+      ...(confirmed ? { confirmed: true } : {}),
+      ...(request.flow !== undefined ? { kind: 'flow' as const } : {}),
+    };
     const done = (async () => {
       const runs: RunRecord[] = [];
       for (const [id, test] of tests) runs.push(await runner.runSpec(id, test, options));
@@ -360,18 +370,21 @@ const isTextList = (value: unknown): value is string[] =>
 /** Checks the body of `POST /api/tests/run`. Returns the request, or what is wrong with it. */
 export function parseTestRunRequest(body: unknown): TestRunRequest | string {
   if (!isRecord(body)) return 'Send the request as a JSON object.';
-  const { env, ids, tags, types, preset, confirm } = body;
+  const { env, ids, tags, types, preset, confirm, flow } = body;
   if (typeof env !== 'string' || env === '') return 'Say which environment to test: "env".';
   for (const [name, value] of Object.entries({ ids, tags, types })) {
     if (value !== undefined && !isTextList(value)) return `"${name}" must be a list of names.`;
   }
   if (preset !== undefined && preset !== 'smoke') return '"preset" can only be "smoke".';
   if (confirm !== undefined && typeof confirm !== 'string') return '"confirm" must be text.';
+  if (flow !== undefined && (typeof flow !== 'string' || flow === ''))
+    return '"flow" must be a flow\'s name.';
   const request: TestRunRequest = { env };
   if (ids !== undefined) request.ids = ids as string[];
   if (tags !== undefined) request.tags = tags as string[];
   if (types !== undefined) request.types = types as string[];
   if (preset !== undefined) request.preset = 'smoke';
   if (confirm !== undefined) request.confirm = confirm as string;
+  if (flow !== undefined) request.flow = flow as string;
   return request;
 }
