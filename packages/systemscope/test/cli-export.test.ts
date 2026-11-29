@@ -2,7 +2,12 @@ import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
-import { type ExportK6Options, exportK6Command } from '../src/cli/export.ts';
+import {
+  type ExportK6Options,
+  type ExportMermaidOptions,
+  exportK6Command,
+  exportMermaidCommand,
+} from '../src/cli/export.ts';
 import { ExitCode } from '../src/exit-codes.ts';
 
 const made: string[] = [];
@@ -101,6 +106,46 @@ describe('systemscope export k6', () => {
       text: 'The manifest has no load tests. Add one under tests: with type: load.\n',
     });
     const broken = await run([], {}, `${MANIFEST}\n  bad: { type: load, target: api.nowhere }`);
+    expect(broken.code).toBe(ExitCode.Usage);
+    expect(broken.text).toContain('Fix the problems in the manifest before exporting.');
+  });
+});
+
+describe('systemscope export mermaid', () => {
+  async function chart(options: ExportMermaidOptions = {}, manifest = MANIFEST) {
+    const dir = await mkdtemp(join(tmpdir(), 'ss-mermaid-'));
+    made.push(dir);
+    await writeFile(join(dir, 'systemscope.yaml'), manifest);
+    let text = '';
+    const out = {
+      write: (t: string) => {
+        text += t;
+      },
+      color: false,
+    };
+    const code = await exportMermaidCommand({ cwd: dir, ...options }, out);
+    return { code, text, dir };
+  }
+
+  it('prints the map as a flowchart, titled with the system name', async () => {
+    const { code, text } = await chart();
+    expect(code).toBe(ExitCode.Ok);
+    expect(text).toBe('---\ntitle: "Shop"\n---\nflowchart LR\n  n_api["api"]\n');
+  });
+
+  it('wraps it for Markdown, or writes it to a file', async () => {
+    const fenced = await chart({ markdown: true, direction: 'TB' });
+    expect(fenced.text.startsWith('```mermaid\n---\n')).toBe(true);
+    expect(fenced.text).toContain('flowchart TB\n');
+    expect(fenced.text.endsWith('```\n')).toBe(true);
+
+    const written = await chart({ out: 'map.mmd' });
+    expect(written.text).toBe('✔ Wrote map.mmd: 1 part.\n');
+    expect(await readFile(join(written.dir, 'map.mmd'), 'utf8')).toContain('flowchart LR');
+  });
+
+  it('says when the manifest has problems', async () => {
+    const broken = await chart({}, `${MANIFEST}\n  bad: { type: load, target: api.nowhere }`);
     expect(broken.code).toBe(ExitCode.Usage);
     expect(broken.text).toContain('Fix the problems in the manifest before exporting.');
   });

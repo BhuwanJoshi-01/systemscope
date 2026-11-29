@@ -2,7 +2,7 @@ import { createInterface } from 'node:readline/promises';
 import { Command, CommanderError, Option } from 'commander';
 import { checkCommand } from './cli/check.ts';
 import { demoCommand } from './cli/demo.ts';
-import { exportK6Command } from './cli/export.ts';
+import { exportK6Command, exportMermaidCommand } from './cli/export.ts';
 import { initCommand } from './cli/init.ts';
 import { stdoutOutput } from './cli/output.ts';
 import { scanCommand } from './cli/scan.ts';
@@ -206,7 +206,7 @@ export function createProgram(setExit: (code: ExitCode) => void = () => {}): Com
 
   const exporting = program
     .command('export')
-    .description("write the manifest's tests in another tool's format");
+    .description("write the map or its tests in another tool's format");
   exporting
     .command('k6')
     .description('write load tests as a k6 script, for bigger loads or places the runner refuses')
@@ -222,6 +222,24 @@ export function createProgram(setExit: (code: ExitCode) => void = () => {}): Com
     .option('-o, --out <file>', 'write the script to this file instead of printing it')
     .action(async (ids: string[], options) => {
       setExit(await exportK6Command(ids, options, stdoutOutput()));
+    });
+  exporting
+    .command('mermaid')
+    .description('write the map as a Mermaid flowchart, which GitHub and most docs sites draw')
+    .option(
+      '-m, --manifest <path>',
+      'manifest file or project folder (default: the current folder)',
+    )
+    .option('-o, --out <file>', 'write the chart to this file instead of printing it')
+    .option('--no-tech', "leave out each part's tech")
+    .addOption(
+      new Option('--direction <direction>', 'left to right, as the map reads, or top to bottom')
+        .choices(['LR', 'TB'])
+        .default('LR'),
+    )
+    .option('--markdown', 'wrap it in a ```mermaid block, ready to paste into a README')
+    .action(async (options) => {
+      setExit(await exportMermaidCommand(options, stdoutOutput()));
     });
 
   return program;
