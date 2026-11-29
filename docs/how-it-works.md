@@ -259,6 +259,48 @@ The map shows the same comparison. When the map and the code differ, a chip at t
 
 `systemscope skill install` gives an AI coding agent the SystemScope skill: a `SKILL.md` with hard rules (never write a secret, cite evidence for every fact, never invent an endpoint), a checklist (scan, start the file, read the code with a guide for each stack, write the key flows, then repeat `validate` and `check` until both are clean), and a report to hand back. The agent does the reading; the commands keep it honest.
 
+## Part 7: editing the map
+
+The manifest is a file people write by hand, with comments, blank lines and their own way of quoting. The map can now change it too, and the rule is simple: **only the lines you meant to change are touched**.
+
+### Edit mode
+
+Press **Edit** in the top bar, or **E**. Now you can:
+
+- rename a part, change its kind or describe it, in the inspector;
+- add a part (**Add part**, or **N**), draw an arrow by dragging from one part's right edge to another, and delete what is selected with **Delete**;
+- move parts around; where you put them is remembered in `systemscope.layout.json`, next to the manifest, and **Tidy up** forgets it;
+- add a route or a call the code has but the map lacks, straight from the list of differences;
+- turn a call in the Console into a test, with **Save as test**.
+
+Each change is an **edit**, such as "set `nodes.api.label` to *Shop API*", kept in a list rather than written at once. The map shows the manifest with those edits applied, a **draft**, so you see the result straight away. **Undo** (Ctrl+Z) takes back the last one.
+
+### Saving
+
+**Save** (Ctrl+S) first asks the runner what would change, and shows it as a **diff**: each file, the lines that go in red, the lines that come in green. If the edits would leave the manifest with errors, they are listed and saving waits until they are fixed.
+
+```mermaid
+flowchart LR
+  E[Your edits] --> P[Plan: which file, which lines]
+  P --> D[Diff shown to you]
+  D --> W[Write safely]
+  W --> R[Map reloads]
+```
+
+How the runner writes:
+
+1. **It finds the right file.** A manifest can be split with `include:`, so each edit goes to the file that defines what it changes. A new part goes to the file you name, the main one by default.
+2. **It changes only those lines.** A changed value is replaced inside its line, keeping the comment after it and its quotes. A new entry goes after the last one, at the same indent and in the same style as its neighbours: on one line where they are on one line, as a block where they are blocks. A removed entry takes its lines with it.
+3. **It reads the result back.** The new text must say exactly what the edits describe, or nothing is written. This catches the rare edit that would change something else too, such as a value that other places share through a YAML alias.
+4. **It writes safely.** Each file is backed up first (the last 20 are kept in `.systemscope/backups`), the new text goes to a temporary file that is flushed to disk, and only then does it replace the file, in one step. A crash at any moment leaves either the old file or the new one, never half of each.
+
+### When someone else changed the file
+
+You may edit the map while the same file changes in your editor, or while an agent updates it. Every save says which version your edits started from. If the file moved on:
+
+- edits to things nobody else touched are simply applied to the newer version, and both changes are kept;
+- if you both changed the same thing, the save stops and says what. **Keep mine** puts your change on top of theirs (with a new diff to check), **Use theirs** drops yours.
+
 ## Words used in this guide
 
 | word | meaning |
@@ -281,5 +323,9 @@ The map shows the same comparison. When the map and the code differ, a chip at t
 | **Syntax tree** | code parsed into its structure (calls, arguments, imports), as a compiler sees it |
 | **Confirmed / inferred** | read in the code, or guessed from it; guesses wait for a person to check them |
 | **Baseline** | a saved list of known differences, so that only new ones fail the check |
+| **Edit** | one change to the manifest, such as setting a part's label, kept in a list until it is saved |
+| **Draft** | the manifest with the unsaved edits applied: what the map shows while you edit |
+| **Diff** | the lines of a file before and after a change, side by side |
+| **Atomic write** | replacing a file in one step, so it is never seen half-written |
 | **Redacted** | hidden: replaced with `[redacted]` so a secret never shows |
 | **TOTP** | a one-time code that changes every 30 seconds, like the ones authenticator apps show |
