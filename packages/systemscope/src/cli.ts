@@ -117,7 +117,7 @@ export function createProgram(setExit: (code: ExitCode) => void = () => {}): Com
   program
     .command('test')
     .description("run the manifest's tests against an environment, with the same guards as the UI")
-    .argument('[tests...]', 'ids of the tests to run (default: every test)')
+    .argument('[tests...]', 'ids of the tests to run (default: every test but load tests)')
     .option(
       '-m, --manifest <path>',
       'manifest file or project folder (default: the current folder)',
@@ -130,7 +130,7 @@ export function createProgram(setExit: (code: ExitCode) => void = () => {}): Com
     )
     .option(
       '--type <types>',
-      'only tests of these types: health, smoke, contract, latency, flow',
+      'only tests of these types: health, smoke, contract, latency, flow, load',
       collect,
     )
     .option('--smoke', 'run the smoke tests; without any, check every part and every plain GET')
