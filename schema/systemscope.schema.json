@@ -466,7 +466,8 @@
         "postgres",
         "mysql",
         "mongodb",
-        "websocket"
+        "websocket",
+        "grpc"
       ],
       "description": "How to check that a node is alive."
     },
