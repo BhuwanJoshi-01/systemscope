@@ -42,6 +42,32 @@ const ITEMS: DriftItem[] = [
 ];
 
 describe('the differences tray', () => {
+  it('lists services Compose runs that the map lacks, by the node to add', () => {
+    const sections = traySections(
+      [
+        item({
+          kind: 'node-missing-in-map',
+          severity: 'warning',
+          message: 'docker-compose.yml runs cache (redis:7), but the map has no node for it.',
+          at: { file: 'docker-compose.yml', line: 4 },
+          suggestion: {
+            file: 'systemscope.yaml',
+            under: 'nodes',
+            yaml: 'cache: { kind: cache, tech: [redis], evidence: "docker-compose.yml:4", confidence: inferred }',
+          },
+        }),
+      ],
+      () => undefined,
+    );
+    expect(sections.map((s) => [s.title, s.hint, s.items.map((i) => i.label)])).toEqual([
+      [
+        'Services not on the map',
+        'Add a node for each, or ignore one that is only a tool.',
+        ['cache'],
+      ],
+    ]);
+  });
+
   it('lists what the code has first, then what the map has, then code that moved', () => {
     const sections = traySections(ITEMS, (ref) =>
       ref === 'api.users.old' ? { method: 'GET', path: '/old' } : undefined,

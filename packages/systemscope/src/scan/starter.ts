@@ -124,6 +124,13 @@ interface Store {
   service?: ScanService;
 }
 
+/** The kind of node a tech is when it runs on its own: a database, a gateway… or not one. */
+export function nodeKindFor(tech: string | undefined): string | undefined {
+  if (!tech) return undefined;
+  if (GATEWAYS.has(tech)) return 'gateway';
+  return PART_KINDS[techInfo(tech)?.category ?? ''];
+}
+
 /** How a service talks to a part of this kind. */
 function protocolFor(id: string, kind: string): string {
   if (kind === 'database') return id === 'mongodb' ? 'mongodb' : 'sql';
@@ -157,7 +164,7 @@ function scalar(text: string): string {
 }
 
 /** A node id from a name: lower case, dashes for anything else, starting with a letter. */
-function idFrom(text: string): string {
+export function idFrom(text: string): string {
   const id = text
     .replace(/^@[^/]+\//, '')
     .toLowerCase()
