@@ -101,7 +101,7 @@ Calls that change data ask once for the whole flow, like any other run.
 
 ### Load
 
-Puts one endpoint under load for a while, then judges the timings like a latency test.
+Puts one endpoint, or a whole flow, under load for a while, then judges the timings like a latency test.
 
 ```yaml
 tests:
@@ -147,6 +147,34 @@ A load's host is looked up once, before it starts, and the load connects only to
 - seconds in which the generator itself fell behind. The load runs in a thread of its own, but past a few thousand calls a second one machine is the limit: export the test to k6.
 
 **A load test runs only when it is picked** (by id, `--type load` or a tag), never with "every test" or **Run smoke tests**: a load is never a side effect.
+
+#### A whole flow under load
+
+Give `flow` instead of `target`, and each run goes through every step of the flow, as a flow run does:
+
+```yaml
+tests:
+  browsing-load:
+    type: load
+    flow: browse
+    profile: { vus: 4, duration: 30s }
+    env: [local]
+```
+
+- **The profile counts runs.** `rps` is runs started each second, and each virtual user runs the flow back to back.
+- **What each run does:** it gets fresh values (`${uuid()}`, `${now()}`, `${randomEmail()}`), and its later steps use what its earlier steps save (`${steps.order.id}`).
+  - `until` polls as it does in a flow run;
+  - `expect` is checked on every answer, except a response `schema`, which is not checked under load (the result says so);
+  - waits wait, and hops call nothing.
+  - **A run stops at the first step that fails,** and the reason is kept: "create: it answered 500". Reasons say what was checked, never what an answer held.
+- **What is prepared once, before the load starts:** each step's sign-in, secrets and variables. Every host the flow calls is looked up once, and the load reaches only those addresses.
+  - **A step that sends a one-time code is refused:** the same `${totp:…}` code cannot be sent again and again.
+- **The caps are on calls, and a run makes several.** A run counts as one call per step plus every try its `until` allows (its timeout over its interval, 31 by default). So at a rate, `rps` times that must fit the cap. A shorter `until.timeout` lets a flow run faster.
+- **Judging:**
+  - **Runs are judged** against the test's `thresholds`, or else the flow's `budget`, whose `total` is what each run is held to: its p95.
+  - **Each step's own calls** are timed too, and judged against their endpoint's budget, as warnings. A step's rate against its endpoint's `limits` counts every try it makes.
+
+The Load page shows runs a second and time per run, then a table of each step's calls and the reasons runs failed. On the command line, the test's line counts runs and the calls they made.
 
 ### Options every test takes
 
@@ -249,7 +277,7 @@ The script has:
 - a check on every call;
 - sign-ins done once, in `setup()`.
 
-**Secrets never enter it:** `${env:NAME}` becomes `__ENV.NAME`, and the script's first lines say which `-e NAME=…` to pass. Anything that cannot be carried over is said at the top of the script and by the command, for example a load of a whole flow, or values from flow steps. On the runner, `GET /api/export/k6?env=local&tests=a,b` returns the same script.
+**Secrets never enter it:** `${env:NAME}` becomes `__ENV.NAME`, and the script's first lines say which `-e NAME=…` to pass. Anything that cannot be carried over is said at the top of the script and by the command, for example a load of a whole flow (which runs on the runner), or values from flow steps. On the runner, `GET /api/export/k6?env=local&tests=a,b` returns the same script.
 
 ## Results
 
