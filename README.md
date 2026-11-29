@@ -32,7 +32,7 @@ pnpm install
 pnpm --filter @systemscope/web build  # build the web UI once
 
 pnpm ss demo                          # open the map of a made-up system to look around
-pnpm ss init ../my-project            # write a starter systemscope.yaml for your project
+pnpm ss init ../my-project --scan     # write a starter systemscope.yaml from your code
 pnpm ss serve ../my-project           # open your map: it updates every time you save the file
 pnpm ss validate ../my-project        # check it: every problem comes with file:line and a hint
 pnpm ss trust ../my-project           # review what it may reach, then let it make calls

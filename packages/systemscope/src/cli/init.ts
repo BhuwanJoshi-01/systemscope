@@ -3,13 +3,17 @@ import { appendFile, readFile, writeFile } from 'node:fs/promises';
 import { basename, join, relative, resolve } from 'node:path';
 import { MANIFEST_FILE, SCHEMA_URL } from '@systemscope/spec';
 import { ExitCode } from '../exit-codes.ts';
-import { type Output, paint } from './output.ts';
+import { scanProject } from '../scan/scan.ts';
+import { starterFromScan } from '../scan/starter.ts';
+import { displayPath, type Output, paint } from './output.ts';
 
 export interface InitOptions {
   force?: boolean;
   name?: string;
   /** Path or URL for the schema modeline (default: the published schema). */
   schema?: string;
+  /** Write the starter from a scan of the code, not from the template. */
+  scan?: boolean;
   cwd?: string;
 }
 
@@ -103,20 +107,39 @@ export async function initCommand(
   const cwd = options.cwd ?? process.cwd();
   const target = resolve(cwd, dir ?? '.');
   const path = join(target, MANIFEST_FILE);
-  const shown = relative(cwd, path) || path;
+  const shown = displayPath(cwd, path);
   if (existsSync(path) && !options.force) {
     out.write(`${paint(out, 'red', '✖')} ${shown} already exists. Use --force to overwrite it.\n`);
     return ExitCode.Usage;
   }
   const name = options.name ?? (await guessName(target));
-  await writeFile(path, starterManifest(name, options.schema));
+  const starter = options.scan
+    ? starterFromScan(await scanProject(target), name, options.schema)
+    : undefined;
+  const found = starter && starter.parts + starter.stores > 0;
+  await writeFile(path, found ? starter.yaml : starterManifest(name, options.schema));
   const ignored = await ensureGitignore(target);
-  out.write(`${paint(out, 'green', '✔')} Created ${shown} for "${name}".\n`);
+  if (starter && found) {
+    const count = (n: number, word: string) => `${n} ${word}${n === 1 ? '' : 's'}`;
+    out.write(
+      `${paint(out, 'green', '✔')} Created ${shown} for "${name}" from the code: ${count(starter.parts, 'service or app')}, ${count(starter.endpoints, 'endpoint')}, ${count(starter.stores, 'datastore or outside service')}.\n`,
+    );
+  } else {
+    out.write(`${paint(out, 'green', '✔')} Created ${shown} for "${name}".\n`);
+    if (starter)
+      out.write('  The scan found no services or datastores, so this is the template.\n');
+  }
   if (ignored)
     out.write(`  Added ${GITIGNORE_ENTRY} to .gitignore (results and backups stay local).\n`);
   out.write('\nNext steps:\n');
-  out.write(`  1. Describe your services, datastores and their connections in ${shown}.\n`);
-  out.write('  2. Run `systemscope validate` to check it.\n');
-  out.write('  3. Or let an AI agent fill it in with the SystemScope skill.\n');
+  if (found) {
+    out.write(`  1. Check every \`confidence: inferred\` in ${shown}: the scan guessed those.\n`);
+    out.write('  2. Add where each service answers under environments.local.urls.\n');
+    out.write('  3. Run `systemscope check` to see what still differs from the code.\n');
+  } else {
+    out.write(`  1. Describe your services, datastores and their connections in ${shown}.\n`);
+    out.write('  2. Run `systemscope validate` to check it.\n');
+    out.write('  3. Or let an AI agent fill it in with the SystemScope skill.\n');
+  }
   return ExitCode.Ok;
 }

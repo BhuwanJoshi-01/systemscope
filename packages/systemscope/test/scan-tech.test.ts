@@ -127,6 +127,15 @@ describe('the tech a project uses', () => {
     expect(tech('redis')?.where).toEqual(['api/package.json']);
   });
 
+  it('lists the folders that have a dependency file, with the names they give themselves', () => {
+    expect(result.modules).toEqual([
+      { path: 'api', files: ['package.json'] },
+      { path: 'ml', files: ['pyproject.toml', 'requirements.txt'], name: 'ml' },
+      { path: 'svc', files: ['go.mod'], name: 'example.com/svc' },
+      { path: 'web', files: ['package.json'] },
+    ]);
+  });
+
   it('leaves out libraries that name no part of a system, and dependency folders', () => {
     expect(result.tech.flatMap((t) => t.packages.map((p) => p.name))).not.toContain('left-pad');
     expect(tech('koa')).toBeUndefined();

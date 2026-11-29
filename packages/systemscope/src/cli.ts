@@ -85,6 +85,7 @@ export function createProgram(setExit: (code: ExitCode) => void = () => {}): Com
       'schema for the editor modeline (default: the published schema)',
     )
     .option('--force', 'overwrite an existing systemscope.yaml')
+    .option('--scan', 'write it from a scan of the code: services, endpoints and datastores')
     .action(async (dir: string | undefined, options) => {
       setExit(await initCommand(dir, options, stdoutOutput()));
     });

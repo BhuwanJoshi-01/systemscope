@@ -42,10 +42,15 @@ function evidenceFile(evidence: string): string | undefined {
   return evidence.replace(/:\d+(-\d+)?$/, '') || undefined;
 }
 
-/** `{ method: GET, path: "/x", evidence: "a.ts:3", confidence: confirmed }` as one flow-style line. */
+/**
+ * `{ method: GET, path: "/x", evidence: "a.ts:3", confidence: confirmed }` as one flow-style
+ * line. The manifest has no ALL: a route that answers every method is written as GET.
+ */
 function yamlLine(id: string, route: ScanRoute): string {
   const quote = (text: string) => (/^[\w./-]+$/.test(text) ? text : JSON.stringify(text));
-  return `${id}: { method: ${route.method}, path: ${quote(route.path)}, evidence: ${quote(route.evidence)}, confidence: ${route.confidence} }`;
+  const method = route.method === 'ALL' ? 'GET' : route.method;
+  const note = route.method === 'ALL' ? '  # answers every method' : '';
+  return `${id}: { method: ${method}, path: ${quote(route.path)}, evidence: ${quote(route.evidence)}, confidence: ${route.confidence} }${note}`;
 }
 
 /**
@@ -146,7 +151,7 @@ export async function computeDrift(input: DriftInput): Promise<DriftReport> {
           ? anyMethod.has(route.canonical)
           : onMap.has(`${route.method} ${route.canonical}`);
       if (known) continue;
-      const id = endpointId(route.method, route.path, taken);
+      const id = endpointId(route.method === 'ALL' ? 'GET' : route.method, route.path, taken);
       taken.add(id);
       const [file, line] = route.evidence.split(/:(?=\d+$)/);
       const home = manifestFile(['nodes', node.id]);
@@ -154,7 +159,10 @@ export async function computeDrift(input: DriftInput): Promise<DriftReport> {
         kind: 'endpoint-missing-in-map',
         severity: route.confidence === 'confirmed' ? 'error' : 'warning',
         fingerprint: fingerprint('endpoint-missing-in-map', node.id, route.method, route.canonical),
-        message: `${route.method} ${route.path} is in ${node.label}'s code but not on the map.`,
+        message:
+          route.method === 'ALL'
+            ? `${route.path} (every method) is in ${node.label}'s code but not on the map.`
+            : `${route.method} ${route.path} is in ${node.label}'s code but not on the map.`,
         node: node.id,
         route: { method: route.method, path: route.path, canonical: route.canonical },
         at: { file: file ?? route.evidence, ...(line ? { line: Number(line) } : {}) },

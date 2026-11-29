@@ -10,9 +10,14 @@ describe('endpointId', () => {
     ['DELETE', '/orders/{id}', 'orders.delete'],
     ['PUT', '/settings', 'settings.replace'],
     ['ALL', '/files/{*}', 'files.any'],
-    ['GET', '/', 'list'],
+    ['GET', '/health', 'health'],
+    ['GET', '/status', 'status'],
+    ['POST', '/v1/auth/login', 'v1.auth.login'],
+    ['DELETE', '/v1/auth/session', 'v1.auth.session.delete'],
+    ['GET', '/', 'root'],
+    ['POST', '/', 'root.create'],
     ['GET', '/2fa/codes', 'r2fa.codes.list'],
-    ['GET', '/Weird Path!/x', 'weird-path.x.list'],
+    ['GET', '/Weird Path!/x', 'weird-path.x'],
   ])('%s %s is %s', (method, path, id) => {
     expect(endpointId(method, path)).toBe(id);
   });

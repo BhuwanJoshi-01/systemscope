@@ -51,9 +51,13 @@ const VERBS: Record<string, [string, string]> = {
   ALL: ['any', 'any'],
 };
 
+/** True for words that name a collection: users, orders, stats, but not status or address. */
+const isPlural = (word: string) => /s$/.test(word) && !/(ss|us|is)$/.test(word);
+
 /**
- * An endpoint id for a route, from its path and method: GET /v1/users is `v1.users.list`, GET
- * /v1/users/{id} is `v1.users.get`. Unique among `taken`.
+ * An endpoint id for a route, from its path and method: GET /v1/users is `v1.users.list`,
+ * GET /v1/users/{id} is `v1.users.get`, GET /health is `health`, POST /auth/login is
+ * `auth.login`. Unique among `taken`.
  */
 export function endpointId(
   method: string,
@@ -71,11 +75,16 @@ export function endpointId(
         .replace(/^-+|-+$/g, ''),
     )
     .filter(Boolean);
-  const [collection, one] = VERBS[method.toUpperCase()] ?? [
-    method.toLowerCase(),
-    method.toLowerCase(),
-  ];
-  let id = [...words, item ? one : collection].join('.').slice(0, 60) || 'root';
+  const verb = method.toUpperCase();
+  const [collection, one] = VERBS[verb] ?? [method.toLowerCase(), method.toLowerCase()];
+  let parts: string[];
+  if (words.length === 0) parts = verb === 'GET' ? ['root'] : ['root', collection];
+  else if (item) parts = [...words, one];
+  else if (isPlural(words.at(-1) ?? '')) parts = [...words, collection];
+  // A thing, not a collection: GET /health reads it, POST /auth/login does it.
+  else if (verb === 'GET' || verb === 'POST') parts = words;
+  else parts = [...words, collection];
+  let id = parts.join('.').slice(0, 60);
   if (!/^[a-z]/.test(id)) id = `r${id}`;
   let unique = id;
   for (let n = 2; taken.has(unique); n++) unique = `${id}-${n}`;
