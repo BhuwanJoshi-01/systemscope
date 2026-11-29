@@ -411,6 +411,15 @@ const ADDITIONS: Addition[] = [
     added: ['    owner: team-a'],
   },
   {
+    fixture: 'starter.yaml',
+    edit: {
+      op: 'append',
+      path: ['nodes', 'api', 'uses'],
+      value: { to: 'db', protocol: 'sql', evidence: 'api/src/db.ts:3' },
+    },
+    added: ['    uses:', '      - { to: db, protocol: sql, evidence: "api/src/db.ts:3" }'],
+  },
+  {
     fixture: 'looks-like-a-number.yaml',
     edit: { op: 'set', path: ['vars', 'my key'], value: 'yes' },
     added: ['  "my key": yes'],

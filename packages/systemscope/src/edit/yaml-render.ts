@@ -32,10 +32,15 @@ export function renderKey(key: string): string {
   return /^[A-Za-z_$][\w$./-]*$/.test(key) && plainSafe(key, true) ? key : JSON.stringify(key);
 }
 
-/** A scalar: plain when it reads back as itself, double-quoted otherwise. */
+/**
+ * A scalar: plain when it reads back as itself, double-quoted otherwise. Inside `{ }` and `[ ]` a
+ * string with a colon is quoted too, as manifests write evidence and URLs there.
+ */
 export function renderScalar(value: unknown, flow: boolean): string {
   if (value === null || value === undefined) return 'null';
-  if (typeof value === 'string') return plainSafe(value, flow) ? value : JSON.stringify(value);
+  if (typeof value === 'string') {
+    return plainSafe(value, flow) && !(flow && value.includes(':')) ? value : JSON.stringify(value);
+  }
   return String(value);
 }
 

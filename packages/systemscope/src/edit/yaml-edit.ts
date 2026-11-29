@@ -168,13 +168,26 @@ function insertLines(source: string, at: number, lines: string[]): string {
 
 const rangeOf = (node: unknown) => (node as Node).range as [number, number, number];
 
-/** Whether the entries of a collection are mostly written on one line or in blocks. */
-function siblingStyle(collection: YAMLMap | YAMLSeq): 'flow' | 'block' | undefined {
+/** The shape of a value, so a new one follows siblings like it: a list of maps follows lists of maps. */
+function shapeOf(value: unknown): string {
+  if (isCollection(value)) {
+    if (isMap(value)) return 'map';
+    return value.items.every((item) => isScalar(item)) ? 'scalars' : 'list';
+  }
+  if (Array.isArray(value)) {
+    return value.every((item) => item === null || typeof item !== 'object') ? 'scalars' : 'list';
+  }
+  return value !== null && typeof value === 'object' ? 'map' : 'scalar';
+}
+
+/** Whether the siblings shaped like a new value are mostly written on one line or in blocks. */
+function siblingStyle(collection: YAMLMap | YAMLSeq, like: unknown): 'flow' | 'block' | undefined {
+  const shape = shapeOf(like);
   let flow = 0;
   let block = 0;
   for (const item of collection.items) {
     const value = isMap(collection) ? (item as YAMLMap['items'][number]).value : item;
-    if (isCollection(value)) {
+    if (isCollection(value) && shapeOf(value) === shape) {
       if (value.flow) flow++;
       else block++;
     }
@@ -223,7 +236,7 @@ function addKey(source: string, nodes: (Node | undefined)[], key: string, value:
   if (!last) return '';
   const indent = columnAt(source, rangeOf(parent.items[0]?.key)[0]);
   const at = nextLineStart(source, rangeOf(last.value ?? last.key)[2]);
-  return insertLines(source, at, entryLines(key, value, indent, unit, siblingStyle(parent)));
+  return insertLines(source, at, entryLines(key, value, indent, unit, siblingStyle(parent, value)));
 }
 
 /** Adds an item at the end of a list. */
@@ -245,7 +258,7 @@ function appendItem(source: string, nodes: (Node | undefined)[], value: unknown)
   if (!last) return '';
   const indent = columnAt(source, rangeOf(list)[0]);
   const at = nextLineStart(source, rangeOf(last)[2]);
-  return insertLines(source, at, itemLines(value, indent, unit, siblingStyle(list)));
+  return insertLines(source, at, itemLines(value, indent, unit, siblingStyle(list, value)));
 }
 
 /** Gives a value to a key that has none yet: `owner:` becomes `owner: team-a`. */
