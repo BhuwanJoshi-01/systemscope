@@ -9,6 +9,7 @@ import {
   GO,
   IMAGES,
   MAVEN,
+  MIX,
   NPM,
   NUGET,
   PUB,
@@ -78,6 +79,8 @@ const DEPENDENCY_FILES = new Set([
   'rust-toolchain',
   'rust-toolchain.toml',
   'pubspec.yaml',
+  'mix.exs',
+  'mix.lock',
 ]);
 
 /** Dependency files that make a folder a module of its own. */
@@ -93,6 +96,7 @@ const MODULE_FILES = new Set([
   'composer.json',
   'Cargo.toml',
   'pubspec.yaml',
+  'mix.exs',
 ]);
 
 /** The name a dependency file gives its module, when it gives one. */
@@ -111,6 +115,7 @@ function moduleName(file: string, text: string): string | undefined {
     'Cargo.toml': /^[ \t]*name[ \t]*=[ \t]*"([^"]+)"/m,
     'pubspec.yaml': /^name:\s*(\S+)/m,
     'pom.xml': /<artifactId>([^<]+)<\/artifactId>/,
+    'mix.exs': /\bapp:\s*:([a-z_][a-z0-9_]*)/,
   };
   if (file.endsWith('.csproj')) return file.replace(/\.csproj$/, '');
   return patterns[file]?.exec(text)?.[1];
@@ -160,6 +165,8 @@ export class TechDetector implements Detector {
     else if (name === 'pom.xml') this.#pom(path, text);
     else if (name === 'build.gradle' || name === 'build.gradle.kts') this.#gradle(path, text);
     else if (name === 'Gemfile') this.#gemfile(path, text);
+    else if (name === 'mix.exs') this.#mix(path, text);
+    else if (name === 'mix.lock') this.#mixLock(path, text);
     else if (name === 'Gemfile.lock') this.#gemfileLock(path, text);
     else if (name === '.ruby-version') this.#runtime('ruby', text.replace(/^ruby-/, ''), path);
     else if (name === 'composer.json') this.#composer(path, text);
@@ -396,6 +403,30 @@ export class TechDetector implements Detector {
     }
     const ruby = /^[ \t]*ruby[ \t]+["']([^"']+)["']/m.exec(text)?.[1];
     if (ruby) this.#runtime('ruby', ruby, path);
+  }
+
+  /**
+   * `mix.exs`: the packages its `deps` list (`{:phoenix, "~> 1.7.14"}`) and the Elixir version
+   * the project asks for (`elixir: "~> 1.15"`).
+   */
+  #mix(path: string, text: string): void {
+    const deps = text.slice(Math.max(0, text.search(/\bdefp?\s+deps\b/)));
+    for (const match of deps.matchAll(/\{\s*:([a-z][a-z0-9_]*)\s*(?:,\s*"([^"]*)")?/g)) {
+      const id = MIX[match[1] ?? ''];
+      if (id) this.#found(id, match[1] ?? '', cleanVersion(match[2]), path);
+    }
+    const elixir = /\belixir:\s*"[~>=< ]*(\d+(?:\.\d+)*)/.exec(text)?.[1];
+    if (elixir) this.#runtime('elixir', elixir, path);
+  }
+
+  /** The exact versions mix resolved: `"phoenix": {:hex, :phoenix, "1.7.14", …}`. */
+  #mixLock(path: string, text: string): void {
+    for (const match of text.matchAll(
+      /"([a-z][a-z0-9_]*)":\s*\{:hex,\s*:[a-z0-9_]+,\s*"([^"]+)"/g,
+    )) {
+      const id = MIX[match[1] ?? ''];
+      if (id) this.#found(id, match[1] ?? '', match[2], path);
+    }
   }
 
   /** The exact versions bundler resolved: `    rails (7.1.3)`. */

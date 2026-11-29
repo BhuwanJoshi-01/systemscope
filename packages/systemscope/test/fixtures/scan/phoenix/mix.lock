@@ -1,0 +1,5 @@
+%{
+  "phoenix": {:hex, :phoenix, "1.7.14", "a7d0b3f1", [:mix], [], "hexpm", "c7859bc5"},
+  "postgrex": {:hex, :postgrex, "0.19.1", "73b498508b", [:mix], [], "hexpm", "8bac7885"},
+  "redix": {:hex, :redix, "1.5.2", "ab854435a6", [:mix], [], "hexpm", "78538d18"},
+}
