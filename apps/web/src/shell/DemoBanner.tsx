@@ -1,10 +1,10 @@
 import { FlaskConical } from 'lucide-react';
-import { useDemo } from '../demo/demo.ts';
+import { isDemo, useSource } from '../state/source.ts';
 
 /** Says plainly that the system on screen is made up, and how to see your own. */
 export function DemoBanner() {
-  const reason = useDemo((s) => s.reason);
-  if (!reason) return null;
+  const source = useSource((s) => s.source);
+  if (!isDemo(source)) return null;
   return (
     <div
       role="note"
@@ -12,7 +12,7 @@ export function DemoBanner() {
     >
       <FlaskConical size={16} aria-hidden className="shrink-0 text-accent" />
       <p className="m-0 min-w-0 flex-1">
-        {reason === 'requested' ? (
+        {source === 'demo' ? (
           <>
             This is <span className="font-semibold">Demo Shop</span>, a made-up system. To map your
             own, run <code className="text-text">systemscope serve</code> in your project.
@@ -25,7 +25,7 @@ export function DemoBanner() {
           </>
         )}
       </p>
-      {reason === 'requested' && (
+      {source === 'demo' && (
         <a
           href={window.location.pathname}
           className="shrink-0 rounded-md border border-line px-2.5 py-1 text-text-2 no-underline hover:border-line-strong hover:text-text"

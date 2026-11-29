@@ -1,7 +1,7 @@
 import type { StatsPayload } from '@systemscope/spec';
 import { useQuery } from '@tanstack/react-query';
-import { useDemo } from '../demo/demo.ts';
 import { useEnvironment } from '../state/environment.ts';
+import { useRunner } from '../state/source.ts';
 import { getJson } from './client.ts';
 
 export const STATS_KEY = ['stats'] as const;
@@ -29,7 +29,7 @@ export function useStats<T>(
 /** Stats for the chosen environment, only when a runner serves the page. */
 function useChosen<T>(select: (stats: StatsPayload) => T) {
   const env = useEnvironment((s) => s.env);
-  const runner = useDemo((s) => s.reason) === null;
+  const runner = useRunner();
   return useStats(env, select, runner).data;
 }
 

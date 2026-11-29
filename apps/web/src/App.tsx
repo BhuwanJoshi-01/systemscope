@@ -4,7 +4,6 @@ import { useRunnerEvents } from './api/events.ts';
 import { useTrust } from './api/trust.ts';
 import { useWorkspace } from './api/workspace.ts';
 import { ConsolePage } from './console/ConsolePage.tsx';
-import { useDemo } from './demo/demo.ts';
 import { EditControls } from './edit/EditControls.tsx';
 import { useDraft } from './edit/store.ts';
 import { FlowsPage } from './flows/FlowsPage.tsx';
@@ -27,6 +26,7 @@ import { Shell } from './shell/Shell.tsx';
 import { StatusPill } from './shell/StatusPill.tsx';
 import { Toast } from './shell/Toast.tsx';
 import { TrustBanner } from './shell/TrustBanner.tsx';
+import { useRunner, useSource } from './state/source.ts';
 import { RunSmoke } from './tests/RunSmoke.tsx';
 import { TestGuards } from './tests/TestGuards.tsx';
 import { TestsPage } from './tests/TestsPage.tsx';
@@ -67,18 +67,18 @@ const PLACEHOLDERS: Record<PageId, { title: string; body: ReactNode }> = {
 export function App() {
   const page = useRoute((s) => s.page);
   const workspace = useWorkspace();
-  const demo = useDemo((s) => s.reason);
-  useRunnerEvents(workspace.isSuccess && demo === null);
+  const runner = useRunner();
+  useRunnerEvents(workspace.isSuccess && runner);
   // While editing, the page shows the manifest with the unsaved changes.
   const { workspace: draft, graph } = useDraft(workspace.data);
   // Only a runner can call anything, and only for a manifest that loaded.
-  const trust = useTrust(demo === null && workspace.data?.manifest !== undefined);
+  const trust = useTrust(runner && workspace.data?.manifest !== undefined);
   // With no runner behind the page (a static copy of the UI, or the dev server on its own),
   // show the bundled demo rather than a dead end. The banner says what happened.
   const offline = workspace.error instanceof OfflineError;
   useEffect(() => {
-    if (offline && demo === null) useDemo.getState().start('no-runner');
-  }, [offline, demo]);
+    if (offline && runner) useSource.getState().noRunner();
+  }, [offline, runner]);
 
   if (workspace.error instanceof SessionError) {
     return (
@@ -108,13 +108,13 @@ export function App() {
           <>
             <EditControls
               workspace={workspace.data}
-              available={demo === null && workspace.data?.stale === false}
+              available={runner && workspace.data?.stale === false}
             />
             <EnvironmentPicker manifest={data.manifest} manifestPath={data.path} />
           </>
         ) : null
       }
-      action={<RunSmoke enabled={demo === null && data?.manifest !== undefined} />}
+      action={<RunSmoke enabled={runner && data?.manifest !== undefined} />}
       inspector={
         graph && data ? (
           <Inspector graph={graph} workspace={data} />
@@ -125,7 +125,7 @@ export function App() {
         )
       }
       bottom={
-        demo === null && data?.manifest ? (
+        runner && data?.manifest ? (
           <RunsPanel />
         ) : (
           <p className="m-0 px-4 py-3 text-text-3">
