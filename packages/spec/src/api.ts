@@ -193,7 +193,6 @@ export interface BlockedPayload {
   code: string;
 }
 
-/** Every live event type and its payload. */
 /** How fast a part or an endpoint has been lately, against what is expected of it. */
 export interface SpeedStat {
   /** How many timings the numbers come from. */
@@ -346,6 +345,87 @@ export interface StoredLoad {
   seconds: LoadSecondSummary[];
 }
 
+/** Span kinds, as OpenTelemetry names them. */
+export type LiveSpanKind =
+  | 'unspecified'
+  | 'internal'
+  | 'server'
+  | 'client'
+  | 'producer'
+  | 'consumer';
+
+/**
+ * A span as live mode keeps and shows it: placed on the map, with only the attributes that are
+ * safe and useful to show (see the allowlist in the runner). Times are Unix milliseconds.
+ */
+export interface LiveSpan {
+  traceId: string;
+  spanId: string;
+  parentSpanId?: string;
+  name: string;
+  kind: LiveSpanKind;
+  /** The `service.name` that sent it. */
+  service: string;
+  start: number;
+  durationMs: number;
+  status: 'unset' | 'ok' | 'error';
+  statusMessage?: string;
+  /** The part that sent it, when the map has one for its service. */
+  node?: string;
+  /** For a server span: the endpoint it answered. */
+  endpoint?: string;
+  /** For a call or a message: the other part, the declared edge, and which way data went. */
+  target?: string;
+  edge?: string;
+  from?: string;
+  to?: string;
+  attributes: Record<string, string | number | boolean>;
+}
+
+/** One call seen live, from one part to another: what the map animates. */
+export interface LiveHop {
+  traceId: string;
+  spanId: string;
+  from: string;
+  to: string;
+  edge?: string;
+  /** When it started (Unix ms) and how long it took. */
+  start: number;
+  durationMs: number;
+  error: boolean;
+}
+
+/** `live.hops`: the calls seen in the last quarter of a second. */
+export interface LiveHopsEvent {
+  hops: LiveHop[];
+  /** Calls past the first few hundred, counted per pair of parts instead of one by one. */
+  more?: { from: string; to: string; edge?: string; count: number; errors: number }[];
+}
+
+/** A trace in the list of recent ones. */
+export interface LiveTraceSummary {
+  traceId: string;
+  /** The first span's name, and the service that sent it. */
+  name: string;
+  service: string;
+  start: number;
+  durationMs: number;
+  spans: number;
+  errors: number;
+}
+
+/** GET /api/live: whether spans are arriving, and where to send them. */
+export interface LivePayload {
+  /** A span arrived in the last ten seconds. */
+  receiving: boolean;
+  spans: number;
+  traces: number;
+  /** When the last span arrived. */
+  lastAt?: string;
+  /** Where OpenTelemetry exporters send spans: the runner's own `/v1/traces`. */
+  endpoint: string;
+}
+
 export interface RunnerEventMap {
   hello: HelloEvent;
   'workspace.changed': WorkspaceChangedEvent;
@@ -356,6 +436,8 @@ export interface RunnerEventMap {
   'stats.updated': { env: string };
   'run.progress': LoadProgress;
   'trust.changed': TrustPayload;
+  /** Calls seen live, four times a second while spans arrive. */
+  'live.hops': LiveHopsEvent;
   ping: '';
 }
 
