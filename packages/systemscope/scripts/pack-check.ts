@@ -206,6 +206,16 @@ async function main(): Promise<void> {
     'skill install copies the skill from the package',
     existsSync(join(shop, '.claude', 'skills', 'systemscope', 'SKILL.md')),
   );
+  systemscope(['export', 'static', '--out', 'site'], shop);
+  const exported = readFileSync(join(shop, 'site', 'index.html'), 'utf8');
+  const script = /src="\.\/(assets\/[^"]+\.js)"/.exec(exported)?.[1];
+  check(
+    'export static writes the map with the packaged web UI',
+    exported.includes('id="systemscope-snapshot"') &&
+      script !== undefined &&
+      existsSync(join(shop, 'site', script)),
+    script,
+  );
 
   // The shop's map, served from the package: its code is compared in the packaged scan worker.
   const served = await startRunner('serve', shop, () => true);

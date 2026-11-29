@@ -6,6 +6,7 @@ import { useRun, useRuns } from '../api/runs.ts';
 import { EmptyState } from '../pages/EmptyState.tsx';
 import { useRoute } from '../router.ts';
 import { useEnvironment } from '../state/environment.ts';
+import { useRunner } from '../state/source.ts';
 import { useTests } from '../state/tests.ts';
 import { Tag } from '../ui/parts.tsx';
 import { timeAgo } from '../ui/time.ts';
@@ -39,7 +40,8 @@ export function TestsPage({ manifest }: { manifest: Manifest }) {
   const env = useEnvironment((s) => s.env);
   const search = useRoute((s) => s.search);
   const navigate = useRoute((s) => s.navigate);
-  const stored = useRuns(true, 200);
+  // Stored runs come from a runner: the demo and a snapshot have none of their own.
+  const stored = useRuns(useRunner(), 200);
   const live = useTests((s) => (env ? s.latest[env] : undefined));
   const running = useTests((s) => s.running);
   const starting = useTests((s) => s.starting);
