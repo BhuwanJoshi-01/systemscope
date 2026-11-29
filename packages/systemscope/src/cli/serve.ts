@@ -12,6 +12,19 @@ export interface ServeOptions {
   cwd?: string;
   /** False when the project has no code to compare the map with, like the demo. */
   drift?: boolean;
+  /** Also take spans at this host:port, for exporters that cannot reach 127.0.0.1. */
+  otlpListen?: string;
+}
+
+const LOOPBACK_HOSTS = new Set(['127.0.0.1', 'localhost', '::1']);
+
+/** "0.0.0.0:4318", "[::]:4318" or "127.0.0.1:4318" as a host and a port. */
+export function parseListenAddress(text: string): { host: string; port: number } | undefined {
+  const match = /^(?:\[([^\]]+)\]|([^:\s]+)):(\d{1,5})$/.exec(text.trim());
+  if (!match) return undefined;
+  const port = Number(match[3]);
+  if (port > 65_535) return undefined;
+  return { host: match[1] ?? match[2] ?? '', port };
 }
 
 /** Opens a URL in the default browser; failures are ignored (the link is printed anyway). */
@@ -48,6 +61,15 @@ export async function serveCommand(
     return ExitCode.Usage;
   }
 
+  const otlpListen =
+    options.otlpListen === undefined ? undefined : parseListenAddress(options.otlpListen);
+  if (options.otlpListen !== undefined && !otlpListen) {
+    out.write(
+      `${paint(out, 'red', '✖')} --otlp-listen takes host:port, for example 0.0.0.0:4318.\n`,
+    );
+    return ExitCode.Usage;
+  }
+
   let runner: Awaited<ReturnType<typeof startRunner>>;
   try {
     runner = await startRunner({
@@ -57,8 +79,15 @@ export async function serveCommand(
       // A fixed sign-in token for automation (browser tests); random otherwise.
       token: process.env.SYSTEMSCOPE_TOKEN || undefined,
       ...(options.drift === false ? { drift: false } : {}),
+      ...(otlpListen ? { otlpListen } : {}),
     });
   } catch (error) {
+    if ((error as NodeJS.ErrnoException).code === 'EADDRINUSE' && otlpListen) {
+      out.write(
+        `${paint(out, 'red', '✖')} Port ${port} or ${options.otlpListen} is in use. Pick others with --port and --otlp-listen.\n`,
+      );
+      return ExitCode.Usage;
+    }
     if ((error as NodeJS.ErrnoException).code === 'EADDRINUSE') {
       out.write(
         `${paint(out, 'red', '✖')} Port ${port} is in use. Pick another one with --port.\n`,
@@ -78,6 +107,14 @@ export async function serveCommand(
     out.write(`  ${paint(out, 'yellow', problem)}\n`);
   }
   out.write(`  File  ${relative(cwd, manifestPath) || manifestPath}\n`);
+  // Where OpenTelemetry exporters send spans, for live mode.
+  out.write(`  Spans OTEL_EXPORTER_OTLP_ENDPOINT=http://127.0.0.1:${runner.port}\n`);
+  if (runner.otlpUrl && otlpListen) {
+    const open = !LOOPBACK_HOSTS.has(otlpListen.host);
+    out.write(
+      `  Spans also ${runner.otlpUrl}${open ? paint(out, 'yellow', ': anything that can reach this machine may send spans there') : ''}\n`,
+    );
+  }
   if (loaded) {
     const counts = countBySeverity(loaded.diagnostics);
     if (counts.error) {
