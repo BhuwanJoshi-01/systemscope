@@ -54,7 +54,8 @@ function readBack(source: string): unknown {
   }
 }
 
-function sameValue(a: unknown, b: unknown): boolean {
+/** True when two plain values hold the same data, whatever the order of their keys. */
+export function sameValue(a: unknown, b: unknown): boolean {
   return JSON.stringify(sorted(a)) === JSON.stringify(sorted(b));
 }
 
