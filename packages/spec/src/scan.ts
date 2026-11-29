@@ -86,6 +86,12 @@ export interface ScanRoute {
   confidence: 'confirmed' | 'inferred';
   /** Why it is only inferred. */
   note?: string;
+  /**
+   * Set when the route is mounted at a prefix the scan could not read: where that happens
+   * (`src/app.ts:5`), and the canonical path before it (`/api`, or empty when it comes first).
+   * The route's path lacks that prefix; drift fills it in from the map.
+   */
+  unreadablePrefix?: { at: string; before: string };
 }
 
 /**

@@ -576,26 +576,27 @@ export function resolveRoutes(summaries: readonly FileSummary[]): ScanRoute[] {
     ref.kind === 'name' ? named(file, ref.name) : exported(file, ref.source, ref.imported, 0);
 
   const routers = new Map<string, RouterDef & { file: string }>();
-  const edges = new Map<string, { child: string; prefixes: string[] | undefined }[]>();
+  const edges = new Map<string, { child: string; prefixes: string[] | undefined; at: string }[]>();
   const mounted = new Set<string>();
   for (const summary of summaries) {
     for (const [name, router] of summary.routers) {
       routers.set(key(summary.path, name), { ...router, file: summary.path });
     }
   }
-  const link = (parent: string, child: string, prefixes: string[] | undefined) => {
+  const link = (parent: string, child: string, prefixes: string[] | undefined, at: string) => {
     if (child === parent) return;
-    edges.set(parent, [...(edges.get(parent) ?? []), { child, prefixes }]);
+    edges.set(parent, [...(edges.get(parent) ?? []), { child, prefixes, at }]);
     mounted.add(child);
   };
   for (const summary of summaries) {
     for (const mount of summary.mounts) {
       const parent = key(summary.path, mount.parent);
+      const at = `${summary.path}:${mount.line}`;
       let prefixes = mount.prefixes;
       if (mount.first) {
         const first = resolve(summary.path, mount.first);
         if (first?.kind === 'router') {
-          link(parent, first.id, ['']);
+          link(parent, first.id, [''], at);
           prefixes = [''];
         } else if (first?.kind === 'constant') prefixes = [first.value];
         else if (first?.kind === 'function' || first?.kind === 'package') prefixes = [''];
@@ -604,14 +605,21 @@ export function resolveRoutes(summaries: readonly FileSummary[]): ScanRoute[] {
       for (const ref of mount.children) {
         const target = resolve(summary.path, ref);
         // Middleware arguments are not routers and are left out.
-        if (target?.kind === 'router') link(parent, target.id, prefixes);
+        if (target?.kind === 'router') link(parent, target.id, prefixes, at);
       }
     }
   }
 
   const found: ScanRoute[] = [];
   const visited = new Set<string>();
-  const emit = (router: string, prefix: string, note: string | undefined, seen: Set<string>) => {
+  type Unreadable = ScanRoute['unreadablePrefix'];
+  const emit = (
+    router: string,
+    prefix: string,
+    note: string | undefined,
+    unreadable: Unreadable,
+    seen: Set<string>,
+  ) => {
     const def = routers.get(router);
     if (!def || seen.has(router)) return;
     visited.add(router);
@@ -628,22 +636,27 @@ export function resolveRoutes(summaries: readonly FileSummary[]): ScanRoute[] {
         evidence: `${def.file}:${route.line}`,
         confidence: note ? 'inferred' : 'confirmed',
         ...(note ? { note } : {}),
+        ...(unreadable ? { unreadablePrefix: unreadable } : {}),
       });
     }
     const next = new Set(seen).add(router);
-    for (const { child, prefixes } of edges.get(router) ?? []) {
+    for (const { child, prefixes, at } of edges.get(router) ?? []) {
       const childNote = note ?? (prefixes === undefined ? UNREADABLE : undefined);
+      const before = canonicalize(base, 'express');
+      const childUnreadable =
+        unreadable ??
+        (prefixes === undefined ? { at, before: before === '/' ? '' : before } : undefined);
       for (const mountPrefix of prefixes ?? [''])
-        emit(child, joinRoute(base, mountPrefix), childNote, next);
+        emit(child, joinRoute(base, mountPrefix), childNote, childUnreadable, next);
     }
   };
 
   for (const [id, router] of routers) {
-    if (!mounted.has(id)) emit(id, '', router.app ? undefined : ORPHAN, new Set());
+    if (!mounted.has(id)) emit(id, '', router.app ? undefined : ORPHAN, undefined, new Set());
   }
   // Routers that only mount each other never meet an app; report them as unmounted.
   for (const id of routers.keys()) {
-    if (!visited.has(id)) emit(id, '', ORPHAN, new Set());
+    if (!visited.has(id)) emit(id, '', ORPHAN, undefined, new Set());
   }
 
   // The same route reached by several mounts is listed once; a confirmed path beats a guess.
