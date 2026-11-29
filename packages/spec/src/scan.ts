@@ -31,6 +31,35 @@ export interface ScanFiles {
   };
 }
 
+/** A framework, datastore, queue or service the project's dependency files name. */
+export interface ScanTech {
+  /** The catalog id: `express`, `postgresql`, `bullmq`. */
+  id: string;
+  /**
+   * The packages that named it, each with the versions the files declare (`4.21.2`, `>=5`). A
+   * version belongs to its package: `pg 8.13.0` is the client library, not PostgreSQL itself.
+   */
+  packages: ScanPackage[];
+  /** The files that name it, sorted. */
+  where: string[];
+}
+
+/** A dependency as a file declares it. */
+export interface ScanPackage {
+  /** `express`, `pg`, `github.com/jackc/pgx/v5`. */
+  name: string;
+  /** Sorted; empty when the files give no version, such as `latest`. */
+  versions: string[];
+}
+
+/** A runtime and the versions the project asks for. */
+export interface ScanRuntime {
+  /** `node`, `python`, `go`, `java`, `ruby`, `php`, `dotnet`, `rust`, `bun`, `deno`, `dart`. */
+  id: string;
+  versions: string[];
+  where: string[];
+}
+
 /**
  * What `systemscope scan` found in a project. Deterministic: the same files give the same
  * bytes, with no timestamps or absolute paths, so scans can be compared and committed.
@@ -42,4 +71,8 @@ export interface ScanResult {
   files: ScanFiles;
   /** Most lines first. */
   languages: ScanLanguage[];
+  /** Sorted by id. */
+  tech: ScanTech[];
+  /** Sorted by id. */
+  runtimes: ScanRuntime[];
 }
