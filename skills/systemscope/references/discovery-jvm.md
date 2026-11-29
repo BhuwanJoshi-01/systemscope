@@ -1,6 +1,6 @@
 # Discovery: Java and Kotlin
 
-The scanner reads `pom.xml` and Gradle files for **tech and versions** (Spring Boot, drivers, Kafka, RabbitMQ…) and the Java release, but not yet routes. Read them yourself and mark them `confirmed` with their `file:line`.
+The scanner reads `pom.xml` and Gradle files for **tech and versions** (Spring Boot, drivers, Kafka, RabbitMQ…) and the Java release, and the routes of **Spring** (MVC and WebFlux annotations), **JAX-RS** (Jersey, RESTEasy, Quarkus) and **Micronaut**, in Java and Kotlin. It joins the context path (`server.servlet.context-path`, `spring.webflux.base-path`, `quarkus.http.root-path`, `micronaut.server.context-path`), `@ApplicationPath`, the class path and the method path; reads paths from constants and from `${setting:default}` placeholders in `application.yml` or `.properties`; follows controllers that implement generated `*Api` interfaces; and leaves out Feign, MicroProfile and Micronaut clients, which describe calls out. Spring's functional `RouterFunctions` and JAX-RS sub-resource locators are not read yet: read those by hand.
 
 ## Routes
 

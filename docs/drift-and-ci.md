@@ -24,7 +24,7 @@ systemscope check --format github    # annotations on the pull request
 - **Code folders.** A node's `code:` folder must exist.
 - **Evidence.** `evidence:` that points at a file which is gone is stale.
 
-A part is compared only when the scanner can read it: it needs a `code:` folder, and its framework needs a route detector. Today that means Express, Fastify, Hono, Koa, NestJS, and the API routes of Next.js, SvelteKit and Nuxt for JavaScript and TypeScript, FastAPI, Flask and Django (with REST framework routers) for Python, and net/http, gin, echo, fiber, chi and gorilla/mux for Go; more are coming. Other parts get a note saying why they were not checked, and never fail.
+A part is compared only when the scanner can read it: it needs a `code:` folder, and its framework needs a route detector. Today that means Express, Fastify, Hono, Koa, NestJS, and the API routes of Next.js, SvelteKit and Nuxt for JavaScript and TypeScript, FastAPI, Flask and Django (with REST framework routers) for Python, net/http, gin, echo, fiber, chi and gorilla/mux for Go, and Spring, JAX-RS (Quarkus, Jersey, RESTEasy) and Micronaut for Java and Kotlin; more are coming. Other parts get a note saying why they were not checked, and never fail.
 
 ## What fails
 
