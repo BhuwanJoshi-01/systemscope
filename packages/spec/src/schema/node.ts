@@ -36,6 +36,7 @@ export const PROBE_KINDS = [
   'mysql',
   'mongodb',
   'websocket',
+  'grpc',
 ] as const;
 
 export const ProbeKind = z.enum(PROBE_KINDS).meta({
@@ -161,6 +162,8 @@ const TECH_PROBES: [RegExp, ProbeKind][] = [
   [/^(mysql|mariadb|planetscale|tidb)$/, 'mysql'],
   [/^(mongodb|mongo|documentdb)$/, 'mongodb'],
   [/^(redis|valkey|keydb|dragonfly|bullmq|sidekiq)$/, 'redis'],
+  // A gRPC server is asked with the standard health service, unless it gives an HTTP path.
+  [/^grpc$/, 'grpc'],
 ];
 
 /**

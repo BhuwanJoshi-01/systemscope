@@ -33,6 +33,7 @@ Checks every node that can be checked, or only the nodes in `target`. Each kind 
 | MongoDB | says `hello` (which needs no sign-in), says what part the server plays, such as "the primary of rs0", and reads its version when the server will tell it; `tls=true` in the URL uses TLS. A `mongodb+srv://` address or a list of servers is not followed, since those servers are not named in the environment: give one server's `mongodb://host:27017` |
 | other stores | a TCP connection |
 | WebSocket endpoints (`health: { probe: websocket }`) | a real handshake, checking the server accepted it |
+| gRPC services (`tech: [grpc]`, or `health: { probe: grpc }`) | asks the standard health service (`grpc.health.v1.Health/Check`): SERVING is healthy. A server without that service still answers in gRPC, so it counts as up, and the result says so. The address is its URL: `grpc://host:50051`, or `grpcs://` for TLS. A node with an HTTP `health.path` is checked over HTTP instead |
 
 The address comes from the environment: `urls` for HTTP, `connections` (or `urls`) for the rest. Connections may hide in a secret, such as `${env:REDIS_URL}`. Nodes that cannot be checked are skipped with the reason: external services, email providers and mobile apps, nodes without an address in this environment, and nodes with `health: { skip: true }`.
 

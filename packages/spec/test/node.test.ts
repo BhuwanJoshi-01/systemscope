@@ -57,6 +57,8 @@ describe('defaultProbe', () => {
     [{ kind: 'database', tech: ['MariaDB'] }, 'mysql'],
     [{ kind: 'cache', tech: ['valkey'] }, 'redis'],
     [{ kind: 'queue', tech: ['bullmq'] }, 'redis'],
+    [{ kind: 'service', tech: ['go', 'grpc'] }, 'grpc'],
+    [{ kind: 'service', tech: ['grpc'], health: { path: '/healthz' } }, 'http'],
     [{ kind: 'queue', tech: ['rabbitmq'] }, 'tcp'],
     [{ kind: 'service', tech: ['go'] }, 'http'],
     [{ kind: 'external' }, undefined],
