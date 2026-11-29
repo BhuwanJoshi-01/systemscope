@@ -1,5 +1,5 @@
 import { createHash } from 'node:crypto';
-import { readFile, realpath, stat } from 'node:fs/promises';
+import { realpath, stat } from 'node:fs/promises';
 import { homedir } from 'node:os';
 import { dirname, isAbsolute, join, parse, relative, resolve } from 'node:path';
 import {
@@ -13,7 +13,7 @@ import {
   sortDiagnostics,
   validateManifest,
 } from '@systemscope/spec';
-import { fileForPath, loadWithIncludes, type ReadText } from './includes.ts';
+import { fileForPath, loadWithIncludes, type ReadText, readManifestFile } from './includes.ts';
 import { attachPosition, locate } from './yaml.ts';
 
 export const MANIFEST_NAMES = ['systemscope.yaml', 'systemscope.yml'] as const;
@@ -106,7 +106,7 @@ export async function tooWideRoot(root: string, home: string): Promise<string | 
 /** Loads, merges and validates a manifest. Never throws for problems in the manifest. */
 export async function loadManifest(
   pathOrDir: string,
-  read: ReadText = (p) => readFile(p, 'utf8'),
+  read: ReadText = readManifestFile,
   options: { homeDir?: string } = {},
 ): Promise<LoadedManifest> {
   const path = (await findManifest(pathOrDir)) ?? resolve(pathOrDir);
