@@ -1,4 +1,5 @@
-import { gunzipSync } from 'node:zlib';
+import { promisify } from 'node:util';
+import { gunzip } from 'node:zlib';
 import type {
   Graph,
   LiveHopsEvent,
@@ -30,6 +31,16 @@ export const MAX_UNZIPPED = 16 * 1024 * 1024;
 /** Exports a second, on average, and how many may come at once. */
 const RATE = 50;
 const BURST = 100;
+/**
+ * Unzipped bytes a second, on average, and how many may come at once. Reading an export takes
+ * time in proportion to its size, so the rate of exports alone would still let 16 MB ones keep
+ * the runner busy; this keeps it answering.
+ */
+const BYTE_RATE = 32 * 1024 * 1024;
+const BYTE_BURST = 64 * 1024 * 1024;
+
+/** Unzipping runs on Node's thread pool, not on the runner's one thread. */
+const unzip = promisify(gunzip);
 /** How recently a span must have arrived for spans to count as arriving. */
 const RECEIVING_MS = 10_000;
 
@@ -58,6 +69,16 @@ export interface ExportAnswer {
 type Encoding = 'protobuf' | 'json';
 
 /** google.rpc.Status, the body OTLP sends with an error: here, its message is what counts. */
+/** The OTLP encoding a content type names, if it is one live mode takes. */
+function encodingOf(type: string | undefined): Encoding | undefined {
+  const media = (type ?? '').split(';')[0]?.trim().toLowerCase();
+  return media === 'application/x-protobuf'
+    ? 'protobuf'
+    : media === 'application/json'
+      ? 'json'
+      : undefined;
+}
+
 function failure(
   status: number,
   encoding: Encoding,
@@ -93,6 +114,7 @@ export class LiveService {
   readonly #now: () => number;
   #map: { version: string; map: LiveMap } | undefined;
   #tokens = BURST;
+  #bytes = BYTE_BURST;
   #filled: number;
 
   constructor(options: LiveServiceOptions) {
@@ -128,29 +150,21 @@ export class LiveService {
     return this.#map.map;
   }
 
-  /** One export taken from the rate: false when exporters send faster than it allows. */
-  #take(): boolean {
+  /** Refills both rates for the time since the last export. */
+  #refill(): void {
     const now = this.#now();
-    this.#tokens = Math.min(BURST, this.#tokens + ((now - this.#filled) / 1000) * RATE);
+    const seconds = (now - this.#filled) / 1000;
+    this.#tokens = Math.min(BURST, this.#tokens + seconds * RATE);
+    this.#bytes = Math.min(BYTE_BURST, this.#bytes + seconds * BYTE_RATE);
     this.#filled = now;
-    if (this.#tokens < 1) return false;
-    this.#tokens -= 1;
-    return true;
   }
 
-  /** Takes one OTLP/HTTP export: `content-type` and `content-encoding` as the exporter sent them. */
-  receive(
-    body: Uint8Array,
-    type: string | undefined,
-    contentEncoding: string | undefined,
-  ): ExportAnswer {
-    const media = (type ?? '').split(';')[0]?.trim().toLowerCase();
-    const encoding: Encoding | undefined =
-      media === 'application/x-protobuf'
-        ? 'protobuf'
-        : media === 'application/json'
-          ? 'json'
-          : undefined;
+  /**
+   * Whether an export with this content type may come in now, asked before its body is read:
+   * an answer to send back when it may not, a wrong type or too many exports at once.
+   */
+  admit(type: string | undefined): ExportAnswer | undefined {
+    const encoding = encodingOf(type);
     if (!encoding) {
       return failure(
         415,
@@ -158,15 +172,37 @@ export class LiveService {
         'Send spans as application/x-protobuf or application/json (OTLP/HTTP).',
       );
     }
-    if (!this.#take()) {
+    this.#refill();
+    if (this.#tokens < 1) {
       // OTLP clients retry a 429 after Retry-After.
       return failure(429, encoding, 'Too many exports at once: slow down.', { 'Retry-After': '1' });
+    }
+    this.#tokens -= 1;
+    return undefined;
+  }
+
+  /**
+   * Takes one OTLP/HTTP export: `content-type` and `content-encoding` as the exporter sent them.
+   * The export must have been admitted first.
+   */
+  async receive(
+    body: Uint8Array,
+    type: string | undefined,
+    contentEncoding: string | undefined,
+  ): Promise<ExportAnswer> {
+    const encoding = encodingOf(type);
+    if (!encoding) {
+      return failure(
+        415,
+        'json',
+        'Send spans as application/x-protobuf or application/json (OTLP/HTTP).',
+      );
     }
     let raw = body;
     const zipped = (contentEncoding ?? '').trim().toLowerCase();
     if (zipped === 'gzip') {
       try {
-        raw = gunzipSync(body, { maxOutputLength: MAX_UNZIPPED });
+        raw = await unzip(body, { maxOutputLength: MAX_UNZIPPED });
       } catch (error) {
         return (error as NodeJS.ErrnoException).code === 'ERR_BUFFER_TOO_LARGE'
           ? failure(
@@ -179,6 +215,12 @@ export class LiveService {
     } else if (zipped !== '' && zipped !== 'identity') {
       return failure(415, encoding, `Content-Encoding ${zipped} is not supported: use gzip.`);
     }
+    // Charged before it is read: reading takes time in proportion to the bytes.
+    this.#refill();
+    if (this.#bytes < raw.length) {
+      return failure(429, encoding, 'Too much at once: slow down.', { 'Retry-After': '1' });
+    }
+    this.#bytes -= raw.length;
     let decoded: DecodedTraces;
     try {
       decoded =

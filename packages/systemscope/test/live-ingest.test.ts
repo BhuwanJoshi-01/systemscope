@@ -149,3 +149,34 @@ describe('the feed of calls', () => {
     ]);
   });
 });
+
+describe('a span that carries megabytes', () => {
+  it('keeps its name, service and status message cut short, with known secrets hidden', () => {
+    const store = new LiveStore();
+    const redactor = new Redactor();
+    // Built at run time, so the secret scanner never sees a literal.
+    const secret = ['tok', 'live', '9f1c2e'].join('-');
+    redactor.track(secret);
+    const ingest = new LiveIngest({ store, map: () => undefined, redactor });
+    const huge = 'y'.repeat(1_000_000);
+    const [source] = trace.spans;
+    if (!source) throw new Error('no span in the golden trace');
+    ingest.accept({
+      spans: [
+        {
+          ...source,
+          name: `${secret} ${huge}`,
+          status: 'error',
+          statusMessage: huge,
+          resource: { 'service.name': huge },
+        },
+      ],
+      rejected: 0,
+    });
+    const [kept] = store.trace(source.traceId) ?? [];
+    expect(kept?.name.startsWith('[redacted]')).toBe(true);
+    expect(kept?.name.length).toBeLessThanOrEqual(257);
+    expect(kept?.service.length).toBeLessThanOrEqual(257);
+    expect(kept?.statusMessage?.length).toBeLessThanOrEqual(257);
+  });
+});

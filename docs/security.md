@@ -107,10 +107,14 @@ have none.
   frontends**, at the URL an environment gives it. A page elsewhere is refused, preflight or not,
   and the OTLP content types are not ones a page can send without a preflight anyway.
 - **Every request is limited:** 4 MB as sent, 16 MB unzipped (a gzip bomb gets a 413, not the
-  memory), 10,000 spans, 50 exports a second on average.
+  memory), 10,000 spans, 50 exports a second on average, and 32 MB unzipped a second on average.
+  An export over the rate is refused before its body is read, and unzipping runs off the
+  runner's thread, so a flood of exports cannot keep it from answering.
 - **Spans are only shown, and only in memory,** for 15 minutes. Only an allowlist of attributes is
-  kept: never SQL text, full URLs with their query strings, headers or bodies. Secret values the
-  runner knows are hidden in what is kept.
+  kept: never SQL text, full URLs with their query strings, headers or bodies. Names, services and
+  status messages are cut to 256 characters, like every kept text, and secret values the runner
+  knows are hidden in all of it. A call kept until the span that answers it arrives keeps only
+  what placing it needs.
 - **`serve --otlp-listen 0.0.0.0:4318`** opens a second address, for services in containers, that
   takes spans and nothing else: no page and no API. Anything that can reach it may send spans,
   and `serve` says so.

@@ -1,7 +1,7 @@
 import type { LiveHop, LiveSpan } from '@systemscope/spec';
 import type { Redactor } from '../secrets/redact.ts';
-import { keepAttributes } from './attributes.ts';
-import { type LiveMap, type PlacedSpan, type TraceSpan, traceSpanOf } from './map.ts';
+import { cleanText, keepAttributes } from './attributes.ts';
+import { forPlacing, type LiveMap, type PlacedSpan, type TraceSpan, traceSpanOf } from './map.ts';
 import { type DecodedTraces, msOf, type ReceivedSpan } from './otlp.ts';
 import type { LiveStore } from './store.ts';
 
@@ -32,24 +32,29 @@ const hopOf = (span: LiveSpan): LiveHop | undefined =>
       }
     : undefined;
 
-/** A span as live mode keeps it: placed, its attributes trimmed, its times in milliseconds. */
+/**
+ * A span as live mode keeps it: placed, its attributes trimmed, its times in milliseconds. Its
+ * name, service and status message are cut and cleaned of known secrets like any attribute:
+ * an exporter can send megabytes in any of them, and they are shown on the page.
+ */
 function toLive(
   span: ReceivedSpan,
   placed: PlacedSpan,
   attributes: LiveSpan['attributes'],
+  redactor: Redactor | undefined,
 ): LiveSpan {
   const service = span.resource['service.name'];
   return {
     traceId: span.traceId,
     spanId: span.spanId,
     ...(span.parentSpanId ? { parentSpanId: span.parentSpanId } : {}),
-    name: span.name,
+    name: cleanText(span.name, redactor),
     kind: span.kind,
-    service: typeof service === 'string' ? service : 'unknown_service',
+    service: typeof service === 'string' ? cleanText(service, redactor) : 'unknown_service',
     start: msOf(span.startNs),
     durationMs: Number(span.endNs - span.startNs) / 1e6,
     status: span.status,
-    ...(span.statusMessage ? { statusMessage: span.statusMessage } : {}),
+    ...(span.statusMessage ? { statusMessage: cleanText(span.statusMessage, redactor) } : {}),
     ...placed,
     attributes,
   };
@@ -111,8 +116,13 @@ export class LiveIngest {
       ];
       for (const span of spans) {
         const placed = map?.place(span, context) ?? {};
-        if (map) this.#o.onPlaced?.(span, placed);
-        const live = toLive(span, placed, keepAttributes(span.attributes, extra, this.#o.redactor));
+        if (map) this.#o.onPlaced?.(forPlacing(span), placed);
+        const live = toLive(
+          span,
+          placed,
+          keepAttributes(span.attributes, extra, this.#o.redactor),
+          this.#o.redactor,
+        );
         kept.push(live);
         const hop = hopOf(live);
         if (hop) this.#o.onHop?.(hop);
@@ -142,7 +152,8 @@ export class LiveIngest {
 
   #wait(span: ReceivedSpan): void {
     const waiting = this.#waiting.get(span.traceId) ?? new Map<string, ReceivedSpan>();
-    waiting.set(span.spanId, span);
+    // Only what placing it later reads: a call can carry megabytes of attributes.
+    waiting.set(span.spanId, forPlacing(span));
     this.#waiting.set(span.traceId, waiting);
   }
 

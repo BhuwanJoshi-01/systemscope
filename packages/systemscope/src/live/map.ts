@@ -112,6 +112,54 @@ function address(url: string): { host: string; port?: number } | undefined {
   }
 }
 
+/** Every attribute that placing a span reads; nothing else is needed to place one. */
+export const PLACING_ATTRIBUTES: ReadonlySet<string> = new Set([
+  'db.system',
+  'db.system.name',
+  'http.host',
+  'http.method',
+  'http.request.method',
+  'http.route',
+  'http.target',
+  'http.url',
+  'messaging.destination',
+  'messaging.destination.name',
+  'messaging.system',
+  'net.peer.name',
+  'net.peer.port',
+  'net.sock.peer.addr',
+  'network.peer.address',
+  'network.peer.port',
+  'peer.service',
+  'server.address',
+  'server.port',
+  'url.full',
+  'url.path',
+]);
+
+/** Text kept for placing: far longer than any host, route or name, short of a flood. */
+const PLACING_TEXT = 512;
+
+/**
+ * A span cut down to what placing it reads: those attributes, their text cut short, and the
+ * service's name. A call kept to be placed later, or looked at for findings, needs no more, and
+ * a span can carry megabytes of attributes and names.
+ */
+export function forPlacing(span: ReceivedSpan): ReceivedSpan {
+  const cut = (value: string) =>
+    value.length > PLACING_TEXT ? value.slice(0, PLACING_TEXT) : value;
+  const attributes = Object.create(null) as Record<string, AttributeValue>;
+  for (const key of PLACING_ATTRIBUTES) {
+    const value = span.attributes[key];
+    if (value !== undefined) attributes[key] = typeof value === 'string' ? cut(value) : value;
+  }
+  const service = span.resource['service.name'];
+  const resource = Object.create(null) as Record<string, AttributeValue>;
+  if (typeof service === 'string') resource['service.name'] = cut(service);
+  const { statusMessage: _left, ...rest } = span;
+  return { ...rest, name: cut(span.name), attributes, resource };
+}
+
 /** The first of these attributes that is a non-empty string. */
 function text(attributes: Record<string, AttributeValue>, ...keys: string[]): string | undefined {
   for (const key of keys) {
