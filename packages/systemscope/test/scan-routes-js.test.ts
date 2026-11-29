@@ -83,6 +83,31 @@ describe('harder mounts', () => {
     return dir;
   }
 
+  it('reads Express 5 paths: named wildcards, and each route an optional part stands for', async () => {
+    const dir = await project({
+      'package.json': '{ "dependencies": { "express": "^5.1.0" } }',
+      'src/app.js': [
+        "import express from 'express';",
+        'const app = express();',
+        "app.get('/files/*splat', (req, res) => res.end());",
+        "app.get('/users{/:id}', (req, res) => res.end());",
+        "app.get('/docs{/*rest}', (req, res) => res.end());",
+        "app.get('/old/*', (req, res) => res.end());",
+        'app.listen(3000);',
+      ].join('\n'),
+    });
+    const result = await scanProject(dir);
+    expect(result.routes.map((r) => `${r.method} ${r.path} ${r.canonical}`)).toEqual([
+      'GET /docs /docs',
+      'GET /docs/{*rest} /docs/{*}',
+      'GET /files/{*splat} /files/{*}',
+      // Express 4's bare star reads as it always did.
+      'GET /old/{*} /old/{*}',
+      'GET /users /users',
+      'GET /users/{id} /users/{}',
+    ]);
+  });
+
   it('reads prefixes from constants, here or imported, and skips middleware of every kind', async () => {
     const dir = await project({
       'src/config.ts': "export const API = '/api';\n",

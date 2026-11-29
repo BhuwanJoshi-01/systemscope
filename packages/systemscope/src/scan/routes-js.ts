@@ -1,6 +1,12 @@
 import { posix } from 'node:path';
 import { parse } from '@babel/parser';
-import { canonicalize, joinRoute, type ScanCall, type ScanRoute } from '@systemscope/spec';
+import {
+  canonicalize,
+  joinRoute,
+  normalizeRoute,
+  type ScanCall,
+  type ScanRoute,
+} from '@systemscope/spec';
 import {
   type CallWrapper,
   type ForwardingCall,
@@ -12,10 +18,12 @@ import {
 import { isTestPath } from './files.ts';
 import {
   displayPath,
+  hasExpress5Syntax,
   isCall,
   isFunction,
   isMember,
   type Node,
+  namedPath,
   propertyName,
   requireSource,
   stringOf,
@@ -819,23 +827,37 @@ export function resolveRoutes(
     for (const route of summary?.routes ?? []) {
       if (key(def.file, route.router) !== router) continue;
       const full = joinRoute(base, route.path);
-      found.push({
-        method: route.method,
-        path: displayPath(full),
-        canonical: canonicalize(full, 'express'),
-        framework,
-        evidence: `${def.file}:${route.line}`,
-        confidence: note ? 'inferred' : 'confirmed',
-        ...(note ? { note } : {}),
-        ...(unreadable ? { unreadablePrefix: unreadable } : {}),
-      });
+      // Express 5 writes `*name` and optional `{…}` parts: each route such a path stands for,
+      // named. Everything else reads as Express 4 does.
+      const shapes =
+        framework === 'express' && hasExpress5Syntax(full)
+          ? normalizeRoute(full, 'express5').map((each) => ({
+              path: namedPath(each),
+              canonical: each.path,
+            }))
+          : [{ path: displayPath(full), canonical: canonicalize(full, 'express') }];
+      for (const shape of shapes) {
+        found.push({
+          method: route.method,
+          path: shape.path,
+          canonical: shape.canonical,
+          framework,
+          evidence: `${def.file}:${route.line}`,
+          confidence: note ? 'inferred' : 'confirmed',
+          ...(note ? { note } : {}),
+          ...(unreadable ? { unreadablePrefix: unreadable } : {}),
+        });
+      }
     }
     const next = new Set(seen).add(router);
     for (const { child, prefixes: given, at } of edges.get(router) ?? []) {
       // A plugin wrapped in fastify-plugin ignores the prefix it is registered with.
       const prefixes = routers.get(child)?.ignoresMountPrefix ? [''] : given;
       const childNote = note ?? (prefixes === undefined ? UNREADABLE : undefined);
-      const before = canonicalize(base, 'express');
+      const before = canonicalize(
+        base,
+        framework === 'express' && hasExpress5Syntax(base) ? 'express5' : 'express',
+      );
       const childUnreadable =
         unreadable ??
         (prefixes === undefined ? { at, before: before === '/' ? '' : before } : undefined);
