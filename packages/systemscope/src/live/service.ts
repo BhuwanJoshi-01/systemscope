@@ -9,6 +9,7 @@ import type {
 } from '@systemscope/spec';
 import type { Redactor } from '../secrets/redact.ts';
 import { LiveFeed } from './feed.ts';
+import { LiveFindings } from './findings.ts';
 import { LiveIngest } from './ingest.ts';
 import { LiveMap } from './map.ts';
 import {
@@ -40,6 +41,8 @@ export interface LiveServiceOptions {
   redactor?: Redactor;
   /** Where exporters send spans, for the page to show. */
   endpoint: string;
+  /** The manifest's file name, for where a finding's line goes. */
+  manifestFile?: () => string;
   limits?: LiveLimits;
   now?: () => number;
 }
@@ -82,6 +85,8 @@ function failure(
  */
 export class LiveService {
   readonly store: LiveStore;
+  /** What live traffic shows that the map lacks. */
+  readonly findings: LiveFindings;
   readonly #o: LiveServiceOptions;
   readonly #ingest: LiveIngest;
   readonly #feed: LiveFeed;
@@ -95,6 +100,10 @@ export class LiveService {
     this.#now = options.now ?? Date.now;
     this.#filled = this.#now();
     this.store = new LiveStore(options.limits ?? LIVE_LIMITS, this.#now);
+    this.findings = new LiveFindings({
+      manifestFile: options.manifestFile ?? (() => 'systemscope.yaml'),
+      now: this.#now,
+    });
     this.#feed = new LiveFeed(options.publish);
     this.#ingest = new LiveIngest({
       store: this.store,
@@ -102,6 +111,10 @@ export class LiveService {
       extraAttributes: () => new Set(this.#o.workspace()?.manifest.live?.attributes ?? []),
       ...(options.redactor ? { redactor: options.redactor } : {}),
       onHop: (hop) => this.#feed.push(hop),
+      onPlaced: (span, placed) => {
+        const graph = this.#o.workspace()?.graph;
+        if (graph) this.findings.record(span, placed, graph);
+      },
     });
   }
 

@@ -1,6 +1,6 @@
 import { createServer, type Server } from 'node:http';
 import type { AddressInfo } from 'node:net';
-import { dirname, join } from 'node:path';
+import { basename, dirname, join } from 'node:path';
 import { getRequestListener } from '@hono/node-server';
 import type { RunRecord } from '@systemscope/spec';
 import { configDir, loadUserConfig } from '../config/user-config.ts';
@@ -122,6 +122,7 @@ export async function startRunner(options: StartOptions): Promise<RunningRunner>
     publish: (event) => hub.publish('live.hops', event),
     redactor: calls.redactor,
     endpoint: `http://127.0.0.1:${port}/v1/traces`,
+    manifestFile: () => basename(options.manifestPath),
   });
   const sessions = createSessions(port, options.token);
   const app = createApp({

@@ -14,6 +14,8 @@ export interface IngestOptions {
   redactor?: Redactor;
   /** Every call seen, from one part to another, as it is placed. */
   onHop?: (hop: LiveHop) => void;
+  /** Every span as it is placed, for what the map lacks. */
+  onPlaced?: (span: ReceivedSpan, placed: PlacedSpan) => void;
 }
 
 const hopOf = (span: LiveSpan): LiveHop | undefined =>
@@ -109,6 +111,7 @@ export class LiveIngest {
       ];
       for (const span of spans) {
         const placed = map?.place(span, context) ?? {};
+        if (map) this.#o.onPlaced?.(span, placed);
         const live = toLive(span, placed, keepAttributes(span.attributes, extra, this.#o.redactor));
         kept.push(live);
         const hop = hopOf(live);
