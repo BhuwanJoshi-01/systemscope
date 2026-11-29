@@ -1,6 +1,6 @@
 {
   "name": "systemscope",
-  "version": "0.0.0",
+  "version": "0.1.0",
   "description": "Map, visualize and test your software architecture: a live map of services, endpoints and data flow, with smoke, flow, latency and load tests.",
   "license": "Apache-2.0",
   "type": "module",

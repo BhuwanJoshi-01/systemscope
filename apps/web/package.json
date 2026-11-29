@@ -1,6 +1,6 @@
 {
   "name": "@systemscope/web",
-  "version": "0.0.0",
+  "version": "0.1.0",
   "private": true,
   "description": "The SystemScope web UI: the live architecture map, inspector, console and test runner.",
   "license": "Apache-2.0",
