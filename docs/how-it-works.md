@@ -10,8 +10,11 @@ SystemScope has three parts:
 2. **The runner**: a small program that runs on your computer. It reads the manifest and does the work: calling your APIs, running tests and timing everything.
 3. **The web UI**: a React website that the runner opens in your browser. It draws the map and shows the results.
 
+Alongside them, the **scanner** reads your code: it writes a first manifest, and checks that the manifest still matches the code ([Part 6](#part-6-mapping-your-repository)).
+
 ```mermaid
 flowchart LR
+  C[Your code] -. scan and check .-> M
   M[systemscope.yaml<br/>your architecture as data] --> R[Runner<br/>Node.js on your machine]
   R -- REST API + live events --> U[Web UI<br/>React in your browser]
   R -- requests, pings, tests --> S[(Your services<br/>APIs, databases, caches)]
@@ -210,6 +213,52 @@ Every check is timed. A part's card shows the **p95** of its recent health check
 
 The full guide, with every option: [testing](testing.md).
 
+## Part 6: mapping your repository
+
+Writing a manifest by hand for a big system takes a long time, and a map written once soon falls out of date. SystemScope reads the code to write most of the map, then keeps checking the two against each other.
+
+```mermaid
+flowchart LR
+  C[Your code] --> S[scan]
+  S --> I[init --scan]
+  I --> M[systemscope.yaml]
+  M --> K[check]
+  S --> K
+  K --> D[What differs, with the line to add]
+```
+
+### Reading the code: `scan`
+
+`systemscope scan` looks through a project and reports what it is made of. It changes nothing and calls nothing.
+
+1. **Which files.** It asks git for the project's files, so whatever `.gitignore` leaves out stays out. It also skips folders such as `node_modules`, `vendor` and `dist`, and files over 1 MB.
+2. **What each module uses.** Dependency files such as `package.json`, `pyproject.toml`, `go.mod`, `pom.xml`, `Gemfile`, `composer.json`, `.csproj` and `Cargo.toml` say which frameworks, datastores, queues and outside services a module uses, and which versions.
+3. **The routes.** For each web framework there is a **detector** that finds the routes the code answers, such as `GET /users/{id}`, with the file and line where each is declared. Today that is 26 frameworks, from Express and FastAPI to Spring, Rails, ASP.NET Core and axum.
+4. **The calls.** It also finds the calls the code makes (`fetch`, axios, WebSockets, and the project's own helpers that wrap them), with the path each one asks for.
+
+The same files always give the same output, byte for byte, so a scan can be compared with the last one.
+
+*How does a detector read routes?* For JavaScript and TypeScript, the code is parsed into a **syntax tree**, the structure a compiler sees, so the detector can follow a router from file to file: `app.use('/v1', v1)` in one file, `v1.use('/auth', auth)` in a second and `auth.post('/login', …)` in a third make `POST /v1/auth/login`. For other languages it matches the shapes routes are declared in, such as `@app.get("/users/{id}")` or `@GetMapping`, after blanking out comments and text that could fool it. When a prefix is only known when the program runs, such as `app.use(process.env.API_PREFIX, router)`, the route is still listed, but marked **inferred**.
+
+### A first map: `init --scan`
+
+`systemscope init --scan` turns the scan into a starter manifest: a part for each app, service and worker with its endpoints, a node for each datastore, queue and outside service, and the arrows between them. Arrows come from two places:
+
+- **Calls matched to routes.** The web app calls `/v1/me` and only the API answers it, so the web app uses the API. When several parts answer a call alike, the one its base names wins (a call to `${ASR_URL}/transcribe` goes to `asr`); otherwise the call draws no arrow, because a wrong arrow is worse than a missing one.
+- **Dependency files.** A service that depends on `ioredis` probably talks to Redis.
+
+Every fact carries **evidence** (the file and line it came from) and a **confidence**: `confirmed` when it was read in the code, `inferred` when it was guessed. A person, or an agent, then checks the guesses. `--out` writes the map somewhere else, with `project.root` pointing back at the code, for a map that must not live in the repository it describes.
+
+### Keeping it true: `check` and the map
+
+`systemscope check` validates the manifest, scans the code and compares them: routes missing from the map, endpoints missing from the code, calls with no arrow, code folders that moved. Only what it is sure of fails it, and guesses are warnings. It makes no calls and reads no secrets, so it is safe to run on every pull request. A repository can adopt it gradually with a **baseline**, a list of the differences it already has, so that only new ones fail. The full guide: [drift and CI](drift-and-ci.md).
+
+The map shows the same comparison. When the map and the code differ, a chip at the top right counts the differences and opens a list of them, each with its file and line and the line to add to the manifest.
+
+### Letting an agent do it: the skill
+
+`systemscope skill install` gives an AI coding agent the SystemScope skill: a `SKILL.md` with hard rules (never write a secret, cite evidence for every fact, never invent an endpoint), a checklist (scan, start the file, read the code with a guide for each stack, write the key flows, then repeat `validate` and `check` until both are clean), and a report to hand back. The agent does the reading; the commands keep it honest.
+
 ## Words used in this guide
 
 | word | meaning |
@@ -228,5 +277,9 @@ The full guide, with every option: [testing](testing.md).
 | **Web Worker** | a background thread in the browser, used for heavy work so the page stays responsive |
 | **Token** | a long random value that proves who you are, used once to sign the browser in |
 | **Placeholder** | text like `${env:API_TOKEN}` that says where a value comes from, filled in only when needed |
+| **Detector** | the part of the scanner that knows how one framework declares its routes |
+| **Syntax tree** | code parsed into its structure (calls, arguments, imports), as a compiler sees it |
+| **Confirmed / inferred** | read in the code, or guessed from it; guesses wait for a person to check them |
+| **Baseline** | a saved list of known differences, so that only new ones fail the check |
 | **Redacted** | hidden: replaced with `[redacted]` so a secret never shows |
 | **TOTP** | a one-time code that changes every 30 seconds, like the ones authenticator apps show |
