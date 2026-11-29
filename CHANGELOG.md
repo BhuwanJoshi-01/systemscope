@@ -19,6 +19,10 @@ What changed in each SystemScope release. Versions follow [semantic versioning](
 - `scan` reads Docker Compose files: the services they run, the image each runs and the tech it
   is, the folders they are built from, the ports they publish here, what they start after and
   which other services their environment names. Values in an environment are never kept.
+- `init --scan` uses Compose: datastores take the names Compose gives them (`db`, not `postgresql`),
+  parts get arrows from what they start after and the hosts their environment names, and the
+  local environment gets its addresses from the ports Compose publishes. Other services Compose
+  runs are named in a comment.
 - MongoDB is checked by saying `hello`, not only by opening a connection: the result says what part
   the server plays, such as the primary of a replica set, and its version. It needs no package.
 - The map's comparison with the code scans in a thread of its own, and stops after 2 minutes:
