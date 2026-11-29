@@ -1,0 +1,108 @@
+import type { DriftItem } from '@systemscope/spec';
+
+/** One line of the tray: something the code has that the map lacks, or the other way round. */
+export interface TrayItem {
+  key: string;
+  /** The part to select on the map when the line is clicked. */
+  node?: string;
+  /** What it is: `GET /users/{id}`, `web → api`. */
+  label: string;
+  /** Where it is: `api/src/users.ts:12`. */
+  at?: string;
+  severity: DriftItem['severity'];
+  /** The line to add to the manifest, and where it goes, when there is one. */
+  paste?: { yaml: string; under: string; file: string };
+  message: string;
+}
+
+export interface TraySection {
+  title: string;
+  /** What to do about the items, in a few words. */
+  hint: string;
+  items: TrayItem[];
+}
+
+const SECTIONS: { kinds: DriftItem['kind'][]; title: string; hint: string }[] = [
+  {
+    kinds: ['endpoint-missing-in-map'],
+    title: 'Routes not on the map',
+    hint: 'Add each one to the part that serves it.',
+  },
+  {
+    kinds: ['edge-missing-in-map'],
+    title: 'Calls not on the map',
+    hint: 'Add an arrow from the part that makes the call.',
+  },
+  {
+    kinds: ['endpoint-missing-in-code'],
+    title: 'Endpoints not in the code',
+    hint: 'Removed, renamed, or served by code the scan cannot read.',
+  },
+  {
+    kinds: ['code-folder-missing', 'evidence-stale'],
+    title: 'Moved or deleted code',
+    hint: 'Point the map at where the code is now.',
+  },
+];
+
+/** Finds an endpoint on the map by its reference, so it can be named by its method and path. */
+export type EndpointLookup = (
+  ref: string,
+) => { method?: string | undefined; path?: string | undefined } | undefined;
+
+/** The line an item stands for: its route, its arrow, or its endpoint. */
+function labelOf(item: DriftItem, endpointOf: EndpointLookup): string {
+  if (item.kind === 'edge-missing-in-map') {
+    const to = /\bto:\s*([\w-]+)/.exec(item.suggestion?.yaml ?? '')?.[1];
+    return to && item.node ? `${item.node} → ${to}` : item.message;
+  }
+  if (item.route) {
+    return `${item.route.method === 'ALL' ? 'ANY' : item.route.method} ${item.route.path}`;
+  }
+  if (item.endpoint) {
+    const endpoint = endpointOf(item.endpoint);
+    return endpoint?.method && endpoint.path
+      ? `${endpoint.method} ${endpoint.path}`
+      : item.endpoint;
+  }
+  return item.message;
+}
+
+/**
+ * The tray's sections, in the order a person fixes them: what the code has first, then what the
+ * map has, then code that moved. Notes, such as parts no detector covers, are left out.
+ */
+export function traySections(
+  items: readonly DriftItem[],
+  endpointOf: EndpointLookup = () => undefined,
+): TraySection[] {
+  return SECTIONS.map(({ kinds, title, hint }) => ({
+    title,
+    hint,
+    items: items
+      .filter((item) => kinds.includes(item.kind))
+      .map((item) => ({
+        key: item.fingerprint,
+        ...(item.node ? { node: item.node } : {}),
+        label: labelOf(item, endpointOf),
+        ...(item.at ? { at: item.at.line ? `${item.at.file}:${item.at.line}` : item.at.file } : {}),
+        severity: item.severity,
+        ...(item.suggestion
+          ? {
+              paste: {
+                yaml: item.suggestion.yaml,
+                under: item.suggestion.under,
+                file: item.suggestion.file,
+              },
+            }
+          : {}),
+        message: item.message,
+      })),
+  })).filter((section) => section.items.length > 0);
+}
+
+/** How many lines the tray shows, and how many of them make `systemscope check` fail. */
+export function trayCount(sections: readonly TraySection[]): { total: number; errors: number } {
+  const items = sections.flatMap((section) => section.items);
+  return { total: items.length, errors: items.filter((item) => item.severity === 'error').length };
+}
