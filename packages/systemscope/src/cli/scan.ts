@@ -13,6 +13,8 @@ export interface ScanCommandOptions {
 }
 
 const number = (n: number) => n.toLocaleString('en-US');
+/** Routes listed in the plain report; --json has them all. */
+const ROUTES_SHOWN = 40;
 
 /** `systemscope scan [path]`: looks through a project and reports what it is made of. */
 export async function scanCommand(
@@ -76,6 +78,34 @@ export async function scanCommand(
     out.write('\nRuntimes:\n');
     for (const r of result.runtimes) {
       out.write(`  ${r.id} ${r.versions.join(', ')}  ${paint(out, 'dim', r.where.join(', '))}\n`);
+    }
+  }
+  if (result.routes.length > 0) {
+    const inferred = result.routes.filter((r) => r.confidence === 'inferred').length;
+    out.write(
+      `\nRoutes: ${number(result.routes.length)}${inferred ? `, ${number(inferred)} inferred` : ''}\n`,
+    );
+    const shown = result.routes.slice(0, ROUTES_SHOWN);
+    const width = Math.max(...shown.map((r) => r.path.length));
+    for (const route of shown) {
+      const mark = route.confidence === 'inferred' ? paint(out, 'yellow', ' ?') : '';
+      out.write(
+        `  ${route.method.padEnd(7)} ${route.path.padEnd(width)}  ${paint(out, 'dim', route.evidence)}${mark}\n`,
+      );
+    }
+    if (result.routes.length > shown.length) {
+      out.write(
+        `  …and ${number(result.routes.length - shown.length)} more; --json lists them all.\n`,
+      );
+    }
+    if (inferred) {
+      out.write(
+        paint(
+          out,
+          'dim',
+          '  ? inferred: the scan could not follow every mount; --json says why.\n',
+        ),
+      );
     }
   }
   if (options.out) out.write(`\nSaved to ${displayPath(cwd, resolve(cwd, options.out))}\n`);
