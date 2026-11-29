@@ -11,8 +11,10 @@ import {
   type Viewport,
 } from '@xyflow/react';
 import { memo, useEffect, useMemo, useRef } from 'react';
+import { useDemo } from '../demo/demo.ts';
 import { type Selection, useSelection } from '../state/selection.ts';
 import { useTheme } from '../state/theme.ts';
+import { DriftTray } from './DriftTray.tsx';
 import { LARGE_MAP } from './layout.ts';
 import { NodeCard, type NodeIssues, useChipZoom } from './NodeCard.tsx';
 import { ProtocolEdge } from './ProtocolEdge.tsx';
@@ -128,6 +130,8 @@ function MapCanvas({ graph, issues }: { graph: Graph; issues?: Record<string, Is
   const layout = useLayout(graph);
   const selected = useSelection((s) => s.selected);
   const select = useSelection((s) => s.select);
+  // The tray needs a runner to scan the code: not in the demo.
+  const live = useDemo((s) => s.reason) === null;
   const theme = useTheme((s) => s.theme);
   const large = graph.nodes.size > LARGE_MAP;
   const { fitView } = useReactFlow();
@@ -212,6 +216,7 @@ function MapCanvas({ graph, issues }: { graph: Graph; issues?: Record<string, Is
     >
       <Background variant={BackgroundVariant.Dots} gap={22} size={1} color="var(--line-strong)" />
       <Controls showInteractive={false} position="bottom-left" fitViewOptions={FIT_ALL} />
+      {live ? <DriftTray graph={graph} onSelect={(id) => select({ kind: 'node', id })} /> : null}
       {large && (
         <MiniMap<MapFlowNode>
           pannable
