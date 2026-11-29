@@ -218,6 +218,26 @@ describe('spans from OpenTelemetry exporters', () => {
     live.close();
   });
 
+  it('never lets in a page whose origin is null, whatever the map lists', () => {
+    const app = Manifest.parse({
+      version: 1,
+      name: 'app',
+      nodes: { phone: { kind: 'mobile' }, desk: { kind: 'frontend' } },
+      environments: {
+        local: { urls: { phone: 'capacitor://localhost', desk: 'file:///app/index.html' } },
+      },
+    });
+    const live = new LiveService({
+      workspace: () => ({ version: 'v1', manifest: app, graph: buildGraph(app) }),
+      publish: () => {},
+      endpoint: `${ORIGIN}/v1/traces`,
+    });
+    // Both URLs have the origin "null", as does any sandboxed frame on any site.
+    expect(live.allowsOrigin('null')).toBe(false);
+    expect(live.allowsOrigin('capacitor://localhost')).toBe(false);
+    live.close();
+  });
+
   it('slows exporters that send too fast, and lets them go on after a second', async () => {
     const clock = { now: 1_000_000 };
     const { send, live } = await runner(clock);

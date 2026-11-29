@@ -248,6 +248,10 @@ export class LiveService {
    * the manifest gives them. Exporters outside a browser send no origin at all.
    */
   allowsOrigin(origin: string): boolean {
+    // `null` is what a sandboxed frame or a local file sends: any page can be one. It is also
+    // the origin of every URL that is not http or https (`capacitor://`, `file://`), so a map
+    // with such a frontend would otherwise let every such page in.
+    if (origin === 'null') return false;
     const loaded = this.#o.workspace();
     if (!loaded) return false;
     for (const environment of Object.values(loaded.manifest.environments ?? {})) {
@@ -255,7 +259,9 @@ export class LiveService {
         const kind = loaded.graph.nodes.get(node)?.kind;
         if (kind !== 'frontend' && kind !== 'mobile') continue;
         try {
-          if (new URL(url).origin === origin) return true;
+          const parsed = new URL(url);
+          const web = parsed.protocol === 'http:' || parsed.protocol === 'https:';
+          if (web && parsed.origin === origin) return true;
         } catch {
           // A placeholder or not a URL: no origin to compare.
         }

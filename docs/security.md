@@ -104,8 +104,9 @@ have none.
 
 - **It still only answers requests addressed to this machine.**
 - **A web page may send spans, or get past the CORS preflight, only from one of the map's
-  frontends**, at the URL an environment gives it. A page elsewhere is refused, preflight or not,
-  and the OTLP content types are not ones a page can send without a preflight anyway.
+  frontends**, at the http or https URL an environment gives it. A page elsewhere is refused,
+  preflight or not, and so is a page whose origin is `null`, such as a sandboxed frame or a local
+  file. The OTLP content types are not ones a page can send without a preflight anyway.
 - **Every request is limited:** 4 MB as sent, 16 MB unzipped (a gzip bomb gets a 413, not the
   memory), 10,000 spans, 50 exports a second on average, and 32 MB unzipped a second on average.
   An export over the rate is refused before its body is read, and unzipping runs off the
