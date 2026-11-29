@@ -73,6 +73,7 @@ beforeAll(async () => {
       '  order: { type: smoke, calls: [api.orders.create], expect: { status: 201 } }',
       '  steady: { type: load, target: api.health, profile: { rps: 50, duration: 1s } }',
       '  long: { type: load, target: api.health, profile: { rps: 20, duration: 10s } }',
+      '  buyers: { type: load, flow: buy, profile: { vus: 2, duration: 1s } }',
       '',
     ].join('\n'),
   );
@@ -224,6 +225,19 @@ describe('running tests over the API', () => {
     const asked = await post('/api/tests/run', { env: 'named', ids: ['steady'] });
     expect(asked.status).toBe(428);
     expect(asked.body.reason).toContain('under load');
+    // A load of a whole flow, by every call its steps make.
+    const flow = await post('/api/tests/run', { env: 'named', ids: ['buyers'] });
+    expect(flow.status).toBe(428);
+    expect(flow.body.reason).toContain('under load');
+  });
+
+  it('asks before putting a shared environment under the load of a flow that changes data', async () => {
+    const asked = await post('/api/tests/run', { env: 'shared', ids: ['buyers'] });
+    expect(asked.status).toBe(428);
+    // One answer covers both, so both are said.
+    expect(asked.body.reason).toBe(
+      'This puts shared under load (buyers), and its calls can change data: POST /orders. Others using it will notice. Run it?',
+    );
   });
 
   it('stops a load test on request, answering all the while', async () => {

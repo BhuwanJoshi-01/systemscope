@@ -234,20 +234,27 @@ export class CallService {
     if (decision.action === 'block') {
       return { kind: 'blocked', code: decision.code, reason: decision.reason };
     }
+    const underLoad = `This puts ${request.env} under load (${loads.join(', ')})`;
     if (decision.action === 'allow' && sharedLoad && !confirmed) {
       return {
         kind: 'confirm',
         confirmId: this.#confirmations.ask(fingerprint),
-        reason: `This puts ${request.env} under load (${loads.join(', ')}). Others using it will notice. Run it?`,
+        reason: `${underLoad}. Others using it will notice. Run it?`,
       };
     }
     if (decision.action === 'confirm') {
+      // One answer covers both questions, so a load that also changes data says both.
+      const both = sharedLoad
+        ? `${underLoad}${mutating ? `, and its calls can change data: ${[...changing].join(', ')}` : ''}. Others using it will notice. Run it?`
+        : undefined;
       return {
         kind: 'confirm',
         confirmId: this.#confirmations.ask(fingerprint),
-        reason: mutating
-          ? `${request.flow ? 'This flow makes' : 'These tests make'} calls that can change data in ${request.env}: ${[...changing].join(', ')}. ${request.flow ? 'Run it?' : 'Run them?'}`
-          : `${request.env} asks before every call. ${request.flow ? 'Run this flow?' : 'Run these tests?'}`,
+        reason:
+          both ??
+          (mutating
+            ? `${request.flow ? 'This flow makes' : 'These tests make'} calls that can change data in ${request.env}: ${[...changing].join(', ')}. ${request.flow ? 'Run it?' : 'Run them?'}`
+            : `${request.env} asks before every call. ${request.flow ? 'Run this flow?' : 'Run these tests?'}`),
       };
     }
 

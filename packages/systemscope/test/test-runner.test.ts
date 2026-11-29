@@ -475,6 +475,13 @@ describe('contract tests', () => {
 });
 
 describe('skipped tests', () => {
+  it('says when a load test names a flow the manifest does not have', async () => {
+    expect(await runner().tests.run('heavy', { env: 'local' })).toMatchObject({
+      status: 'error',
+      steps: [{ error: 'There is no flow browse.' }],
+    });
+  });
+
   it('says why a test did not run', async () => {
     const { tests } = runner();
     expect(await tests.run('local-only', { env: 'shared' })).toMatchObject({
@@ -484,10 +491,6 @@ describe('skipped tests', () => {
     expect(await tests.run('later', { env: 'local' })).toMatchObject({
       status: 'skipped',
       error: 'waiting for data',
-    });
-    expect(await tests.run('heavy', { env: 'local' })).toMatchObject({
-      status: 'skipped',
-      steps: [{ error: 'Load tests of a whole flow are not available yet.' }],
     });
     expect(await tests.run('nope', { env: 'local' })).toMatchObject({
       status: 'error',
