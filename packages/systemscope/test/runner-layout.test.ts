@@ -1,4 +1,4 @@
-import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
+import { mkdtemp, readFile, rm, symlink, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
@@ -45,7 +45,7 @@ async function runner() {
     });
     return { status: res.status, body: (await res.json()) as Record<string, unknown> };
   };
-  return { file: join(dir, LAYOUT_FILE), send };
+  return { dir, file: join(dir, LAYOUT_FILE), send };
 }
 
 describe('where people put the parts of the map', () => {
@@ -70,5 +70,19 @@ describe('where people put the parts of the map', () => {
     expect(String(bad.body.error)).toMatch(/^The layout is not valid: nodes\.api\.x: /);
     await writeFile(r.file, '{ not json');
     expect(await r.send('GET')).toEqual({ status: 200, body: { nodes: {} } });
+  });
+});
+
+describe('a layout file that is a link', () => {
+  it('is neither read nor written through', async () => {
+    const { dir, file, send } = await runner();
+    const precious = join(dir, 'authorized_keys');
+    await writeFile(precious, '{ "nodes": { "api": { "x": 1, "y": 2 } } }\n');
+    await symlink(precious, file);
+    expect((await send('GET')).body).toEqual({ nodes: {} });
+    const saved = await send('PUT', { nodes: { api: { x: 10, y: 20 } } });
+    expect(saved.status).toBe(409);
+    expect(String(saved.body.error)).toContain('is a link');
+    expect(await readFile(precious, 'utf8')).toBe('{ "nodes": { "api": { "x": 1, "y": 2 } } }\n');
   });
 });
