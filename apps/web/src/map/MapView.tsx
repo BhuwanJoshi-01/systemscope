@@ -179,6 +179,15 @@ function MapCanvas({
   const saveLayout = useSaveLayout();
   const [moving, setMoving] = useState<MapPositions>({});
   const placed = useMemo(() => ({ ...(saved.data?.nodes ?? {}), ...moving }), [saved.data, moving]);
+  // A drag saves when it ends. Arrow keys move a selected part with no end, so their moves are
+  // saved once the keys go quiet, from the positions as they are by then.
+  const dragging = useRef(false);
+  const latest = useRef(placed);
+  const keyMoves = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
+  useEffect(() => {
+    latest.current = placed;
+  }, [placed]);
+  useEffect(() => () => clearTimeout(keyMoves.current), []);
   const flow = useMemo(
     () => (layout ? toFlow(graph, applyPositions(layout, placed, graph), pinned) : undefined),
     [graph, layout, pinned, placed],
@@ -270,16 +279,41 @@ function MapCanvas({
       maxZoom={2}
       nodesConnectable={editing}
       nodesDraggable={editing}
+      // Arrows are reached from each part's connections in the inspector, so the tab order
+      // holds the parts alone.
+      edgesFocusable={false}
+      ariaLabelConfig={editing ? EDITING_KEYS : VIEWING_KEYS}
       onNodesChange={(changes) => {
         const moved: MapPositions = {};
+        let keyed = false;
         for (const change of changes) {
+          // Enter or Space on a focused part selects it, as a click does.
+          if (change.type === 'select' && change.selected) {
+            clickedOnMap.current = true;
+            select(
+              change.id.startsWith('g:')
+                ? { kind: 'group', id: change.id.slice(2) }
+                : { kind: 'node', id: change.id },
+            );
+          }
           if (change.type === 'position' && change.position && !change.id.startsWith('g:')) {
             moved[change.id] = change.position;
+            if (!change.dragging && !dragging.current) keyed = true;
           }
         }
         if (Object.keys(moved).length > 0) setMoving((now) => ({ ...now, ...moved }));
+        if (keyed) {
+          clearTimeout(keyMoves.current);
+          keyMoves.current = setTimeout(() => {
+            void saveLayout(latest.current).then(() => setMoving({}));
+          }, 400);
+        }
+      }}
+      onNodeDragStart={() => {
+        dragging.current = true;
       }}
       onNodeDragStop={(_event, node, nodes) => {
+        dragging.current = false;
         const next: MapPositions = { ...placed };
         for (const each of nodes.length > 0 ? nodes : [node]) {
           if (!each.id.startsWith('g:')) next[each.id] = each.position;
@@ -374,6 +408,19 @@ function MapCanvas({
     </ReactFlow>
   );
 }
+
+/** What a screen reader says a focused part does, as the map is now. */
+const VIEWING_KEYS = {
+  'node.a11yDescription.default': 'Press Enter or Space to see this part in the inspector.',
+  'node.a11yDescription.keyboardDisabled':
+    'Press Enter or Space to see this part in the inspector.',
+};
+const EDITING_KEYS = {
+  'node.a11yDescription.default':
+    'Press Enter or Space to select this part, then the arrow keys to move it or Delete to remove it.',
+  'node.a11yDescription.keyboardDisabled':
+    'Press Enter or Space to select this part, then the arrow keys to move it or Delete to remove it.',
+};
 
 /** The architecture map. */
 export function MapView(props: {

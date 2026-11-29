@@ -1,6 +1,6 @@
 import { techName } from './catalog.ts';
 import type { Graph, GraphEdge, GraphGroup, GraphNode } from './graph.ts';
-import type { Protocol } from './schema/edge.ts';
+import { protocolName } from './schema/edge.ts';
 import type { NodeKind } from './schema/node.ts';
 
 export interface MermaidOptions {
@@ -11,27 +11,6 @@ export interface MermaidOptions {
   /** Which way the chart reads: left to right as the map does, or top to bottom. */
   direction?: 'LR' | 'TB';
 }
-
-/** Protocol names as people write them, for the labels on arrows. */
-const PROTOCOL_NAMES: Record<Protocol, string> = {
-  http: 'HTTP',
-  graphql: 'GraphQL',
-  grpc: 'gRPC',
-  websocket: 'WebSocket',
-  sse: 'SSE',
-  sql: 'SQL',
-  redis: 'Redis',
-  mongodb: 'MongoDB',
-  amqp: 'AMQP',
-  kafka: 'Kafka',
-  nats: 'NATS',
-  sqs: 'SQS',
-  s3: 'S3',
-  smtp: 'SMTP',
-  event: 'event',
-  file: 'file',
-  tcp: 'TCP',
-};
 
 /**
  * Mermaid's shape for each kind of part: rounded ends where people come in, a hexagon for a
@@ -94,7 +73,7 @@ function idsFor(prefix: string, ids: Iterable<string>): Map<string, string> {
 
 function edgeLabel(edge: GraphEdge): string {
   const what = edge.label ?? edge.edge.topic;
-  return what ? `${PROTOCOL_NAMES[edge.protocol]}: ${what}` : PROTOCOL_NAMES[edge.protocol];
+  return what ? `${protocolName(edge.protocol)}: ${what}` : protocolName(edge.protocol);
 }
 
 /**

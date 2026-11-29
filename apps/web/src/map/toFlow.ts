@@ -1,4 +1,10 @@
-import type { Graph, GraphEdge, GraphGroup, GraphNode } from '@systemscope/spec';
+import {
+  type Graph,
+  type GraphEdge,
+  type GraphGroup,
+  type GraphNode,
+  protocolName,
+} from '@systemscope/spec';
 import { type Edge, MarkerType, type Node, type NodeHandle, Position } from '@xyflow/react';
 import { GROUP_HEADER, type MapLayout, NODE_HEIGHT, NODE_WIDTH } from './layout.ts';
 import type { NodeIssues } from './NodeCard.tsx';
@@ -58,6 +64,9 @@ export function toFlow(
       // Frames have no handles; saying so lets React Flow skip them when off screen.
       handles: [],
       selectable: true,
+      // Only parts are tab stops: a group is a click, or a search, away.
+      focusable: false,
+      ariaLabel: `${group.label}, group`,
       draggable: false,
       zIndex: -1,
       ...(parent ? { parentId: parent } : {}),
@@ -83,6 +92,7 @@ export function toFlow(
       height: NODE_HEIGHT,
       measured: { width: NODE_WIDTH, height: NODE_HEIGHT },
       handles: CARD_HANDLES,
+      ariaLabel: `${node.label}, ${node.kind}`,
       data: { node, ...(issues.has(node.id) ? { issues: issues.get(node.id) } : {}) },
       ...(inGroup ? { parentId: `g:${node.group}`, extent: 'parent' as const } : {}),
     });
@@ -96,6 +106,9 @@ export function toFlow(
       source: edge.flowFrom,
       target: edge.flowTo,
       data: { edge },
+      ariaLabel: `${graph.nodes.get(edge.flowFrom)?.label ?? edge.flowFrom} to ${
+        graph.nodes.get(edge.flowTo)?.label ?? edge.flowTo
+      }, ${protocolName(edge.protocol)}`,
       // SVG markers cannot read CSS variables; this grey works on both themes.
       markerEnd: { type: MarkerType.ArrowClosed, width: 14, height: 14, color: '#7b849a' },
     }));

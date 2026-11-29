@@ -121,6 +121,15 @@
 
 /* Node cards. The silhouette encodes the kind of node, like classic architecture diagrams. */
 @layer components {
+  /* A part focused from the keyboard gets the same ring as every other control. */
+  .react-flow__node-system:focus-visible {
+    outline: none;
+  }
+  .react-flow__node-system:focus-visible .node-card {
+    outline: 2px solid var(--accent);
+    outline-offset: 3px;
+  }
+
   .node-card {
     position: relative;
     display: flex;
