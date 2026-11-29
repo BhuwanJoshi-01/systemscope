@@ -1,5 +1,5 @@
 import type { BlockedPayload, ConfirmPayload, TestSuitePayload } from '@systemscope/spec';
-import type { Hono } from 'hono';
+import type { Context, Hono } from 'hono';
 import {
   type CallService,
   NoManifestError,
@@ -42,8 +42,8 @@ export function registerCallRoutes(app: Hono, calls: CallService): void {
   });
 
   // 202 with the tests now running; their runs stream as they go. ?wait=1 answers with the runs.
-  app.post('/api/tests/run', async (c) => {
-    const parsed = parseTestRunRequest(await body(c.req.raw));
+  /** Starts tests, or a flow, and answers as the run request asks. */
+  const startTests = async (c: Context, parsed: ReturnType<typeof parseTestRunRequest>) => {
     if (typeof parsed === 'string') return c.json({ error: parsed }, 400);
     const outcome = await calls.runTests(parsed);
     switch (outcome.kind) {
@@ -60,6 +60,17 @@ export function registerCallRoutes(app: Hono, calls: CallService): void {
       case 'invalid':
         return c.json({ error: outcome.reason }, 400);
     }
+  };
+
+  app.post('/api/tests/run', async (c) =>
+    startTests(c, parseTestRunRequest(await body(c.req.raw))),
+  );
+
+  /** Runs one flow by itself: `{ env, confirm? }`. */
+  app.post('/api/flows/:id/run', async (c) => {
+    const input = await body(c.req.raw);
+    const fields = typeof input === 'object' && input !== null ? input : {};
+    return startTests(c, parseTestRunRequest({ ...fields, flow: c.req.param('id') }));
   });
 
   app.post('/api/unlock', async (c) => {

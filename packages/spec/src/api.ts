@@ -133,6 +133,9 @@ export interface StepRecord {
   hop?: string;
   /** How many times the step was called before its `until` matched (or gave up). */
   attempts?: number;
+  /** In a flow: when the step started, from the start of the run, and how long it took. */
+  offsetMs?: number;
+  durationMs?: number;
   error?: string;
 }
 
@@ -145,6 +148,8 @@ export interface RunRecord {
   label: string;
   /** For test runs: the test's id in the manifest (or the made-up one of a preset). */
   test?: string;
+  /** The flow a flow run or a flow test ran. */
+  flow?: string;
   startedAt: string;
   finishedAt?: string;
   durationMs?: number;
@@ -227,6 +232,8 @@ export interface TestRunRequest {
   preset?: 'smoke';
   /** The answer to an earlier 428, for suites with calls that can change data. */
   confirm?: string;
+  /** A flow to run by itself, as a flow test would run it. */
+  flow?: string;
 }
 
 /** Answer of `POST /api/tests/run` (202): the tests now running, in the order they run. */

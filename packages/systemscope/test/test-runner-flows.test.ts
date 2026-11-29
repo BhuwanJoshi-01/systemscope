@@ -144,6 +144,14 @@ describe('flow tests', () => {
     expect(run.steps[3]?.request?.url).toBe(`${base}/orders/${orderId}`);
     // The order is paid after 200 ms, and the step asks every 50 ms.
     expect(run.steps[3]?.attempts).toBeGreaterThan(1);
+    expect(run.flow).toBe('checkout');
+    // Each step says when it started and how long it took, waiting included, for a waterfall.
+    const [created, hop, wait, paid] = run.steps;
+    expect(created?.offsetMs).toBe(0);
+    expect(hop?.durationMs).toBeLessThan(5);
+    expect(wait?.durationMs).toBeGreaterThanOrEqual(19);
+    expect(paid?.offsetMs).toBeGreaterThanOrEqual((wait?.offsetMs ?? 0) + (wait?.durationMs ?? 0));
+    expect(paid?.durationMs).toBeGreaterThanOrEqual(100);
   });
 
   it('skips the rest once a step fails, and says why', async () => {

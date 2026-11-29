@@ -59,6 +59,11 @@ beforeAll(async () => {
       `  shared: { kind: staging, urls: { api: "${base}" } }`,
       `  frozen: { kind: staging, readOnly: true, urls: { api: "${base}" } }`,
       `  prod: { kind: production, urls: { api: "${base}" } }`,
+      'flows:',
+      '  buy:',
+      '    label: Buy something',
+      '    steps:',
+      '      - { call: api.orders.create, expect: { status: 201 } }',
       'tests:',
       '  up: { type: health, tags: [smoke] }',
       '  ping: { type: smoke, calls: [api.health], tags: [smoke] }',
@@ -156,6 +161,31 @@ describe('running tests over the API', () => {
       confirm: asked.body.confirmId,
     });
     expect(reused.status).toBe(428);
+  });
+
+  it('runs a flow by itself, asking first when it changes data', async () => {
+    const asked = await post('/api/flows/buy/run', { env: 'shared' });
+    expect(asked.status).toBe(428);
+    expect(asked.body.reason).toBe(
+      'This flow makes calls that can change data in shared: POST /orders. Run it?',
+    );
+    const ran = await post('/api/flows/buy/run?wait=1', {
+      env: 'shared',
+      confirm: asked.body.confirmId,
+    });
+    const [run] = runsOf(ran.body);
+    expect(run).toMatchObject({
+      kind: 'flow',
+      flow: 'buy',
+      label: 'Buy something',
+      status: 'passed',
+    });
+    expect(run).not.toHaveProperty('test');
+    expect(run?.steps[0]?.offsetMs).toBeGreaterThanOrEqual(0);
+    expect(await post('/api/flows/nope/run', { env: 'local' })).toEqual({
+      status: 400,
+      body: { error: 'There is no flow nope.' },
+    });
   });
 
   it('runs what it may in a read-only environment and blocks the rest step by step', async () => {
