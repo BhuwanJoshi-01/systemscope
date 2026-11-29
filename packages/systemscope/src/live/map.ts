@@ -5,7 +5,28 @@ import {
   matchConcrete,
   routeKey,
 } from '@systemscope/spec';
-import type { AttributeValue, ReceivedSpan } from './otlp.ts';
+import type { AttributeValue, ReceivedSpan, SpanKind } from './otlp.ts';
+
+/**
+ * What placing a span needs to know of the rest of its trace: enough to find the server span a
+ * call caused, whether it came in the same batch or was kept from an earlier one.
+ */
+export interface TraceSpan {
+  parentSpanId?: string;
+  kind: SpanKind;
+  /** The `service.name` that sent it. */
+  service?: string;
+}
+
+/** A received span as trace context for placing the others. */
+export function traceSpanOf(span: ReceivedSpan): TraceSpan {
+  const service = span.resource['service.name'];
+  return {
+    ...(span.parentSpanId ? { parentSpanId: span.parentSpanId } : {}),
+    kind: span.kind,
+    ...(typeof service === 'string' ? { service } : {}),
+  };
+}
 
 /** How the part a call went to was worked out, most certain first. */
 export type FoundBy = 'peer.service' | 'child span' | 'database' | 'messaging' | 'address';
@@ -243,7 +264,7 @@ export class LiveMap {
   #target(
     span: ReceivedSpan,
     node: string | undefined,
-    trace: readonly ReceivedSpan[],
+    trace: Iterable<TraceSpan>,
   ): { target: string; foundBy: FoundBy } | undefined {
     const { attributes } = span;
     const peer = this.nodeOf(text(attributes, 'peer.service'));
@@ -253,7 +274,7 @@ export class LiveMap {
       for (const child of trace) {
         if (child.parentSpanId !== span.spanId) continue;
         if (child.kind !== 'server' && child.kind !== 'consumer') continue;
-        const callee = this.nodeOf(text(child.resource, 'service.name'));
+        const callee = this.nodeOf(child.service);
         if (callee && callee !== node) return { target: callee, foundBy: 'child span' };
       }
     }
@@ -293,7 +314,7 @@ export class LiveMap {
   }
 
   /** Places one span, looking at the rest of its trace for the server span a call caused. */
-  place(span: ReceivedSpan, trace: readonly ReceivedSpan[] = []): PlacedSpan {
+  place(span: ReceivedSpan, trace: Iterable<TraceSpan> = []): PlacedSpan {
     const node = this.nodeOf(text(span.resource, 'service.name'));
     const placed: PlacedSpan = node ? { node } : {};
     if (span.kind === 'server' && node) {
