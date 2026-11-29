@@ -89,6 +89,15 @@ describe('drift between the map and the code', () => {
           file: 'systemscope.yaml',
           under: 'nodes.api.endpoints',
           yaml: 'users.get: { method: GET, path: "/users/{id}", evidence: "api/src/users.ts:4", confidence: confirmed }',
+          add: {
+            path: ['nodes', 'api', 'endpoints', 'users.get'],
+            value: {
+              method: 'GET',
+              path: '/users/{id}',
+              evidence: 'api/src/users.ts:4',
+              confidence: 'confirmed',
+            },
+          },
         },
       },
     ]);
@@ -418,6 +427,32 @@ describe('arrows the calls show', () => {
       code,
     );
     expect(drawn.filter((i) => i.kind === 'edge-missing-in-map')).toEqual([]);
+  });
+
+  it('says what to add as data too, for the map to add it', async () => {
+    const items = await drift(map(''), WEB);
+    expect(items.map((i) => i.suggestion?.add)).toEqual([
+      {
+        path: ['nodes', 'web', 'uses'],
+        value: {
+          to: 'api',
+          protocol: 'http',
+          evidence: 'web/src/api.ts:1',
+          confidence: 'confirmed',
+        },
+        append: true,
+      },
+      {
+        path: ['nodes', 'web', 'uses'],
+        value: {
+          to: 'payments',
+          protocol: 'http',
+          evidence: 'web/src/api.ts:2',
+          confidence: 'confirmed',
+        },
+        append: true,
+      },
+    ]);
   });
 
   it('is content when the arrows are there', async () => {

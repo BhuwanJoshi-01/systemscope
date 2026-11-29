@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { applyOps, EditError } from '../src/edit.ts';
+import { additionEdit, applyOps, EditError } from '../src/edit.ts';
 
 const manifest = () => ({
   version: 1,
@@ -88,5 +88,57 @@ describe('applyOps', () => {
       'vars.__proto__.polluted: __proto__ is not a key.',
     );
     expect(({} as Record<string, unknown>).polluted).toBeUndefined();
+  });
+});
+
+describe('additionEdit', () => {
+  const current = {
+    nodes: {
+      api: { kind: 'service', endpoints: { health: { method: 'GET' } } },
+      web: { kind: 'frontend' },
+    },
+  };
+  it('sets an entry in its map, or the map itself when it is missing', () => {
+    expect(
+      additionEdit(current, {
+        path: ['nodes', 'api', 'endpoints', 'users'],
+        value: { method: 'GET' },
+      }),
+    ).toEqual({
+      op: 'set',
+      path: ['nodes', 'api', 'endpoints', 'users'],
+      value: { method: 'GET' },
+    });
+    const first = additionEdit(current, {
+      path: ['nodes', 'web', 'endpoints', 'home'],
+      value: { method: 'GET' },
+    });
+    expect(first).toEqual({
+      op: 'set',
+      path: ['nodes', 'web', 'endpoints'],
+      value: { home: { method: 'GET' } },
+    });
+    // A second addition to the same new map goes inside it, not over it.
+    const after = applyOps(current, [first]);
+    expect(
+      additionEdit(after, {
+        path: ['nodes', 'web', 'endpoints', 'about'],
+        value: { method: 'GET' },
+      }),
+    ).toEqual({
+      op: 'set',
+      path: ['nodes', 'web', 'endpoints', 'about'],
+      value: { method: 'GET' },
+    });
+  });
+
+  it('appends an item to its list', () => {
+    expect(
+      additionEdit(current, { path: ['nodes', 'web', 'uses'], value: { to: 'api' }, append: true }),
+    ).toEqual({
+      op: 'append',
+      path: ['nodes', 'web', 'uses'],
+      value: { to: 'api' },
+    });
   });
 });

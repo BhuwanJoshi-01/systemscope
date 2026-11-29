@@ -309,6 +309,15 @@ export async function computeDrift(input: DriftInput): Promise<DriftReport> {
           file: relative(root, home.file) || home.file,
           under: `nodes.${node.id}.endpoints`,
           yaml: yamlLine(id, route),
+          add: {
+            path: ['nodes', node.id, 'endpoints', id],
+            value: {
+              method: route.method === 'ALL' ? 'GET' : route.method,
+              path: route.path,
+              evidence: route.evidence,
+              confidence: route.confidence,
+            },
+          },
         },
       });
     }
@@ -410,6 +419,16 @@ export async function computeDrift(input: DriftInput): Promise<DriftReport> {
         file: relative(root, home.file) || home.file,
         under: `nodes.${from.id}.uses`,
         yaml: `- { to: ${to.id}, protocol: ${call.protocol}, evidence: "${call.evidence}", confidence: ${sure ? 'confirmed' : 'inferred'} }`,
+        add: {
+          path: ['nodes', from.id, 'uses'],
+          value: {
+            to: to.id,
+            protocol: call.protocol,
+            evidence: call.evidence,
+            confidence: sure ? 'confirmed' : 'inferred',
+          },
+          append: true,
+        },
       },
     });
   }

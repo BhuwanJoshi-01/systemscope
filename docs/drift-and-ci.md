@@ -75,9 +75,7 @@ drift:
 - **Endpoints not in the code**, with their line in the manifest;
 - **Moved or deleted code**: `code:` folders and evidence that point at nothing.
 
-Clicking a line selects its part on the map. **Copy** copies the line to add to the manifest, and the tray says where it goes. Like `check`, the tray leaves out what `drift.ignore` and the baseline cover. The code is not watched: the tray compares again when the manifest changes, when you come back to the map after half a minute or more, and when you press **Scan again**.
-
-The tray is read-only for now. Dragging its items onto the map comes with editing the map in the browser.
+Clicking a line selects its part on the map. **Add** puts a route or a call on the map as an unsaved change (**Add all** does a whole section), to review in the diff and save like any other edit. **Copy** copies the line instead, and the tray says where it goes. Like `check`, the tray leaves out what `drift.ignore` and the baseline cover. The code is not watched: the tray compares again when the manifest changes, when you come back to the map after half a minute or more, and when you press **Scan again**.
 
 ## Output formats
 

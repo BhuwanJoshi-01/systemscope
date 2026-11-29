@@ -1,8 +1,10 @@
-import type { Graph } from '@systemscope/spec';
+import { type Addition, additionEdit, applyOps, type EditOp, type Graph } from '@systemscope/spec';
 import { Panel } from '@xyflow/react';
-import { Copy, RefreshCw, X } from 'lucide-react';
+import { Check, Copy, Plus, RefreshCw, X } from 'lucide-react';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useDrift } from '../api/drift.ts';
+import { useWorkspace } from '../api/workspace.ts';
+import { draftOf, useEdit } from '../edit/store.ts';
 import { type TrayItem, trayCount, traySections } from './drift.ts';
 
 const DOT: Record<TrayItem['severity'], string> = {
@@ -12,6 +14,20 @@ const DOT: Record<TrayItem['severity'], string> = {
 };
 
 type Paste = NonNullable<TrayItem['paste']>;
+
+/** True when the draft already holds an addition: the entry is there, or the item is in its list. */
+function isAdded(draft: unknown, addition: Addition): boolean {
+  let here = draft;
+  for (const step of addition.path) {
+    here =
+      here !== null && typeof here === 'object'
+        ? (here as Record<string, unknown>)[step]
+        : undefined;
+  }
+  if (!addition.append) return here !== undefined;
+  const wanted = JSON.stringify(addition.value);
+  return Array.isArray(here) && here.some((item) => JSON.stringify(item) === wanted);
+}
 
 /** Copies an item's line for the manifest, and says so for a moment. */
 function CopyLine(props: { paste: Paste; onDone: (copied: boolean) => void }) {
@@ -45,8 +61,8 @@ function PasteHint(props: { last: { paste: Paste; copied: boolean } | undefined 
   if (!last) {
     return (
       <>
-        Copy a line, then add it to the manifest. <code className={code}>systemscope check</code>{' '}
-        reports the same list in CI.
+        Add puts it on the map as an unsaved change, to review and save. Copy gives you the YAML to
+        paste yourself.
       </>
     );
   }
@@ -69,14 +85,37 @@ function PasteHint(props: { last: { paste: Paste; copied: boolean } | undefined 
 
 /**
  * Where the map and the code differ: routes and calls the map lacks, endpoints the code no longer
- * has, and code that moved. Read-only for now: each line copies what to add to the manifest, and
- * clicking one selects its part. Hidden when the map matches the code.
+ * has, and code that moved. A route or a call can be added to the map, as an unsaved edit, or
+ * copied as YAML; clicking a line selects its part. Hidden when the map matches the code.
  */
 export function DriftTray(props: { graph: Graph; onSelect: (node: string) => void }) {
   const { graph, onSelect } = props;
   const drift = useDrift(true);
   const [open, setOpen] = useState(false);
   const [last, setLast] = useState<{ paste: Paste; copied: boolean }>();
+  const workspace = useWorkspace().data;
+  const edits = useEdit((s) => s.edits);
+  const draft = useMemo(() => draftOf(workspace?.manifest, edits), [workspace?.manifest, edits]);
+  // Only a manifest that reads cleanly can be edited.
+  const canAdd = workspace?.manifest !== undefined && !workspace.stale;
+  /** Adds to the map as edits, each worked out on the draft the ones before it made. */
+  const addToMap = (additions: Addition[]) => {
+    if (!workspace?.manifest || !canAdd) return;
+    const state = useEdit.getState();
+    if (!state.editing) state.start(workspace.version);
+    let current: unknown = draftOf(workspace.manifest, useEdit.getState().edits);
+    const made: EditOp[] = [];
+    for (const addition of additions) {
+      const edit = additionEdit(current, addition);
+      try {
+        current = applyOps(current, [edit]);
+        made.push(edit);
+      } catch {
+        // No longer fits the draft, after someone else's change: left for the person to add.
+      }
+    }
+    useEdit.getState().push(...made);
+  };
   const chip = useRef<HTMLButtonElement>(null);
   const close = useRef<HTMLButtonElement>(null);
   const opened = useRef(false);
@@ -146,9 +185,25 @@ export function DriftTray(props: { graph: Graph; onSelect: (node: string) => voi
           <div className="overflow-y-auto">
             {sections.map((section) => (
               <div key={section.title} className="border-b border-line last:border-b-0">
-                <h3 className="m-0 px-3 pt-2.5 text-[12.5px] font-medium text-text-2">
-                  {section.title} <span className="text-text-3">{section.items.length}</span>
-                </h3>
+                <div className="flex items-baseline gap-2 px-3 pt-2.5">
+                  <h3 className="m-0 flex-1 text-[12.5px] font-medium text-text-2">
+                    {section.title} <span className="text-text-3">{section.items.length}</span>
+                  </h3>
+                  {(() => {
+                    const pending = section.items
+                      .map((item) => item.add)
+                      .filter((add): add is Addition => add !== undefined && !isAdded(draft, add));
+                    return canAdd && pending.length > 1 ? (
+                      <button
+                        type="button"
+                        className="text-[11.5px] text-accent hover:underline"
+                        onClick={() => addToMap(pending)}
+                      >
+                        Add all {pending.length}
+                      </button>
+                    ) : null;
+                  })()}
+                </div>
                 <p className="m-0 px-3 pb-1.5 text-[11.5px] text-text-3">{section.hint}</p>
                 <ul className="m-0 list-none p-0">
                   {section.items.map((item) => (
@@ -179,6 +234,24 @@ export function DriftTray(props: { graph: Graph; onSelect: (node: string) => voi
                           ) : null}
                         </span>
                       </button>
+                      {item.add && canAdd ? (
+                        isAdded(draft, item.add) ? (
+                          <span className="flex shrink-0 items-center gap-1 px-1.5 py-0.5 text-[11.5px] text-ok">
+                            <Check size={11} aria-hidden />
+                            Added
+                          </span>
+                        ) : (
+                          <button
+                            type="button"
+                            title="Add it to the map as an unsaved change"
+                            className="flex shrink-0 items-center gap-1 rounded-md border border-accent/50 px-1.5 py-0.5 text-[11.5px] text-text hover:bg-accent/10"
+                            onClick={() => item.add && addToMap([item.add])}
+                          >
+                            <Plus size={11} aria-hidden />
+                            Add
+                          </button>
+                        )
+                      ) : null}
                       {item.paste ? (
                         <CopyLine
                           paste={item.paste}

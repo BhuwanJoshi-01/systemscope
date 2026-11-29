@@ -1,4 +1,4 @@
-import type { DriftItem } from '@systemscope/spec';
+import type { Addition, DriftItem } from '@systemscope/spec';
 
 /** One line of the tray: something the code has that the map lacks, or the other way round. */
 export interface TrayItem {
@@ -12,6 +12,8 @@ export interface TrayItem {
   severity: DriftItem['severity'];
   /** The line to add to the manifest, and where it goes, when there is one. */
   paste?: { yaml: string; under: string; file: string };
+  /** The same addition as data, for the map to make as an edit. */
+  add?: Addition;
   message: string;
 }
 
@@ -109,6 +111,7 @@ export function traySections(
               },
             }
           : {}),
+        ...(item.suggestion?.add ? { add: item.suggestion.add } : {}),
         message: item.message,
       })),
   })).filter((section) => section.items.length > 0);
