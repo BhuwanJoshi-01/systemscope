@@ -535,8 +535,9 @@ type Resolved =
   | { kind: 'package' }
   | undefined;
 
-const UNREADABLE = 'It is mounted at a prefix the scan cannot read.';
-const ORPHAN = 'Its router is not mounted anywhere the scan could follow.';
+/** Why a route is inferred; shared by every route detector. */
+export const UNREADABLE = 'It is mounted at a prefix the scan cannot read.';
+export const ORPHAN = 'Its router is not mounted anywhere the scan could follow.';
 
 /**
  * Joins every file's routes into full paths: from each app, through every mount, across files.
