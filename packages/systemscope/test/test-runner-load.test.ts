@@ -116,7 +116,14 @@ describe('load tests', () => {
     const load = run.steps[0]?.load;
     expect(load?.sent).toBeGreaterThanOrEqual(47);
     expect(load?.sent).toBeLessThanOrEqual(53);
-    expect(load).toMatchObject({ errors: 0, dropped: 0, target: 'api.fast', rps: 50 });
+    // No thresholds of its own: held to the endpoint's budget.
+    expect(load).toMatchObject({
+      errors: 0,
+      dropped: 0,
+      target: 'api.fast',
+      rps: 50,
+      strict: false,
+    });
     expect(load?.done).toBe(load?.sent);
     expect(load?.p95).toBeGreaterThan(0);
     const progress = events
@@ -133,6 +140,7 @@ describe('load tests', () => {
     const run = await runner().tests.run('strict', { env: 'local' });
     expect(run.status).toBe('failed');
     expect(run.steps[0]?.error).toMatch(/^p95 was \d+(\.\d+)?ms; the limit is 1ms\./);
+    expect(run.steps[0]?.load).toMatchObject({ strict: true, limits: { p95: 1 } });
   });
 
   it('runs nothing where it is not allowed, or harder than allowed, and says why', async () => {

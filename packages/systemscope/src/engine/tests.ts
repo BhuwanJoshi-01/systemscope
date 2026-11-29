@@ -526,6 +526,7 @@ export class TestRunner {
       saturatedSeconds: totals.saturated,
       limits: judged.limits,
       verdicts: judged.verdicts,
+      strict,
       ...(warnings.length > 0 ? { warnings } : {}),
       seconds,
     };
