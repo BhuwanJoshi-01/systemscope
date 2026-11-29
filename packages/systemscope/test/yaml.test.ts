@@ -50,6 +50,26 @@ describe('parseYaml', () => {
   });
 });
 
+describe('a YAML alias bomb', () => {
+  it('is a problem to fix, not a crash', () => {
+    // Each anchor repeats the one before nine times: a few lines that would expand to millions.
+    const lines = ['a: &a [x, x, x, x, x, x, x, x, x]'];
+    let previous = 'a';
+    for (const name of ['b', 'c', 'd', 'e', 'f', 'g', 'h', 'i']) {
+      lines.push(`${name}: &${name} [${Array(9).fill(`*${previous}`).join(', ')}]`);
+      previous = name;
+    }
+    const file = parseYaml('/p/systemscope.yaml', lines.join('\n'));
+    expect(file.value).toBeUndefined();
+    expect(file.diagnostics.map((d) => [d.code, d.message])).toEqual([
+      [
+        'SS100',
+        'This YAML uses its anchors (*name) so often that it would expand to a huge value.',
+      ],
+    ]);
+  });
+});
+
 describe('locate and attachPosition', () => {
   const file = parseYaml('/x/systemscope.yaml', source);
 
