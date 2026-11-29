@@ -107,8 +107,8 @@ function moduleName(file: string, text: string): string | undefined {
   }
   const patterns: Record<string, RegExp> = {
     'go.mod': /^module\s+(\S+)/m,
-    'pyproject.toml': /^\s*name\s*=\s*["']([^"']+)["']/m,
-    'Cargo.toml': /^\s*name\s*=\s*"([^"]+)"/m,
+    'pyproject.toml': /^[ \t]*name[ \t]*=[ \t]*["']([^"']+)["']/m,
+    'Cargo.toml': /^[ \t]*name[ \t]*=[ \t]*"([^"]+)"/m,
     'pubspec.yaml': /^name:\s*(\S+)/m,
     'pom.xml': /<artifactId>([^<]+)<\/artifactId>/,
   };
@@ -303,7 +303,7 @@ export class TechDetector implements Detector {
       if (!match?.[1] || match[1].toLowerCase() === 'python') continue;
       this.#python(match[1], (match[2] ?? match[3] ?? '').replace(/^\^/, '>='), path);
     }
-    const python = /^\s*requires-python\s*=\s*["']([^"']+)["']/m.exec(text)?.[1];
+    const python = /^[ \t]*requires-python[ \t]*=[ \t]*["']([^"']+)["']/m.exec(text)?.[1];
     if (python) this.#runtime('python', python.replace(/\s+/g, ''), path);
   }
 
@@ -312,7 +312,7 @@ export class TechDetector implements Detector {
     const go = /^go\s+(\d+(?:\.\d+)*)\s*$/m.exec(text)?.[1];
     if (go) this.#runtime('go', go, path);
     for (const match of text.matchAll(
-      /^\s*(?:require\s+)?([\w.-]+\.[\w.-]+\/[^\s]+)\s+v([\w.+-]+)(.*)$/gm,
+      /^[ \t]*(?:require[ \t]+)?([\w.-]+\.[\w.-]+\/[^\s]+)[ \t]+v([\w.+-]+)(.*)$/gm,
     )) {
       // An indirect requirement is a dependency of a dependency, not something this module uses.
       if (/\/\/\s*indirect/.test(match[3] ?? '')) continue;
@@ -383,11 +383,13 @@ export class TechDetector implements Detector {
 
   /** `gem 'rails', '~> 7.1'` and `ruby '3.3.0'`. */
   #gemfile(path: string, text: string): void {
-    for (const match of text.matchAll(/^\s*gem\s+["']([\w-]+)["'](?:\s*,\s*["']([^"']+)["'])?/gm)) {
+    for (const match of text.matchAll(
+      /^[ \t]*gem[ \t]+["']([\w-]+)["'](?:[ \t]*,[ \t]*["']([^"']+)["'])?/gm,
+    )) {
       const id = GEMS[match[1] ?? ''];
       if (id) this.#found(id, match[1] ?? '', cleanVersion(match[2]), path);
     }
-    const ruby = /^\s*ruby\s+["']([^"']+)["']/m.exec(text)?.[1];
+    const ruby = /^[ \t]*ruby[ \t]+["']([^"']+)["']/m.exec(text)?.[1];
     if (ruby) this.#runtime('ruby', ruby, path);
   }
 
@@ -447,7 +449,7 @@ export class TechDetector implements Detector {
         if (id && match) this.#found(id, match[1] ?? '', cleanVersion(match[2] ?? match[3]), path);
       }
     }
-    const rust = /^\s*rust-version\s*=\s*"([^"]+)"/m.exec(text)?.[1];
+    const rust = /^[ \t]*rust-version[ \t]*=[ \t]*"([^"]+)"/m.exec(text)?.[1];
     if (rust) this.#runtime('rust', rust, path);
   }
 
@@ -466,7 +468,7 @@ export class TechDetector implements Detector {
         if (id) this.#found(id, match[1] ?? '', cleanVersion(match[2]?.replace(/["']/g, '')), path);
       }
     }
-    const sdk = /^\s*sdk:\s*["']?([^"'\n]+)["']?\s*$/m.exec(
+    const sdk = /^[ \t]*sdk:[ \t]*["']?([^"'\n]+)["']?[ \t]*$/m.exec(
       /^environment:\s*$([\s\S]*?)(?=^\S|(?![\s\S]))/m.exec(text)?.[1] ?? '',
     )?.[1];
     if (sdk) this.#runtime('dart', sdk.replace(/\s+/g, ''), path);
@@ -484,7 +486,7 @@ export class TechDetector implements Detector {
   /** `FROM node:20-alpine AS build`: the runtime and the version in the tag. */
   #dockerfile(path: string, text: string): void {
     for (const match of text.matchAll(
-      /^\s*FROM\s+(?:--platform=\S+\s+)?([^\s:@]+)(?::([^\s@]+))?/gim,
+      /^[ \t]*FROM[ \t]+(?:--platform=\S+[ \t]+)?([^\s:@]+)(?::([^\s@]+))?/gim,
     )) {
       const image = (match[1] ?? '')
         .replace(/^docker\.io\/(library\/)?/, '')
