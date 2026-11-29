@@ -270,9 +270,22 @@ function MapCanvas({
       maxZoom={2}
       nodesConnectable={editing}
       nodesDraggable={editing}
+      // Arrows are reached from each part's connections in the inspector, so the tab order
+      // holds the parts alone.
+      edgesFocusable={false}
+      ariaLabelConfig={editing ? EDITING_KEYS : VIEWING_KEYS}
       onNodesChange={(changes) => {
         const moved: MapPositions = {};
         for (const change of changes) {
+          // Enter or Space on a focused part selects it, as a click does.
+          if (change.type === 'select' && change.selected) {
+            clickedOnMap.current = true;
+            select(
+              change.id.startsWith('g:')
+                ? { kind: 'group', id: change.id.slice(2) }
+                : { kind: 'node', id: change.id },
+            );
+          }
           if (change.type === 'position' && change.position && !change.id.startsWith('g:')) {
             moved[change.id] = change.position;
           }
@@ -374,6 +387,19 @@ function MapCanvas({
     </ReactFlow>
   );
 }
+
+/** What a screen reader says a focused part does, as the map is now. */
+const VIEWING_KEYS = {
+  'node.a11yDescription.default': 'Press Enter or Space to see this part in the inspector.',
+  'node.a11yDescription.keyboardDisabled':
+    'Press Enter or Space to see this part in the inspector.',
+};
+const EDITING_KEYS = {
+  'node.a11yDescription.default':
+    'Press Enter or Space to select this part, then Delete to remove it.',
+  'node.a11yDescription.keyboardDisabled':
+    'Press Enter or Space to select this part, then Delete to remove it.',
+};
 
 /** The architecture map. */
 export function MapView(props: {

@@ -299,6 +299,39 @@ test('copies the map as Mermaid from the palette', async ({ page, context }) => 
   await page.screenshot({ path: 'test-results/mermaid-toast.png' });
 });
 
+test('works the map from the keyboard', async ({ page }) => {
+  const map = page.getByTestId('map');
+  await expect(map.locator('.react-flow__node-system')).toHaveCount(12);
+  // The parts are the map's tab stops. Arrows are reached from each part's connections in the
+  // inspector, and groups from the palette, so they are not.
+  await expect(map.locator('.react-flow__node-system[tabindex="0"]')).toHaveCount(12);
+  await expect(map.locator('.react-flow__edge[tabindex="0"]')).toHaveCount(0);
+  await expect(map.locator('.react-flow__node-frame[tabindex="0"]')).toHaveCount(0);
+  // Names a screen reader can say.
+  await expect(map.locator('.react-flow__edge').first()).toHaveAttribute(
+    'aria-label',
+    'Web shop to Shop API, HTTP',
+  );
+  const api = map.getByRole('group', { name: 'Shop API, service' });
+  await page.keyboard.press('Tab');
+  await api.focus();
+  // The focused part shows a ring, as every other control does.
+  await expect(api.locator('.node-card')).toHaveCSS('outline-style', 'solid');
+  await page.keyboard.press('Enter');
+  await expect(api).toHaveClass(/selected/);
+  const inspector = page.getByRole('complementary', { name: 'Inspector' });
+  await expect(inspector).toContainText('Expected speed');
+  // From there, the keyboard reaches each of its arrows.
+  await inspector
+    .getByRole('button', { name: /Postgres/ })
+    .first()
+    .press('Enter');
+  await expect(map.locator('.react-flow__edge.selected')).toHaveAttribute(
+    'aria-label',
+    'Shop API to Postgres, SQL',
+  );
+});
+
 test('turns nodes into name-only chips when zoomed far out', async ({ page }) => {
   const map = page.getByTestId('map');
   await expect(map.locator('.react-flow__node-system')).toHaveCount(12);

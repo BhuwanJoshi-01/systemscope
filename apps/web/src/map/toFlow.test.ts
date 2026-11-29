@@ -40,6 +40,20 @@ describe('toFlow', () => {
     expect(middle(source ?? { x: -1, y: -1 })).toEqual({ x: NODE_WIDTH - 0.5, y: NODE_HEIGHT / 2 });
   });
 
+  it('makes parts the only tab stops, each with a name a screen reader can say', () => {
+    const api = flow.nodes.find((n) => n.id === 'api');
+    expect(api?.ariaLabel).toBe('Shop API, service');
+    expect(api?.focusable).toBeUndefined();
+    const frame = flow.nodes.find((n) => n.type === 'frame');
+    expect(frame?.focusable).toBe(false);
+    expect(frame?.ariaLabel).toMatch(/, group$/);
+    expect(flow.edges.find((e) => e.id === 'api->db')?.ariaLabel).toBe('Shop API to Postgres, SQL');
+    // A subscriber's arrow is named the way data travels: from the queue to the worker.
+    expect(flow.edges.find((e) => e.id === 'worker->jobs')?.ariaLabel).toBe(
+      'Order jobs to Order worker, Redis',
+    );
+  });
+
   it('gives frames an empty handle list so they can be skipped off screen', () => {
     expect(flow.nodes.find((n) => n.id === 'g:data')?.handles).toEqual([]);
   });
