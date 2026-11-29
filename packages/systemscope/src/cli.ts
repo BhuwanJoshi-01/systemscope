@@ -119,6 +119,7 @@ export function createProgram(setExit: (code: ExitCode) => void = () => {}): Com
       '--otlp-listen <address>',
       'also take OpenTelemetry spans at host:port, for services in containers (e.g. 0.0.0.0:4318)',
     )
+    .option('--live', 'shoppers use the demo now and then, so the map moves with live traffic')
     .action(async (options) => {
       setExit(await demoCommand(options, stdoutOutput()));
     });

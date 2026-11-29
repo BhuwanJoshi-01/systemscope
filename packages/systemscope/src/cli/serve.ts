@@ -14,6 +14,8 @@ export interface ServeOptions {
   drift?: boolean;
   /** Also take spans at this host:port, for exporters that cannot reach 127.0.0.1. */
   otlpListen?: string;
+  /** Called once the runner is up, with where it listens: the demo starts its traffic then. */
+  onRunning?: (runner: { port: number }) => void;
 }
 
 const LOOPBACK_HOSTS = new Set(['127.0.0.1', 'localhost', '::1']);
@@ -126,6 +128,7 @@ export async function serveCommand(
   out.write(
     `\n  ${paint(out, 'dim', 'The link is for you only: it signs this browser in. Press Ctrl+C to stop.')}\n\n`,
   );
+  options.onRunning?.({ port: runner.port });
   if (options.open !== false) openBrowser(runner.url);
 
   await new Promise<void>((resolve) => {

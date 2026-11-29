@@ -5,6 +5,7 @@ import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { type DemoCredentials, demoCredentials } from '../demo/mock-api.ts';
 import { startDemoServices } from '../demo/services.ts';
+import { startDemoTraffic } from '../demo/traffic.ts';
 import { ExitCode } from '../exit-codes.ts';
 import { type Output, paint } from './output.ts';
 import { type ServeOptions, serveCommand } from './serve.ts';
@@ -64,7 +65,10 @@ export async function tidyDemo(dir: string, source: string): Promise<boolean> {
   return true;
 }
 
-export type DemoOptions = Pick<ServeOptions, 'port' | 'open' | 'otlpListen'>;
+export interface DemoOptions extends Pick<ServeOptions, 'port' | 'open' | 'otlpListen'> {
+  /** Shoppers call the stand-ins now and then, so the map moves on its own. */
+  live?: boolean;
+}
 
 /**
  * `systemscope demo`: opens the map of Demo Shop, a made-up system. It serves a fresh copy in a
@@ -86,11 +90,36 @@ export async function demoCommand(options: DemoOptions, out: Output): Promise<Ex
   );
   const services = await startDemoServices(credentials);
   for (const problem of services.problems) out.write(`  ${paint(out, 'yellow', problem)}\n`);
+  let traffic: { stop(): void } | undefined;
+  const { live, ...serve } = options;
   let code: ExitCode;
   try {
     // Demo Shop is made up: there is no code to compare its map with.
-    code = await serveCommand(dir, { ...options, cwd: dir, drift: false }, out);
+    code = await serveCommand(
+      dir,
+      {
+        ...serve,
+        cwd: dir,
+        drift: false,
+        // The stand-ins trace their work for live mode, sending spans to the runner.
+        onRunning: ({ port }) => {
+          services.tracer.start(`http://127.0.0.1:${port}/v1/traces`);
+          if (live && services.ports.api) {
+            traffic = startDemoTraffic({
+              tracer: services.tracer,
+              api: `http://127.0.0.1:${services.ports.api}`,
+              credentials,
+            });
+            out.write(
+              `  ${paint(out, 'dim', 'Shoppers are using the demo: watch the map move.')}\n`,
+            );
+          }
+        },
+      },
+      out,
+    );
   } finally {
+    traffic?.stop();
     await services.close();
   }
   if (!(await tidyDemo(dir, source))) out.write(`  Your edited copy of the demo stays in ${dir}\n`);
