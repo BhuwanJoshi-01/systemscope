@@ -329,32 +329,54 @@ describe('arrows the calls show', () => {
     ]);
   });
 
-  it('draws no arrow for a call to the caller itself, or one several parts could answer', async () => {
-    const search = [
+  const SEARCH = {
+    node: [
       '  search:',
       '    kind: service',
       '    tech: [typescript, express]',
       '    code: search',
       '    endpoints:',
       '      health: { method: GET, path: /health }',
-    ].join('\n');
-    const items = await drift(
-      `${map('    uses: [{ to: api, protocol: http }, { to: payments, protocol: http }]')}\n${search}\n`,
-      {
-        ...WEB,
-        // The API's smoke script checks its own service; the web app's status page could mean
-        // the API or search: neither says which part calls which.
-        'api/scripts/smoke.mjs': 'await fetch(`${BASE}/health`);',
-        'web/src/status.ts': "export const up = () => fetch('/health');",
-        'search/src/app.ts': [
-          "import express from 'express';",
-          'const app = express();',
-          "app.get('/health', (req, res) => res.send('ok'));",
-          'export default app;',
-        ].join('\n'),
-      },
-    );
+    ].join('\n'),
+    code: [
+      "import express from 'express';",
+      'const app = express();',
+      "app.get('/health', (req, res) => res.send('ok'));",
+      'export default app;',
+    ].join('\n'),
+  };
+  const withSearch = `${map('    uses: [{ to: api, protocol: http }, { to: payments, protocol: http }]')}\n${SEARCH.node}\n`;
+
+  it('draws no arrow for a call to the caller itself, or one several parts could answer', async () => {
+    const items = await drift(withSearch, {
+      ...WEB,
+      // The API's smoke script checks its own service; the web app's status page could mean
+      // the API or search: neither says which part calls which.
+      'api/scripts/smoke.mjs': 'await fetch(`${BASE}/health`);',
+      'web/src/status.ts': "export const up = () => fetch('/health');",
+      'search/src/app.ts': SEARCH.code,
+    });
     expect(items.filter((i) => i.kind === 'edge-missing-in-map')).toEqual([]);
+  });
+
+  it('takes the part a call names when several answer it, and only warns', async () => {
+    const items = await drift(withSearch, {
+      ...WEB,
+      'web/src/search.ts':
+        'export const up = () => fetch(`${import.meta.env.VITE_SEARCH_URL}/health`);',
+      'search/src/app.ts': SEARCH.code,
+    });
+    expect(
+      items
+        .filter((i) => i.kind === 'edge-missing-in-map')
+        .map((i) => [i.severity, i.message, i.suggestion?.yaml]),
+    ).toEqual([
+      [
+        'warning',
+        'web calls search (GET /health), but the map has no arrow from web to search.',
+        '- { to: search, protocol: http, evidence: "web/src/search.ts:1", confidence: inferred }',
+      ],
+    ]);
   });
 
   it('is content when the arrows are there', async () => {
