@@ -4,6 +4,7 @@ import { type AddressInfo, createServer, type Server, type Socket } from 'node:n
 import { buildGraph, Manifest } from '@systemscope/spec';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { HostAllowlist } from '../src/guards/hosts.ts';
+import { decodeMessage, encodeMessage } from '../src/probes/mongo.ts';
 import { probeNode } from '../src/probes/node.ts';
 
 const GUID = '258EAFA5-E914-47DA-95CA-C5AB0DC85B11';
@@ -11,11 +12,13 @@ let web: HttpServer;
 let badSocket: HttpServer;
 let redis: Server;
 let db: Server;
+let mongo: Server;
 const sockets = new Set<Socket>();
 let base = '';
 let bad = '';
 let redisPort = 0;
 let dbPort = 0;
+let mongoPort = 0;
 
 const port = (s: { address(): unknown }) => (s.address() as AddressInfo).port;
 const track = (server: Server | HttpServer) =>
@@ -50,7 +53,26 @@ beforeAll(async () => {
     });
   });
   db = createServer(() => {});
-  for (const server of [web, badSocket, redis, db]) {
+  // A stand-in MongoDB: answers hello and buildInfo, as a primary of rs0 would.
+  mongo = createServer((socket) => {
+    let buffer = Buffer.alloc(0);
+    socket.on('data', (chunk: Buffer) => {
+      buffer = Buffer.concat([buffer, chunk]);
+      for (let read = decodeMessage(buffer); read; read = decodeMessage(buffer)) {
+        buffer = buffer.subarray(read.used);
+        const command = Object.keys(read.reply)[0];
+        socket.write(
+          encodeMessage(
+            1,
+            command === 'hello'
+              ? { isWritablePrimary: true, setName: 'rs0', ok: 1 }
+              : { version: '7.0.4', ok: 1 },
+          ),
+        );
+      }
+    });
+  });
+  for (const server of [web, badSocket, redis, db, mongo]) {
     track(server);
     await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));
   }
@@ -58,11 +80,12 @@ beforeAll(async () => {
   bad = `http://127.0.0.1:${port(badSocket)}`;
   redisPort = port(redis);
   dbPort = port(db);
+  mongoPort = port(mongo);
 });
 
 afterAll(async () => {
   for (const socket of sockets) socket.destroy();
-  for (const server of [web, badSocket, redis, db])
+  for (const server of [web, badSocket, redis, db, mongo])
     await new Promise((resolve) => server.close(() => resolve(null)));
 });
 
@@ -82,6 +105,10 @@ function setup() {
       worker: { kind: 'worker' },
       web: { kind: 'frontend' },
       far: { kind: 'database', tech: ['mysql'] },
+      docs: { kind: 'database', tech: ['mongodb'] },
+      cluster: { kind: 'database', tech: ['mongodb'] },
+      set: { kind: 'database', tech: ['mongodb'] },
+      plain: { kind: 'database', tech: ['mongodb'] },
     },
     environments: {
       local: {
@@ -91,13 +118,22 @@ function setup() {
           db: `postgres://127.0.0.1:${dbPort}/shop`,
           signed: `postgres://shop:pw@127.0.0.1:${dbPort}/shop`,
           far: 'mysql://db.elsewhere.example:3306/x',
+          docs: `mongodb://127.0.0.1:${mongoPort}/shop`,
+          cluster: 'mongodb+srv://cluster0.example.net/shop',
+          set: 'mongodb://127.0.0.1:27017,127.0.0.1:27018/?replicaSet=rs0',
+          plain: `tcp://127.0.0.1:${mongoPort}`,
         },
       },
     },
   });
   const graph = buildGraph(manifest);
   const environment = manifest.environments?.local ?? {};
-  const allowlist = new HostAllowlist([base, bad, `postgres://127.0.0.1:${dbPort}`]);
+  const allowlist = new HostAllowlist([
+    base,
+    bad,
+    `postgres://127.0.0.1:${dbPort}`,
+    `mongodb://127.0.0.1:${mongoPort}`,
+  ]);
   const deps = {
     allowlist,
     resolve: async (template: string) =>
@@ -159,6 +195,39 @@ describe('probeNode', () => {
     expect(await probe('signed')).toMatchObject({
       kind: 'postgres',
       result: { ok: false, error: `No answer from 127.0.0.1:${dbPort} within 1 s.` },
+    });
+  });
+
+  it('says hello to MongoDB, and tells the part it plays and its version', async () => {
+    const { probe } = setup();
+    expect(await probe('docs')).toMatchObject({
+      kind: 'mongodb',
+      result: {
+        ok: true,
+        target: `127.0.0.1:${mongoPort}`,
+        detail: 'the primary of rs0',
+        version: '7.0.4',
+      },
+    });
+    // Another kind of address still gets a connection, and says how to get the hello check.
+    expect(await probe('plain')).toMatchObject({
+      kind: 'mongodb',
+      result: { ok: true },
+      note: 'Checked with a TCP connection; a mongodb://host:27017 connection gives a hello check.',
+    });
+  });
+
+  it('follows no MongoDB servers named in DNS or in a list, saying which to give', async () => {
+    const { probe } = setup();
+    expect(await probe('cluster')).toEqual({
+      node: 'cluster',
+      skipped:
+        'A mongodb+srv:// address finds its servers through DNS; give one of them, such as mongodb://db1:27017, to check it.',
+    });
+    expect(await probe('set')).toEqual({
+      node: 'set',
+      skipped:
+        'Its connection lists several servers; give one of them, such as mongodb://db1:27017, to check it.',
     });
   });
 
